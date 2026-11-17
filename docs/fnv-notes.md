@@ -165,7 +165,15 @@ Not done yet, and why:
     (instead of the 19 KB original) still faulted at the same `0x78A00000`. So the bad string pointer is **not** a
     value parsed from the ini. Ruled out. The test folder was removed afterwards; the original game files were never
     edited.
-13. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+13. **Calling-convention audit (document step 2).** The document's `cc_entry_census.py` / `cc_exit_census.py` are not in
+    this base; `tools/non_argument_audit.py` is the equivalent. On the FNV tree: ENTRY 48,743 / RET 20,978 / HANDOVER
+    0 in default mode; with `--with-option` (our config had `non_argument_as_local = true`) **87,469 HANDOVER**
+    findings, almost all `r12` (the PowerPC TOC pointer). The inherited 800-line `non_argument_as_local_keep` list was
+    from another game and unaudited for FNV. A wrong TOC is a plausible source of the bad string pointers, so
+    `non_argument_as_local` was disabled and the keep list emptied, with the reason written in `renut_config.toml`.
+    A rebuild will test whether the boot changes. This is the documented "if the census fails, turn the option off and
+    record why" path, not a picture change.
+14. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
