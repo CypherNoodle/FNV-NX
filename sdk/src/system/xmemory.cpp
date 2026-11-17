@@ -16,6 +16,9 @@
 #if REX_PLATFORM_MAC
 #include <sys/mman.h>
 #endif
+#if REX_PLATFORM_WIN32
+#include <windows.h>  // fnv-nx: VirtualQuery in the PC guest crash-context reader
+#endif
 
 #include <fmt/format.h>
 
@@ -601,6 +604,7 @@ runtime::MMIORange* Memory::LookupVirtualMappedRange(uint32_t virtual_address) {
 
 #if REX_PLATFORM_SWITCH
 extern "C" void* RexGmShadowFor(uint64_t window_address);
+#endif
 
 namespace {
 /*
@@ -609,12 +613,23 @@ namespace {
  * The host crash dump only has host registers and host frames. To find where a bad guest pointer
  * came from, the guest registers of the faulting thread, its guest stack back chain (back chain
  * word at 0(r1), saved LR at back_chain - 8) and the memory the registers point to are needed.
- * Guest memory is read through the shadow alias (RexGmShadowFor), which is always mapped, so the
- * report itself can never fault on a watched or not yet faulted-in page.
+ * On Switch guest memory is read through the shadow alias (RexGmShadowFor), which is always mapped.
+ * fnv-nx: on PC the guest arena is a reserved host region with pages committed on demand, so check
+ * the page state before reading; otherwise the report itself could fault on an uncommitted page.
  */
 bool ReadGuest32(uint8_t* virtual_membase, uint32_t address, uint32_t* out) {
+#if REX_PLATFORM_SWITCH
   const auto* p = static_cast<const uint8_t*>(
       RexGmShadowFor(reinterpret_cast<uint64_t>(virtual_membase + address)));
+#else
+  const auto* p = static_cast<const uint8_t*>(virtual_membase + address);
+#if REX_PLATFORM_WIN32
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (!VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) {
+    return false;
+  }
+#endif
+#endif
   if (!p) {
     return false;
   }
@@ -687,7 +702,6 @@ void DumpGuestCrashContext(uint8_t* virtual_membase) {
   }
 }
 }  // namespace
-#endif
 
 bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> global_lock_locked_once,
                                      void* host_address, bool is_write) {
@@ -705,9 +719,7 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
         "Unhandled guest access violation: {} of guest 0x{:08X} (host 0x{:016X}) on thread 0x{:X}",
         is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
         rex::thread::current_thread_id());
-#if REX_PLATFORM_SWITCH
     DumpGuestCrashContext(virtual_membase_);
-#endif
     return false;
   }
 
