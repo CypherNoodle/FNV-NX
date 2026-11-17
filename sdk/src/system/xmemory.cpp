@@ -723,10 +723,27 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
     // fnv-nx: host return-address chain, to symbolize with llvm-pdbutil (the guest PPCContext is stale on PC because
     // the codegen keeps registers in locals). Each entry is a host PC; its module-relative offset names the SDK helper.
     // __builtin_return_address needs a constant depth, so the levels are unrolled.
-    REXSYS_ERROR("Host return chain: {:p} {:p} {:p} {:p} {:p} {:p} {:p} {:p}",
-                 __builtin_return_address(0), __builtin_return_address(1), __builtin_return_address(2),
-                 __builtin_return_address(3), __builtin_return_address(4), __builtin_return_address(5),
-                 __builtin_return_address(6), __builtin_return_address(7));
+    {
+#if REX_PLATFORM_WIN32
+      void* frames[16] = {};
+      USHORT n = CaptureStackBackTrace(0, 16, frames, nullptr);
+      HMODULE mods[16] = {};
+      for (USHORT i = 0; i < n; ++i) {
+        char name[MAX_PATH] = {};
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCSTR>(frames[i]), &mods[i])) {
+          GetModuleFileNameA(mods[i], name, sizeof(name));
+        }
+        REXSYS_ERROR("  host frame {:02} {:p} ({} +0x{:X})", i, frames[i], name,
+                     uint64_t(frames[i]) - uint64_t(reinterpret_cast<uintptr_t>(mods[i])));
+      }
+#else
+      REXSYS_ERROR("Host return chain: {:p} {:p} {:p} {:p} {:p} {:p} {:p} {:p}",
+                   __builtin_return_address(0), __builtin_return_address(1), __builtin_return_address(2),
+                   __builtin_return_address(3), __builtin_return_address(4), __builtin_return_address(5),
+                   __builtin_return_address(6), __builtin_return_address(7));
+#endif
+    }
     return false;
   }
 
