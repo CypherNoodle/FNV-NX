@@ -106,21 +106,29 @@ Not done yet, and why:
    funclets that read a non-volatile register their parent set up; they were marked `share_registers` in
    `app/overrides.toml` (15,477 other hits were harmless `REX_DEAD_SAVE`/`REX_DEAD_REC` dead stores and were not
    marked).
-8. PC run `boot11`: no unregistered-function FATAL, but the codegen self-checks reported `r1 mirror` callee values
+5. PC run `boot14` with `--log_noisy=true --log_level=trace` (16,006 lines in the run's log) showed that *all*
+   `NtAllocateVirtualMemory` calls succeed (`-> 0x0`); the `BaseHeap::AllocFixed ... already reserved range` lines seen
+   in other runs did not appear. The access violation at `0x80600000` happens immediately after
+   `RtlInitializeCriticalSection` and allocations in the `0x4065xxxx` range, with no XEX constant or data word equal
+   to `0x80600000` in the image (the three byte hits are coincidental instruction bytes). It is therefore a computed
+   pointer, not a hard-coded address. `0x80600000 - 0x40600000 = 0x40000000`, the boundary between the SDK's
+   `v40000000` virtual heap and `v80000000` XEX heap: a likely virtual/physical address-domain mix-up in the guest.
+   Next step: log the guest call stack at the access-violation handler to identify the reading function.
+6. PC run `boot11`: no unregistered-function FATAL, but the codegen self-checks reported `r1 mirror` callee values
    differing from the caller's by exactly `0x100000000` (the guest arena base), immediately before an unhandled guest
    access violation at `0x80600000`. `FNV_R1_LOCAL_OFF` (a new CMake option) now keeps r1 in ctx instead of the
    `r1_local.py` mirror, which is the original code path; a rebuild will tell whether the access violation came from
    that pointer-domain mismatch. This is an experiment with evidence recorded, not a picture change.
-5. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
+7. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
    kernel methods, then stopped at `[FATAL] Call to invalid or unregistered function at guest address 0x828F0358`.
    `ppc_dis.py` shows a real leaf function (three `lis` bases, two `lfs`, one `stfs`, `blr`) immediately after a
    `bctr` at `0x828F0354`, so no direct call finds it; one data word at `0x820068e4` points to it (function-pointer
    table). Registered in `app/config/renut_funcs.toml` as the same class-1 case. Codegen re-run: 222 files written,
    0 errors.
-6. The same run reported VFS "no device" for the game's BSAs (`Fallout - Textures.bsa` and the others) and for
+8. The same run reported VFS "no device" for the game's BSAs (`Fallout - Textures.bsa` and the others) and for
    `update:\Data\Shaders\shaderpackage.sdp`. The game root is a junction at `<WORK_DIR>\game`; device mounting needs
    work before data loads. Also `D:\temp` was denied (0xc0000022). These are recorded, not yet fixed.
-7. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+9. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
