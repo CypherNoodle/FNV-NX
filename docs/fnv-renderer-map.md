@@ -29,6 +29,25 @@ weighted Jaccard similarities (1.00 = identical instruction/import multiset).
 | Swap | 82B59050 | **sub_82200478** | 0.51 | Verified by disassembly (see below) |
 | InitializeApiState | 82B65C30 | sub_8279E200 | 0.49 | Weak; needs table evidence |
 
+## Second batch of signature matches
+
+More entries from Alice's renderer map, matched the same way (`out/alice_hooks2.cpp`, temporary). The strong ones were
+checked by disassembly; the weak ones are recorded as candidates only.
+
+| D3D function | Alice address | FNV candidate | Score |
+|---|---|---|---:|
+| SetViewport | 82B51C58 | **sub_82215AB0** | 0.88 (verified: same D3DVIEWPORT9 conversion, only register allocation differs) |
+| Issue (query) | 82B4CD98 | **sub_821F7300** | 0.79 |
+| BeginIndexedVertices | 82B55828 | **sub_8220EDD8** | 0.76 |
+| SetScissorRect | 82B51B60 | **sub_82215760** | 0.72 |
+| SetRenderTarget | 82B51E88 | **sub_82230670** | 0.72 |
+| SetDepthStencilSurface | 82B521D8 | **sub_82232240** | 0.63 |
+| GetData (query) | 82B4D048 | sub_821F0000 | 0.51 |
+| ReleaseQuery | 82B4CB38 | sub_8279D570 | 0.49 |
+| BeginTiling | 82B5F1E8 | sub_8223CB10 | 0.47 |
+| EndTiling | 82B5F540 | sub_82204B98 | 0.39 |
+| ShaderBindings | 82B5BC38 | sub_82BF49B8 | 0.34 |
+
 ## Import-caller evidence (independent of the signature match)
 
 FNV's XEX imports the `Vd*` video helpers; the generated code calls them as `__imp__VdSwap(ctx, base)`, etc. Searching
