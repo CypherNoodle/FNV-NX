@@ -66,6 +66,20 @@ All 32 mapped addresses in Alice's `docs/alice-renderer-map.md` were matched in 
 one function cannot be all three, so those need caller evidence before use. XMemAlloc (0.35) and the constructor
 (0.30) are too weak to claim. The four `82B664xx` fence/critical-section addresses are not in Alice's generated tree.
 
+## Futari reference (checked at the user's suggestion)
+
+Futari's `docs/futari-notes.md` (downloaded from GitHub) lists its XDK 2.0.9328 D3D functions: CreateVertexShader
+`sub_8209B498`, CreatePixelShader `sub_8209B2B0`, CreateTexture `sub_8209D2E0`, DrawVertices/DrawIndexedVertices
+`sub_8209D800`/`sub_8209DCE0`, DrawVerticesUP `sub_8209DC98`, Clear `sub_820A19F0`, Resolve `sub_820A2280`, Swap
+`sub_820A5408`, SetGammaRamp `sub_82099520`/`sub_82099450`, SetShaderGPRAllocation `sub_8209B098`,
+SetRingBufferParameters `sub_820A92E0`. Its CRT anchors: setjmp `0x8215B3E0`, longjmp `0x8215AFA0`, memcpy
+`0x8207DAC0`.
+
+Checking those addresses in FNV's image: **none coincide** — they land on data or unrelated instructions. FNV's XDK is
+2.0.11626 (see `docs/fnv-notes.md`), two builds newer than Futari's, so the XDK libraries are linked at different
+addresses. Futari's docs are still useful as *method* and as a second set of named function shapes, but not as an
+address source for FNV. The signature matching against Alice's tree remains the mapping mechanism.
+
 ## Import-caller evidence (independent of the signature match)
 
 FNV's XEX imports the `Vd*` video helpers; the generated code calls them as `__imp__VdSwap(ctx, base)`, etc. Searching

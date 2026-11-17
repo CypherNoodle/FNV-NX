@@ -90,8 +90,11 @@ Not done yet, and why:
    Second codegen: 441 files written, 0 errors. No other game-specific address was registered.
 2. The generator also printed `Unexpected float16_4 pack instruction at 82457494`. Codegen completed regardless; this
    is recorded rather than silently ignored, in case it affects a picture later.
-3. The XEX header read by codegen gives game version `0.0.0.3`, title `425307E0` and media `4AC955AA`. The method
-   doc `xdk-versions.md` has no entry for Fallout: New Vegas, so the XDK build is not claimed here.
+3. The XEX header read by codegen gives game version `0.0.0.3`, title `425307E0` and media `4AC955AA`. Following the
+   method in `xdk-versions.md` (static-library list, XEX2 header `0x000200FF`), FNV's XDK build is **2.0.11626**
+   (QFE 0; compiler C1/C2 16.0.10224, linker 10.0.10224). This puts it between Guwange (2.0.11164) and Bejeweled
+   Blitz (2.0.20209), well newer than Futari/Alice (2.0.9328) and the base's Katamari (2.0.5632). The D3D device
+   layout will therefore differ from all of those references by more than a constant shift.
 4. **The three pointer-only functions found by hand from boot FATALs were only the start.** `tools/pointer_fixpoint.py
    --dry-run` on FNV's image scanned 35,245 code gaps, found 97 pointer candidates and accepted **61** as complete
    functions (rejecting 36 for concrete reasons: tail branch into a function body, no code, no terminator, fragment,
