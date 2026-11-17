@@ -43,6 +43,13 @@ function directly. This confirmed the Swap signature match and adds device-lifec
 | `VdSetGraphicsInterruptCallback`, `VdShutdownEngines` | **sub_8279ECA8** | D3D_CDevice_Uninitialize |
 | `VdInitializeScalerCommandBuffer` | sub_827A62A8 | presentation setup (to be identified) |
 
+`tools/ppc_callers.py` on the FNV image adds the call chain around those anchors:
+
+- `sub_821F6E9C` and **`sub_827A1308`** call Swap (`sub_82200478`). `sub_827A1308` is a full guest function
+  (`mflr`/`stwu -176` prologue) whose call sequence is imports, `sub_821F6E50`, then Swap — the Present shape from
+  Alice's map (Synchronize/Resolve/KickOff, then Swap). This is FNV's **D3DDevice_Present** candidate.
+- `sub_8279E9A4` calls `sub_8279E868` (the VdInitializeEngines caller), i.e. it is above the GPU-initialize step.
+
 `ppc_dis.py` shows `sub_8279E868` builds the engine-callback arguments (`lis r11/r10,0x82090000`, `lis r9,0x827A0000`,
 `addi` offsets, `li r5,0`) before the `Vd*` calls, and `sub_8279C2B8` reads device fields and calls a helper before the
 ring-buffer import — both are device-lifecycle shapes, not application code.
