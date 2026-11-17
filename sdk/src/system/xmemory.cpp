@@ -722,15 +722,11 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
     DumpGuestCrashContext(virtual_membase_);
     // fnv-nx: host return-address chain, to symbolize with llvm-pdbutil (the guest PPCContext is stale on PC because
     // the codegen keeps registers in locals). Each entry is a host PC; its module-relative offset names the SDK helper.
-    {
-      std::string chain;
-      for (int depth = 0; depth < 10; ++depth) {
-        void* pc = __builtin_return_address(depth);
-        if (!pc) break;
-        chain += fmt::format(" {:p}", pc);
-      }
-      REXSYS_ERROR("Host return chain (deepest first):{}", chain);
-    }
+    // __builtin_return_address needs a constant depth, so the levels are unrolled.
+    REXSYS_ERROR("Host return chain: {:p} {:p} {:p} {:p} {:p} {:p} {:p} {:p}",
+                 __builtin_return_address(0), __builtin_return_address(1), __builtin_return_address(2),
+                 __builtin_return_address(3), __builtin_return_address(4), __builtin_return_address(5),
+                 __builtin_return_address(6), __builtin_return_address(7));
     return false;
   }
 
