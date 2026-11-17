@@ -81,14 +81,21 @@ def main():
     ap.add_argument('--nb-image', required=True)
     ap.add_argument('--image', required=True)
     ap.add_argument('--out', default=None)
+    # fnv-nx: the reference game need not be N&B. Another ported game with a mapped state table works too (Alice's
+    # addresses are in that port's docs/alice-renderer-map.md: render 0x832E0318 x101, sampler 0x832E07D8 x20).
+    ap.add_argument('--ref-render', default=hex(NB_RENDER))
+    ap.add_argument('--ref-render-n', type=int, default=NB_RENDER_N)
+    ap.add_argument('--ref-sampler', default=hex(NB_SAMPLER))
+    ap.add_argument('--ref-sampler-n', type=int, default=NB_SAMPLER_N)
     a = ap.parse_args()
     nbimg = open(a.nb_image, 'rb').read()
     img = open(a.image, 'rb').read()
     out = []
-    for kind, addr, n in (('render', NB_RENDER, NB_RENDER_N), ('sampler', NB_SAMPLER, NB_SAMPLER_N)):
+    for kind, addr, n in (('render', int(a.ref_render, 16), a.ref_render_n),
+                          ('sampler', int(a.ref_sampler, 16), a.ref_sampler_n)):
         nb = table(nbimg, addr, n)
         hits = find(img, nb, 8 if kind == 'render' else 6)
-        print(f'{kind}: N&B 0x{addr:08X} x{n}; candidates', [(f'0x{h:08X}', r, l) for h, r, l in hits[:6]])
+        print(f'{kind}: reference 0x{addr:08X} x{n}; candidates', [(f'0x{h:08X}', r, l) for h, r, l in hits[:6]])
         if not hits:
             continue
         start, run, length = max(hits, key=lambda h: h[1])
