@@ -1,0 +1,5 @@
+# fnv-nx: functions found by the pointer/gap scans (tools/pointer_fixpoint.py, tools/gap_sweep.py). The evidence for
+# each entry is written next to it by those tools. The first three, found by hand from PC boot FATALs, are in
+# config/renut_funcs.toml instead.
+
+[functions]

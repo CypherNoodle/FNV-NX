@@ -92,16 +92,21 @@ Not done yet, and why:
    is recorded rather than silently ignored, in case it affects a picture later.
 3. The XEX header read by codegen gives game version `0.0.0.3`, title `425307E0` and media `4AC955AA`. The method
    doc `xdk-versions.md` has no entry for Fallout: New Vegas, so the XDK build is not claimed here.
-4. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
+4. **The three pointer-only functions found by hand from boot FATALs were only the start.** `tools/pointer_fixpoint.py
+   --dry-run` on FNV's image scanned 35,245 code gaps, found 97 pointer candidates and accepted **61** as complete
+   functions (rejecting 36 for concrete reasons: tail branch into a function body, no code, no terminator, fragment,
+   beyond its gap). The full scan (which writes `app/overrides.toml` and iterates) is running. This is the base's
+   documented answer to "how do we find all the functions the analysis missed", not a per-crash guess.
+5. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
    kernel methods, then stopped at `[FATAL] Call to invalid or unregistered function at guest address 0x828F0358`.
    `ppc_dis.py` shows a real leaf function (three `lis` bases, two `lfs`, one `stfs`, `blr`) immediately after a
    `bctr` at `0x828F0354`, so no direct call finds it; one data word at `0x820068e4` points to it (function-pointer
    table). Registered in `app/config/renut_funcs.toml` as the same class-1 case. Codegen re-run: 222 files written,
    0 errors.
-5. The same run reported VFS "no device" for the game's BSAs (`Fallout - Textures.bsa` and the others) and for
+6. The same run reported VFS "no device" for the game's BSAs (`Fallout - Textures.bsa` and the others) and for
    `update:\Data\Shaders\shaderpackage.sdp`. The game root is a junction at `<WORK_DIR>\game`; device mounting needs
    work before data loads. Also `D:\temp` was denied (0xc0000022). These are recorded, not yet fixed.
-6. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+7. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
