@@ -128,7 +128,19 @@ Not done yet, and why:
 8. The same run reported VFS "no device" for the game's BSAs (`Fallout - Textures.bsa` and the others) and for
    `update:\Data\Shaders\shaderpackage.sdp`. The game root is a junction at `<WORK_DIR>\game`; device mounting needs
    work before data loads. Also `D:\temp` was denied (0xc0000022). These are recorded, not yet fixed.
-9. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+9. **PC crash context / host stack (boot15–boot17).** The guest `PPCContext` dump is stale on PC (registers live in C++
+   locals), so `DumpGuestCrashContext` was made cross-platform (a `VirtualQuery` page-state check before reading host
+   memory) and a Windows `CaptureStackBackTrace` with module-relative offsets was added to the access-violation report.
+   `llvm-symbolizer --obj=app/out/pc/renut.exe 0x140<RVA>` resolves the frames (the address needs the image base
+   `0x140000000`). The chain is:
+   `sub_82616D38 → sub_82614D48 → sub_82618BA0 → sub_82863D38 → sub_8224ED50 → sub_821F0408 → sub_821F04A0 →
+   (indirect callback) → sub_821F05D0`, and the faulting instruction is `renut_recomp.5.cpp:1791`,
+   `lbz r9,0(r11)` — a byte of a string at `r11`, where `r11` was loaded from `[r20+0x2A38]`. The string pointer is
+   `0x80600000`, in the SDK's `v80000000` XEX heap but unmapped. The XEX image itself is loaded at `0x82000000` and is
+   only `0x1190000` bytes, so `0x80600000` is below it: the game is following a pointer that points outside any mapped
+   XEX section. The caller chain is XDK CRT / D3D initialization plus a CVar string table (`r4` at crash time pointed at
+   `fNoLODFarDistanceMin:Display`). This is a guest data-pointer bug, not a codegen or renderer fault.
+10. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
