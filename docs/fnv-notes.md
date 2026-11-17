@@ -105,7 +105,12 @@ Not done yet, and why:
    codegen-crash-fixes.md (class 3), `tools/read_before_write.py` on the new tree found 68 genuine split pieces /
    funclets that read a non-volatile register their parent set up; they were marked `share_registers` in
    `app/overrides.toml` (15,477 other hits were harmless `REX_DEAD_SAVE`/`REX_DEAD_REC` dead stores and were not
-   marked). A rebuild is running to check the access violation.
+   marked).
+8. PC run `boot11`: no unregistered-function FATAL, but the codegen self-checks reported `r1 mirror` callee values
+   differing from the caller's by exactly `0x100000000` (the guest arena base), immediately before an unhandled guest
+   access violation at `0x80600000`. `FNV_R1_LOCAL_OFF` (a new CMake option) now keeps r1 in ctx instead of the
+   `r1_local.py` mirror, which is the original code path; a rebuild will tell whether the access violation came from
+   that pointer-domain mismatch. This is an experiment with evidence recorded, not a picture change.
 5. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
    kernel methods, then stopped at `[FATAL] Call to invalid or unregistered function at guest address 0x828F0358`.
    `ppc_dis.py` shows a real leaf function (three `lis` bases, two `lfs`, one `stfs`, `blr`) immediately after a
