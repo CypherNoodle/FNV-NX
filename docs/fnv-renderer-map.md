@@ -71,6 +71,12 @@ in Alice (−0x40).
    addresses to FNV's, by signature matching plus per-function evidence. This doc covers 12.
 2. Build FNV's D3D device-offset table. The differences above are not one uniform shift, so every site has to be
    derived (the base has `tools/renut_device_offsets.py`, which consumes a per-game sites JSON that does not exist yet).
+   **First pass done**: `tools/fnv_device_offsets.py` compares the mapped functions against Alice's image and reports
+   repeated shifts: `−0x48` for the shader-binding fields (0x328C/0x3290/0x31BC → 0x3244/0x3248/0x3174), `−0x80`
+   for the previous-resource fence fields (0x2B1C/0x2B20 → 0x2A9C/0x2AA0) and some sampler fields, `−0x40` for the
+   threshold/counter fields (0x35EC/0x35E8 → 0x35AC/0x35A8, and the Swap count 0x41C8 → 0x4188), and `−0x66` for
+   two sampler bytes in SetTexture. These are candidates, not a complete table: each site still has to be checked
+   with a getter and with a PC capture before a renderer hook uses it.
 3. Find FNV's render/sampler state dispatch tables (the base's `tools/renut_state_tables.py` needs a reference game's
    tables) and the D3D private-field getters.
 4. Extract FNV's shader containers from `default.xex` and the BSAs (`tools/renut_shader_dump.py`). **Done for the
