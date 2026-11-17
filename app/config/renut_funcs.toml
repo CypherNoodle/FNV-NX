@@ -12,3 +12,10 @@
 # 0x825387E8. The target 0x82D190C0 is a real function (mflr prologue, lwarx/stwcx refcount loop), so registering the
 # thunk is the correct fix.
 "0x82D1B300" = { }
+
+# First PC run of the FNV build (out/pc_runs/boot1): "[FATAL] Call to invalid or unregistered function at guest
+# address 0x828F0358" a few seconds into boot, after the game's files started loading. ppc_dis.py shows a real leaf
+# function: lis r11/r10/r9 bases, lfs f0 and f13, stfs f0, blr. It sits immediately after a `bctr` at 0x828F0354,
+# so no direct call reaches it; a scan of out/renut_image.bin finds exactly one 32-bit reference to the address, the
+# data word at 0x820068e4 (a function-pointer table). This is the class-1 shape from codegen-crash-fixes.md, section 1.
+"0x828F0358" = { }
