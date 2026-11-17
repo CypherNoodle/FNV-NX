@@ -18,7 +18,7 @@ Source: <https://github.com/ChanseyIsTheBest/renut-nx/blob/master/docs/porting-a
 | Media-ID | `4AC955AA` | Supplied; recorded here (the template has no placeholder for it) |
 | `<STOP_TIME>` | End of this session; report when the current work unit reaches a safe stopping point | Not supplied. Recorded as a decision rather than invented as a clock time |
 | `<GAME_FILES>` | (concrete value in `out/local-inputs.txt`) | Supplied. Already an extracted game folder, not a LIVE/PIRS/CON package, so no `stfs_extract.py` step is needed |
-| `<UPDATE_AND_DLC>` | `none` | Not supplied; no title update or DLC packages were provided |
+| `<UPDATE_AND_DLC>` | (concrete value in `out/local-inputs.txt`) | Supplied later in the session: a `00000002` folder with six DLC packages. No title update was supplied |
 | `<WORK_DIR>` | (concrete value in `out/local-inputs.txt`) | Supplied |
 | `<BASE_DIR>` | (concrete value in `out/local-inputs.txt`) | Not supplied. Found locally: a copy of the ultimate base (Katamari with the universal fixes). It is missing `docs/ultimate-fixes.md` and `docs/off-by-default.md`, which the template's step 1 expects; that gap is recorded in `docs/fnv-notes.md` |
 | `<INSTALLER_DIR>` | Not available | Not supplied and not found locally. The web installer step is deferred, with no work done on it |
@@ -39,7 +39,10 @@ make sensible decisions, write them down, and keep going. Do the work in this ma
 Inputs
 - Game files (title ID 425307E0, media ID 4AC955AA): <GAME_FILES>
   (an already-extracted folder, not a package; nothing from it is committed, uploaded or distributed)
-- Title update and DLC: none
+- Title update: none supplied.
+- DLC: the supplied 00000002 folder with six packages (Courier's Stash, Gun Runner's Arsenal, Old World Blues,
+  Lonesome Road, Honest Hearts, Dead Money). Extract them with tools/stfs_extract.py into <WORK_DIR>\dlc, outside
+  the repo. Game data is never committed, uploaded or distributed.
 - New port folder: <PORT_DIR> (a new git repo from a copy of the base's files, not
   its history; commit locally as we go, with the GitHub noreply address CypherNoodle@users.noreply.github.com)
 - Base, read-only (do not modify it): <BASE_DIR>
@@ -73,7 +76,7 @@ Inputs
 2. The local base is a copy of the ultimate base but lacks two of the docs the template names. The reading list was
    followed with the docs that exist; the missing ones are called out in `docs/fnv-notes.md`.
 3. No installer template, no console address and no RenderDoc 1.46 were supplied; those steps are deferred or use the
-   local 1.47 build, as recorded above.
+   local 1.47 build, as recorded above. The DLC folder was supplied after the initial placeholders were resolved.
 4. The game files are already extracted, so step 1's `stfs_extract.py` extraction is a no-op.
 5. The user explicitly asked, at the end of their message, to create `FNV-NX` on GitHub and push the commits. That is
    the user's "say" for the push, and it overrides the template's default of never pushing unasked.

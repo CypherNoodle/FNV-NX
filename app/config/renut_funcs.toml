@@ -1,2 +1,14 @@
-# fnv-nx: named functions and function boundaries. Empty until FNV's own codegen analysis finds any.
+# fnv-nx: named functions and function boundaries found by this game's codegen analysis.
+# Format and reasoning follow the base's docs/codegen-crash-fixes.md, section 1 ("A function the analysis never
+# found"): a function reached only by a tail jump is invisible to the generator's call walk and must be registered.
+
 [functions]
+# First codegen of FNV (title 425307E0, media 4AC955AA): "Analyze: found 2 errors", both UnresolvedCall:
+#   0x82D1B300 from 0x82D19594: b 0x82D1B300
+#   0x82D1B300 from 0x82D19CA4: b 0x82D1B300
+# tools/ppc_dis.py on out/renut_image.bin shows 0x82D1B300 is a one-instruction tail-branch thunk
+# (`4BFFDDC0  b 0x82D190C0`) sitting after `blr` at 0x82D1B2F4 and a padding word at 0x82D1B304. Both callers do
+# `addi r3,r3,-36 / -32; b 0x82D1B300`: an AddRef through an adjusted `this`, the same shape as the base's
+# 0x825387E8. The target 0x82D190C0 is a real function (mflr prologue, lwarx/stwcx refcount loop), so registering the
+# thunk is the correct fix.
+"0x82D1B300" = { }

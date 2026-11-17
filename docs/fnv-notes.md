@@ -24,8 +24,23 @@ The game folder `<GAME_FILES>` contains:
 
 A `cache\vfs_index_Fallout New Vegas.bin` sits next to the game folder; it is game-derived and is never committed.
 
-No title update or DLC was supplied (`<UPDATE_AND_DLC> = none`). There is no console address, so no console action
-has been taken. Ryujinx was supplied at `<RYUJINX_EXE>`.
+### DLC (supplied later in the session)
+
+`<UPDATE_AND_DLC>` is a `00000002` folder under the title-ID folder, containing six read-only STFS packages, all for
+title `425307E0` and content type `00000002`. `tools/stfs_extract.py --list` reads them as:
+
+| Package file | Display name | Main contents |
+|---|---|---|
+| `3A6FE182...642` | Courier's Stash | Caravan, Classic, Mercenary and Tribal packs (BSA + ESM each) |
+| `3C28A922...842` | Gun Runner's Arsenal | GunRunnersArsenal main/sounds BSA, ESM, `spa.bin` |
+| `73663060...442` | Old World Blues | main/sounds BSA, ESM, `spa.bin` |
+| `BF8165B7...642` | Lonesome Road | main/sounds BSA, ESM, `spa.bin` |
+| `E2AC4996...442` | Honest Hearts | main/sounds BSA, ESM, `spa.bin` |
+| `F3E30CC5...442` | Fallout: New Vegas - Dead Money | main/sounds BSA, ESM, `spa.bin` |
+
+There is no title update package, only DLC. These are game data: extract outside the repo and never commit them.
+
+There is no console address, so no console action has been taken. Ryujinx was supplied at `<RYUJINX_EXE>`.
 
 ## Reading list status
 

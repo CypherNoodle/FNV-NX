@@ -29,8 +29,8 @@ REXCVAR_DEFINE_STRING(renut_dlc_folder, "dlc", "Nuts&Bolts/DLC",
 // stage packs (Shopping Spree, Milky Way Constellations, High-calorie, Dangerous, Mechanical and Perfectly Sized
 // Katamari, The Weaver Girl) are not in it.
 REXCVAR_DEFINE_BOOL(fnv_dlc_unlock_packs, false, "fnv/DLC",
-    "FNV packs that would be hidden from the game when false. No DLC was supplied for this port, so the list is empty "
-    "and this key currently has no effect.");
+    "FNV packs that would be hidden from the game when false. None of the six supplied add-ons is unlock-only, so the "
+    "hide list is empty and this key currently has no effect.");
 REXCVAR_DECLARE(std::string, dlc_hidden);  // sdk/src/system/xam/content_manager.cpp
 
 namespace renut::dlc {
@@ -39,8 +39,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// fnv-nx: no DLC was supplied for this port, so there is no game-specific pack list. The installer code below is
-// game-agnostic (it reads the running title's packages) and stays; this list is empty until FNV packs are supplied.
+// fnv-nx: the supplied DLC is six add-on packages (Courier's Stash, Gun Runner's Arsenal, Old World Blues,
+// Lonesome Road, Honest Hearts, Dead Money). None is an unlock-only pack that should be hidden from the game, so
+// this list of names to hide is empty. The installer code below is game-agnostic: it installs whatever packages are
+// in the dlc folder and hides only names listed here.
 constexpr std::array<const char *, 0> kFnvUnlockPacks = {};
 
 // An Xbox 360 package's header (big-endian): the magic, then at 0x344 the

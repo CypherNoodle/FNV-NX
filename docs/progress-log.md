@@ -17,5 +17,17 @@ Game-specific findings: `docs/fnv-notes.md`. This file is updated as work happen
 4. Took out the Katamari-specific files listed in the template's step 1. Kept the shared `banjo-*` infrastructure.
 5. Wrote `docs/fnv-port-prompt.md` and `docs/fnv-notes.md`.
 
-Next: code generation for FNV (build the host tools, point `app/assets` at the game folder, run codegen and the full
-post-codegen pass), then the PC port to first gameplay. Console and PGO steps remain deferred.
+6. Fixed the host build: the base's scripts pointed at another PC's VS/Python/drive paths, and three generated
+   FFmpeg headers were absent. `rexglue.exe` now builds. Handoff note for the ultimate base is outside the repo.
+7. Pointed `app/assets` at the game folder (a junction; gitignored) and ran codegen. The generator read the XEX
+   correctly: Title-ID `425307E0`, Media-ID `4AC955AA`, version 0.0.0.3, image `82000000+1190000`. The first run
+   failed validation with two `UnresolvedCall`s to a tail-branch thunk at `0x82D1B300`; `ppc_dis.py` confirmed the
+   documented "function reached only by a tail jump" shape, so the address was registered in
+   `app/config/renut_funcs.toml` and the second run completed: 441 generated files, 0 errors.
+8. Started `tools/post_codegen.py` in full (still running).
+9. The user supplied the DLC folder after the initial placeholders. It holds six `00000002` STFS packages (Courier's
+   Stash, Gun Runner's Arsenal, Old World Blues, Lonesome Road, Honest Hearts, Dead Money), all for title `425307E0`.
+   There is no title update. `stfs_extract.py --list` identified them; extraction into `<WORK_DIR>\dlc` is next.
+
+Next: let codegen finish, run `tools/post_codegen.py` in full, then bring the PC port to first gameplay. Console and
+PGO steps remain deferred.
