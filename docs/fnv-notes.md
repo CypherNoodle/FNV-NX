@@ -150,7 +150,15 @@ Not done yet, and why:
     carefully; it is not applied yet. The global holding the pointer is `0x820F2A38` (`r20 = 0x820F0000`, loaded at
     `renut_recomp.5.cpp:1774`); the only guest `stw` with displacement `0x2A38` writes `0x1111` there, so the
     `0x80600000` value likely arrives via a bulk copy or an indirect write, still to be traced.
-11. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+11. Experiment `boot18`: reserving+committing guest `0x80000000`–`0x82000000` in the `v80000000` heap made the boot
+    pass the `0x80600000` read, but it then faulted on a **different** unmapped guest pointer, `0x78A00000`, in the
+    `v40000000` heap. The new faulting instruction is the same shape (`lbz r9,0(r11)`, a strlen-like loop) in
+    `sub_821F1318` (`renut_recomp.8.cpp:1574`), called in a loop from `sub_82C42C48` (`renut_recomp.11.cpp:29511`).
+    So the alias is a diagnostic, not a fix: the game walks a table of string pointers whose targets are not mapped.
+    Both bad pointers end in `0x000000` (0x80600000, 0x78A00000) and sit in different heaps, which points to a
+    systemic data/relocation issue in the XDK CRT's CVar table rather than one bad pointer. Kept as an experiment with
+    evidence; the next step is to find where that string-pointer table lives and why its entries are unmapped.
+12. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
