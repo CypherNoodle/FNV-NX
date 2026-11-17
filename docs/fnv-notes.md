@@ -140,7 +140,17 @@ Not done yet, and why:
    only `0x1190000` bytes, so `0x80600000` is below it: the game is following a pointer that points outside any mapped
    XEX section. The caller chain is XDK CRT / D3D initialization plus a CVar string table (`r4` at crash time pointed at
    `fNoLODFarDistanceMin:Display`). This is a guest data-pointer bug, not a codegen or renderer fault.
-10. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+10. The pointer `0x80600000` is **not** in the XEX's mapped range. Parsing FNV's XEX2 security header
+    (`security_offset 0x98`, 281 page descriptors from `+0x184`, load address `0x82000000`) shows the image spans
+    `0x82000000`–`~0x83309000`. `0x80600000` is below it, in the Xbox 360's **physical-memory** range
+    (`0x80000000`–`0x9FFFFFFF`). The SDK's `LookupHeap(0x80600000)` returns the `v80000000` kGuestXex heap, which has
+    no pages there, so the read faults. Hypothesis: the game stored a physical address where a guest virtual address
+    was expected (the same virtual/physical domain mix-up seen with the r1 mirror). A targeted fix would alias
+    `0x80000000`–`0x82000000` to guest physical memory, but that touches the SDK's memory map and must be tested
+    carefully; it is not applied yet. The global holding the pointer is `0x820F2A38` (`r20 = 0x820F0000`, loaded at
+    `renut_recomp.5.cpp:1774`); the only guest `stw` with displacement `0x2A38` writes `0x1111` there, so the
+    `0x80600000` value likely arrives via a bulk copy or an indirect write, still to be traced.
+11. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
