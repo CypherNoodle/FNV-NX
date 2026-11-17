@@ -19,3 +19,9 @@
 # so no direct call reaches it; a scan of out/renut_image.bin finds exactly one 32-bit reference to the address, the
 # data word at 0x820068e4 (a function-pointer table). This is the class-1 shape from codegen-crash-fixes.md, section 1.
 "0x828F0358" = { }
+
+# PC run boot8 (with --gpu_plugin=xenos): "[FATAL] Call to invalid or unregistered function at guest address
+# 0x82DC1948". ppc_dis.py shows a real leaf function (`lwz r11,0(r3)` / `li r8,0` / `lwz r9,0(r4)` / ...), sitting
+# after `li r3,0; b 0x82DC1934` with no direct caller and no 32-bit data reference or lis/addi pair in the image:
+# reached through a vtable or a computed pointer, the class-1 shape. Registered with the same evidence as the others.
+"0x82DC1948" = { }
