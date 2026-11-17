@@ -79,6 +79,19 @@ void renutFrameLimit() {
   banjo::profiler::RecordLimiterWait(std::chrono::duration<double, std::milli>(clock::now() - wait_start).count());
 }
 
+// Stubs for the display-sync helpers that the base kept in frameHooks.cpp / display_sync.cpp, neither of which this
+// port builds (they need reNut's plume headers and N&B's hooks). frame_cap is Off by default, so renutFrameLimit()
+// returns before reaching them; the stubs only have to link.
+namespace banjo::display_sync {
+void Start() {}
+uint64_t NextRelease(uint64_t, uint64_t, uint64_t, bool *anchored) {
+  if (anchored)
+    *anchored = false;
+  return 0;
+}
+void NoteRelease(uint64_t, bool) {}
+}  // namespace banjo::display_sync
+
 // The PM4 renderer's D3D-level fast paths belong to another game's hooks; off until FNV's are written.
 REXCVAR_DEFINE_BOOL(banjo_d3d_api_clear, false, "fnv/Not built", "PM4 renderer: Clear markers (not in this port)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
