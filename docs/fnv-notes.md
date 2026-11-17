@@ -95,8 +95,11 @@ Not done yet, and why:
 4. **The three pointer-only functions found by hand from boot FATALs were only the start.** `tools/pointer_fixpoint.py
    --dry-run` on FNV's image scanned 35,245 code gaps, found 97 pointer candidates and accepted **61** as complete
    functions (rejecting 36 for concrete reasons: tail branch into a function body, no code, no terminator, fragment,
-   beyond its gap). The full scan (which writes `app/overrides.toml` and iterates) is running. This is the base's
-   documented answer to "how do we find all the functions the analysis missed", not a per-crash guess.
+   beyond its gap). The full run wrote those 61 to `app/overrides.toml` and reached fixpoint on pass 2 — no new
+   candidates. `tools/gap_sweep.py --dry-run` then found a further **466** complete functions in unclaimed gaps with
+   no visible pointer (918 candidates, 452 rejected with reasons); the full sweep is running to register them.
+   This is the base's documented answer to "how do we find all the functions the analysis missed", not a per-crash
+   guess.
 5. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
    kernel methods, then stopped at `[FATAL] Call to invalid or unregistered function at guest address 0x828F0358`.
    `ppc_dis.py` shows a real leaf function (three `lis` bases, two `lfs`, one `stfs`, `blr`) immediately after a
