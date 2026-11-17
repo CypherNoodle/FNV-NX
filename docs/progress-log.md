@@ -35,7 +35,8 @@ Game-specific findings: `docs/fnv-notes.md`. This file is updated as work happen
     constant loads folded, 0 hand-written copies because there is no console profile yet).
 11. Replaced the base's `katamari_keys.cpp` with `fnv_keys.cpp` (same shared keys and stubs, no game-specific text),
     removed the Katamari stage diagnostic from CMake and `renut_app.h`, and added an empty `banjo_hand_natives.h`
-    for the include in `banjo_hot_guest.cpp`. First PC build started.
+    for the include in `banjo_hot_guest.cpp`. First PC build failed because `out/glslang/StandAlone/glslangValidator.exe`
+    was absent (gitignored in the base copy); `tools/build_glslang.bat` built it, and the PC build was retried.
 
 Next: let codegen finish, run `tools/post_codegen.py` in full, then bring the PC port to first gameplay. Console and
 PGO steps remain deferred.
