@@ -1,0 +1,69 @@
+<!-- Concrete local paths are recorded in out/local-inputs.txt, which is gitignored and never published. -->
+
+# FNV-NX notes — game-specific findings
+
+Port target: **Fallout: New Vegas (Xbox 360)**. Title-ID `425307E0`, Media-ID `4AC955AA`.
+All paths in this file are on the author's PC and are not part of the repository.
+
+## Inputs as supplied
+
+The game folder `<GAME_FILES>` contains:
+
+| File | Size | Note |
+|---|---:|---|
+| `default.xex` | 17,641,472 B | The Xbox 360 executable; codegen entry point |
+| `Fallout.ini` | 19,929 B | Game settings |
+| `AvatarAssetPack`, `nxeart` | 13.8 / 2.1 MB | Xbox extras |
+| `Data\FalloutNV.esm` | 246,482,894 B | Master game data |
+| `Data\Fallout - Meshes.bsa` | 725,815,116 B | Meshes |
+| `Data\Fallout - Misc.bsa` | 1,645,940 B | Misc |
+| `Data\Fallout - Sound.bsa` | 378,870,624 B | Sound |
+| `Data\Fallout - Textures.bsa` | 1,373,844,448 B | Textures |
+| `Data\Fallout - Voices1.bsa` | 1,885,800,474 B | Voices |
+| `Data\Music`, `Data\Shaders`, `Data\Video` | directories | Shader and media containers |
+
+A `cache\vfs_index_Fallout New Vegas.bin` sits next to the game folder; it is game-derived and is never committed.
+
+No title update or DLC was supplied (`<UPDATE_AND_DLC> = none`). There is no console address, so no console action
+has been taken. Ryujinx was supplied at `<RYUJINX_EXE>`.
+
+## Reading list status
+
+The template's step 1 names `docs/ultimate-fixes.md` and `docs/off-by-default.md` in the base. The local copy of the
+base has neither. Present and read from the base: `README.md`, `docs/building.md`, `docs/katamari-notes.md`,
+`docs/codegen-crash-fixes.md`, `docs/optimising-functions.md`, `docs/progress-log.md`.
+Present and read from the method docs: `porting-start-here.md`, plus the renderer and enhancement pages it points to.
+The full reading list is worked through as the corresponding work unit starts; nothing is claimed as read that was not.
+
+## Work-unit 1: project setup and removal of Katamari-specific data
+
+Done: the port folder `fnv-nx` was created as a **new** git repository from a copy of the base's files (not its
+history). The following Katamari-specific items were taken out, exactly as the template's step 1 lists:
+
+- `app/src/katamari_keys.cpp`, `app/src/katamari_builtin_config.h.in`, `app/src/cpu/katamari_stage_diag.cpp`
+- `app/src/cpu/hot/hand.txt`, `localized.txt`, `localized_bulk.txt`, `banjo_hand_natives.h`
+- `app/indirect_promotions.txt` (recreated as a neutral, empty file for FNV)
+- `pgo/` (also carried personal build paths in `.gcda` file names)
+- `tools/switch/icon/katamari_icon.jpg`
+- `tools/make_katamari_tomls.py`, `app/katamari_switch_defaults.toml`, `app/katamari_switch.toml`,
+  `dist/switch/katamari-nx/`
+- `app/overrides.toml` (Katamari function addresses and jump-table/indirect-call fixes)
+- `app/config/renut_funcs.toml`, `renut_hooks.toml`, `hot_edges.txt`, `hot_functions.txt`, `locals_optout.txt`
+  (Katamari addresses; replaced with empty, game-neutral files)
+
+Kept deliberately, because renut-nx's glossary says `banjo-*` is the project's former internal name and those files
+are shared infrastructure rather than Katamari game data: the `banjo_*` renderer, CPU, profiler and build files.
+Their names are not a game-specific decision.
+
+Not done yet, and why:
+- `app/renut_config.toml` still carries Katamari's reasoning in comments and its `non_volatile_as_local_keep` list.
+  These are *codegen option* decisions, not hook addresses; they are re-audited for FNV in codegen work unit 2, not
+  silently carried over as "tested for this game".
+- `tools/katamari_files.py`, `katamari_shader_files.py`, `renut_hook_map_katamari.txt`,
+  `renut_hook_remap_katamari.py`, `renut_device_offsets_katamari.py` are left in place for now: the build scripts
+  reference them, so removing them needs a script-by-script edit rather than a blind delete. They are recorded here
+  as stale and must not be used for FNV's shaders or hook map.
+
+## Decisions that need the user
+
+None yet. The missing placeholders were resolved and recorded in `docs/fnv-port-prompt.md` instead of blocking work.
