@@ -29,6 +29,24 @@ weighted Jaccard similarities (1.00 = identical instruction/import multiset).
 | Swap | 82B59050 | **sub_82200478** | 0.51 | Verified by disassembly (see below) |
 | InitializeApiState | 82B65C30 | sub_8279E200 | 0.49 | Weak; needs table evidence |
 
+## Import-caller evidence (independent of the signature match)
+
+FNV's XEX imports the `Vd*` video helpers; the generated code calls them as `__imp__VdSwap(ctx, base)`, etc. Searching
+`app/generated/renut_recomp.*.cpp` for those calls and walking back to the enclosing `DEFINE_REX_FUNC` gives the guest
+function directly. This confirmed the Swap signature match and adds device-lifecycle entries:
+
+| Import called | FNV function (sole caller where noted) | Meaning |
+|---|---|---|
+| `VdSwap` | **sub_82200478** | D3DDevice_Swap — the only caller, as in Alice's map |
+| `VdInitializeEngines`, `VdSetGraphicsInterruptCallback` | **sub_8279E868** | D3D_XenonGpu_Initialize |
+| `VdInitializeRingBuffer` | **sub_8279C2B8** | D3DDevice_SetRingBufferParameters |
+| `VdSetGraphicsInterruptCallback`, `VdShutdownEngines` | **sub_8279ECA8** | D3D_CDevice_Uninitialize |
+| `VdInitializeScalerCommandBuffer` | sub_827A62A8 | presentation setup (to be identified) |
+
+`ppc_dis.py` shows `sub_8279E868` builds the engine-callback arguments (`lis r11/r10,0x82090000`, `lis r9,0x827A0000`,
+`addi` offsets, `li r5,0`) before the `Vd*` calls, and `sub_8279C2B8` reads device fields and calls a helper before the
+ring-buffer import — both are device-lifecycle shapes, not application code.
+
 ## Disassembly checks
 
 **SetPixelShader** — FNV `sub_8221B508` vs Alice `82B54D18`: identical instruction sequence (mflr/bl, stwu -128,
