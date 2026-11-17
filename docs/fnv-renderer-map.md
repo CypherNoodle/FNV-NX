@@ -73,7 +73,11 @@ in Alice (−0x40).
    derived (the base has `tools/renut_device_offsets.py`, which consumes a per-game sites JSON that does not exist yet).
 3. Find FNV's render/sampler state dispatch tables (the base's `tools/renut_state_tables.py` needs a reference game's
    tables) and the D3D private-field getters.
-4. Extract FNV's shader containers from `default.xex` and the BSAs (`tools/renut_shader_dump.py`).
+4. Extract FNV's shader containers from `default.xex` and the BSAs (`tools/renut_shader_dump.py`). **Done for the
+   XEX and `Data/Shaders/shaderpackage.sdp`**: the tool found 0 containers in the XEX but 405 vertex and 384 pixel
+   containers in the sdp (614 unique after dedup) in `out/renut_shader_dump` (gitignored). A `--data` option was added
+   to the tool for unaligned data files; the containers are still to be run through XenosRecomp/DXC/SPIRV-Cross and
+   checked against a PC capture. Some shaders may also live in the BSAs and in DLC archives.
 5. Build with `RENUT=ON` on the PC, capture with RenderDoc and compare a frame before any Switch work.
 6. Only then: deko3d native renderer, Ryujinx verification, enhancements, PGO and the package.
 

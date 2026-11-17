@@ -48,6 +48,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', required=True)
     ap.add_argument('--dumps', nargs='*', default=[])
+    ap.add_argument('--data', nargs='*', default=[],
+                    help='extra data files (shader packages, BSA-extracted files); scanned with aligned=False')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -64,6 +66,23 @@ def main():
         if not os.path.exists(path):
             open(path, 'wb').write(blob)
         found[kind] += 1
+    # fnv-nx: Fallout: New Vegas keeps its 789+ shader containers in Data/Shaders/shaderpackage.sdp and in the BSAs,
+    # not in default.xex. Data files pack containers at any byte, so use the unaligned scan (as for Katamari's models).
+    for path in a.data:
+        if not os.path.isfile(path):
+            continue
+        data = open(path, 'rb').read()
+        for h in find_shader_headers(data, aligned=False):
+            virt, phys = struct.unpack_from(">II", data, h + 4)
+            blob = data[h:h + virt + phys]
+            if len(blob) != virt + phys:
+                continue
+            kind = 'vs' if struct.unpack_from(">I", data, h)[0] & 1 else 'ps'
+            name = '%s_%s.bin' % (kind, xxhash.xxh3_64_hexdigest(blob))
+            out_path = os.path.join(a.out, name)
+            if not os.path.exists(out_path):
+                open(out_path, 'wb').write(blob)
+            found[kind] += 1
     copied = 0
     for folder in a.dumps:
         if not os.path.isdir(folder):
