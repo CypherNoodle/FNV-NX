@@ -38,5 +38,13 @@ Game-specific findings: `docs/fnv-notes.md`. This file is updated as work happen
     for the include in `banjo_hot_guest.cpp`. First PC build failed because `out/glslang/StandAlone/glslangValidator.exe`
     was absent (gitignored in the base copy); `tools/build_glslang.bat` built it, and the PC build was retried.
 
-Next: let codegen finish, run `tools/post_codegen.py` in full, then bring the PC port to first gameplay. Console and
-PGO steps remain deferred.
+12. PC build completed after adding `banjo::hand` enum values, display-sync stubs and the missing source files.
+13. First boot run reached guest code and failed at pointer-only function `0x828F0358`; registered it with evidence.
+14. Second run failed at `0x00000000` because every bare BSA path resolved to "no device". Added a game-neutral VFS
+    fallback device for relative paths in the SDK (handoff note outside the repo) and rebuilt.
+15. Third run read `Fallout.ini` and the BSAs correctly (VFS fixed) but still hit `0x00000000` with no GPU loaded.
+16. Runs with `--gpu_plugin=xenos` survived 40/60/150 s without FATAL, but produced no captured frames. No picture is
+    claimed: reNut's renderer is not in this build because no FNV D3D hooks exist yet.
+
+Next: find FNV's swap/D3D hooks and set up reNut on the PC, then verify a first picture with RenderDoc. Console, PGO
+and the installer remain deferred until their inputs exist.
