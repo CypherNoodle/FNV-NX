@@ -172,6 +172,18 @@ foreach(_banjo_target renut renut_recomp)
     endif()
 endforeach()
 
+# fnv-nx: PC boot11 reported r1 mirror callee values differing from the caller's by exactly 0x100000000 (the guest
+# arena base), followed by an unhandled guest access violation. REX_R1_LOCAL_OFF keeps r1 in ctx (the original code)
+# instead of the local mirror that r1_local.py adds. On until a console profile justifies re-enabling the mirror.
+option(FNV_R1_LOCAL_OFF "Keep r1 in ctx instead of the local mirror" ON)
+if(FNV_R1_LOCAL_OFF)
+    foreach(_banjo_target renut renut_recomp)
+        if(TARGET ${_banjo_target})
+            target_compile_definitions(${_banjo_target} PRIVATE REX_R1_LOCAL_OFF)
+        endif()
+    endforeach()
+endif()
+
 # banjo-nx (masseffect-nx ships these, futari-nx measured them): the generated game code without errno bookkeeping in
 # math functions (sqrt and friends become one instruction instead of a possible libm call) and without assuming a
 # floating-point operation can trap. IEEE results are unchanged (no -ffinite-math-only: NaN and infinity checks stay);
