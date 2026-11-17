@@ -30,8 +30,12 @@ Game-specific findings: `docs/fnv-notes.md`. This file is updated as work happen
    There is no title update. All six were extracted with `stfs_extract.py` into `<WORK_DIR>\dlc` (outside the repo,
    never committed): 9.5 + 58.4 + 406.7 + 448.6 + 252.7 + 247.1 MiB.
 10. `post_codegen.py` needed two files the copy of the base did not carry because they are game-specific and
-    gitignored: an empty `app/src/cpu/hot/hand.txt` and the `app/generated/hot/` directory. Both were created (empty)
-    and the full pass is being re-run; every earlier step had already completed once.
+    gitignored: an empty `app/src/cpu/hot/hand.txt` and the `app/generated/hot/` directory. Both were created (empty).
+    The full pass completed with exit 0 (42,617 indirect-call sites, 225,580 calls, 5,166 CAS rewrites, 19,704
+    constant loads folded, 0 hand-written copies because there is no console profile yet).
+11. Replaced the base's `katamari_keys.cpp` with `fnv_keys.cpp` (same shared keys and stubs, no game-specific text),
+    removed the Katamari stage diagnostic from CMake and `renut_app.h`, and added an empty `banjo_hand_natives.h`
+    for the include in `banjo_hot_guest.cpp`. First PC build started.
 
 Next: let codegen finish, run `tools/post_codegen.py` in full, then bring the PC port to first gameplay. Console and
 PGO steps remain deferred.

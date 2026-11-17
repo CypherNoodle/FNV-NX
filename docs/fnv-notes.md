@@ -79,6 +79,19 @@ Not done yet, and why:
   reference them, so removing them needs a script-by-script edit rather than a blind delete. They are recorded here
   as stale and must not be used for FNV's shaders or hook map.
 
+## Codegen findings for FNV (game-specific)
+
+1. **First codegen failed validation with two unresolved calls.** Both were `b 0x82D1B300` from `0x82D19594` and
+   `0x82D19CA4`. `tools/ppc_dis.py 0x82D1B2D0-0x82D1B350 --image out/renut_image.bin` showed `0x82D1B300` is a
+   one-instruction tail-branch thunk (`b 0x82D190C0`) after a `blr` at `0x82D1B2F4` and one padding word. Both callers
+   do `addi r3,r3,-36 / -32; b 0x82D1B300` (an AddRef through an adjusted `this`), the same shape as the base's
+   `0x825387E8` fix. The target `0x82D190C0` is a real function with an `mflr` prologue and an `lwarx`/`stwcx`
+   refcount loop. Fix: `"0x82D1B300" = { }` in `app/config/renut_funcs.toml`, with the evidence in a comment.
+   Second codegen: 441 files written, 0 errors. No other game-specific address was registered.
+2. The generator also printed `Unexpected float16_4 pack instruction at 82457494`. Codegen completed regardless; this
+   is recorded rather than silently ignored, in case it affects a picture later.
+
 ## Decisions that need the user
 
 None yet. The missing placeholders were resolved and recorded in `docs/fnv-port-prompt.md` instead of blocking work.
+GitHub credentials are not available on this PC, so the push the user asked for cannot be made yet.
