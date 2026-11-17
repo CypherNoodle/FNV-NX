@@ -161,7 +161,11 @@ Not done yet, and why:
     Both bad pointers end in `0x000000` (0x80600000, 0x78A00000) and sit in different heaps, which points to a
     systemic data/relocation issue in the XDK CRT's CVar table rather than one bad pointer. Kept as an experiment with
     evidence; the next step is to find where that string-pointer table lives and why its entries are unmapped.
-12. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+12. Experiment `boot19`: a separate game root with junctions to the real data and a minimal 73-byte `Fallout.ini`
+    (instead of the 19 KB original) still faulted at the same `0x78A00000`. So the bad string pointer is **not** a
+    value parsed from the ini. Ruled out. The test folder was removed afterwards; the original game files were never
+    edited.
+13. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
