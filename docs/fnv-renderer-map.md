@@ -1,0 +1,55 @@
+# FNV renderer map (in progress)
+
+**This is mapping evidence, not native-renderer validation.** None of these hooks is enabled. The PC build still uses
+ReXGlue's D3D12 GPU plugin, not reNut.
+
+## Method
+
+`tools/renut_sigmatch.py` with `--nb` pointing at another port's generated tree whose D3D functions are already mapped
+(`C:\Users\veget\Documents\Codex\Alice\alice-nx\app\generated`; the addresses and their evidence are in that port's
+`docs/alice-renderer-map.md`) and `--game` pointing at FNV's `app/generated`. The hook list used was
+`out/alice_hooks_for_sigmatch.cpp` (temporary, gitignored). Each candidate below was then checked with `ppc_dis.py`
+against both images; several are instruction-for-instruction matches with a constant shift in the device offsets.
+
+The full 12-hook run of the tool exhausted memory, so each hook was matched with `--only` separately. Scores are
+weighted Jaccard similarities (1.00 = identical instruction/import multiset).
+
+| D3D function | Alice address | Best FNV candidate | Score | Note |
+|---|---|---|---:|---|
+| XGRegisterPixelShader | 82B54CE0 | **sub_82791C90** | 1.00 | Exact multiset |
+| XGRegisterVertexShader | 82B54ED8 | **sub_827932D8** | 0.91 | Strong |
+| SetPixelShader | 82B54D18 | **sub_8221B508** | 0.84 | Verified by disassembly (see below) |
+| SetTexture | 82B54520 | **sub_82220660** | 0.83 | Strong |
+| SetVertexShader | 82B54FD0 | **sub_8222C2F8** | 0.82 | Strong |
+| DrawIndexedVertices | 82B56180 | **sub_82221040** | 0.77 | Strong |
+| SetStreamSource | 82B51CD8 | **sub_822222A8** | 0.77 | Strong |
+| DrawVertices | 82B55D68 | **sub_82D14D48** | 0.76 | Strong |
+| BeginVertices | 82B55368 | **sub_82D14868** | 0.75 | Strong |
+| SetIndices | 82B51DF8 | **sub_82222600** | 0.63 | Medium, needs a caller check |
+| Swap | 82B59050 | **sub_82200478** | 0.51 | Verified by disassembly (see below) |
+| InitializeApiState | 82B65C30 | sub_8279E200 | 0.49 | Weak; needs table evidence |
+
+## Disassembly checks
+
+**SetPixelShader** — FNV `sub_8221B508` vs Alice `82B54D18`: identical instruction sequence (mflr/bl, stwu -128,
+`lwz r31,<binding>(r3)`, the previous-resource fence, the 13740/13736-style threshold pair, the branch to the flush
+helper, the `rlwimi`/`rlwinm` packet word). The device field offsets differ by a constant: binding 0x3244 vs 0x328C
+(−0x48), fence 0x2A9C/0x2AA0 vs 0x2B1C/0x2B20 (−0x80), threshold 0x35AC/0x35A8 vs 0x35EC/0x35E8 (−0x40).
+
+**Swap** — FNV `sub_82200478` vs Alice `82B59050`: same prologue, same three saved arguments, same helper call, same
+`addi r10,r3,-2`, same `addi r4,r28,28`, same swap-count increment. The count is at device +0x4188 in FNV vs +0x41C8
+in Alice (−0x40).
+
+## What still has to be done before the renderer can be enabled
+
+1. Remap the rest of the ~150 `BANJO_RENUT_HOOK` entries in `app/src/renut_engine/gpu/d3d/hooks/` from Katamari's
+   addresses to FNV's, by signature matching plus per-function evidence. This doc covers 12.
+2. Build FNV's D3D device-offset table. The differences above are not one uniform shift, so every site has to be
+   derived (the base has `tools/renut_device_offsets.py`, which consumes a per-game sites JSON that does not exist yet).
+3. Find FNV's render/sampler state dispatch tables (the base's `tools/renut_state_tables.py` needs a reference game's
+   tables) and the D3D private-field getters.
+4. Extract FNV's shader containers from `default.xex` and the BSAs (`tools/renut_shader_dump.py`).
+5. Build with `RENUT=ON` on the PC, capture with RenderDoc and compare a frame before any Switch work.
+6. Only then: deko3d native renderer, Ryujinx verification, enhancements, PGO and the package.
+
+Nothing in this file changes a picture, so there is no A/B to report.
