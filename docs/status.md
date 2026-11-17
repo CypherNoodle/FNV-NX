@@ -15,8 +15,10 @@ Snapshot taken during session 1. This is the answer to the prompt's final report
 
 ## What does not work yet
 
-- The PC build has not completed: it re-runs codegen and the full post-codegen pass as part of the build, and that pass
-  takes about 20 minutes. A first attempt failed before glslangValidator was built; that prerequisite is fixed.
+- The PC build now completes (`renut.exe`, 88 MB). The first run reaches the game's own code and stops at a
+  pointer-only function (`0x828F0358`), which has been registered; a rebuild is running to verify that fix.
+- The run also reported VFS "no device" for the BSAs and for `update:\Data\Shaders\shaderpackage.sdp`. The game root
+  is mounted at `\Device\Harddisk0\Partition1`, but the game's relative paths are not resolving yet.
 - There are no FNV-specific hooks, so even a successful PC build cannot yet draw the game with reNut's renderer. The
   prompt's step 1 (boot to gameplay on the PC) needs those addresses, which have to be found from the game's code.
 - No Switch NRO, no Ryujinx verification, no console run, no PGO, no web installer. The inputs for the console and the
