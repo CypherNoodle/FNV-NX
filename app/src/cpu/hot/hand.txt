@@ -1,0 +1,2 @@
+# fnv-nx: hand-written natives. Empty: a hand-written function needs a console profile (see the optimising guide),
+# and none has been supplied. The file must exist because tools/leaf_dead_stores.py and tools/post_codegen.py read it.

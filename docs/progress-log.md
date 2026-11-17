@@ -27,7 +27,11 @@ Game-specific findings: `docs/fnv-notes.md`. This file is updated as work happen
 8. Started `tools/post_codegen.py` in full (still running).
 9. The user supplied the DLC folder after the initial placeholders. It holds six `00000002` STFS packages (Courier's
    Stash, Gun Runner's Arsenal, Old World Blues, Lonesome Road, Honest Hearts, Dead Money), all for title `425307E0`.
-   There is no title update. `stfs_extract.py --list` identified them; extraction into `<WORK_DIR>\dlc` is next.
+   There is no title update. All six were extracted with `stfs_extract.py` into `<WORK_DIR>\dlc` (outside the repo,
+   never committed): 9.5 + 58.4 + 406.7 + 448.6 + 252.7 + 247.1 MiB.
+10. `post_codegen.py` needed two files the copy of the base did not carry because they are game-specific and
+    gitignored: an empty `app/src/cpu/hot/hand.txt` and the `app/generated/hot/` directory. Both were created (empty)
+    and the full pass is being re-run; every earlier step had already completed once.
 
 Next: let codegen finish, run `tools/post_codegen.py` in full, then bring the PC port to first gameplay. Console and
 PGO steps remain deferred.

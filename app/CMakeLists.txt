@@ -69,12 +69,11 @@ endif()
 
 
 
-# katamari-nx (2026-10-30): banjo-nx's app without the files written for N&B's addresses (its cheats and mid-asm
-# hooks, title update and DLC, the D3D hook layer of banjo-nx's PM4 renderer, its XAudio and hand-written natives, the
-# shader harvest): src/katamari_keys.cpp defines the keys of those files that the kept ones still read.
+# fnv-nx: the shared app without the files written for another game's addresses. src/fnv_keys.cpp defines the keys
+# and small stubs that the kept infrastructure still reads; no FNV hook files exist yet.
 set(RENUT_SOURCES
     src/main.cpp
-    src/katamari_keys.cpp
+    src/fnv_keys.cpp
     # katamari-nx (2026-10-31): DLC packages in the "dlc" folder next to the NRO installed at start (reNut upstream's).
     src/renut_engine/dlc_install.cpp
 	src/renut_engine/FPS.cpp
@@ -100,8 +99,6 @@ set(RENUT_SOURCES
     # the start-up check of every instruction form that only one processor has.
     src/cpu/banjo_codegen_checks.cpp
     src/cpu/banjo_forms_selfcheck.cpp
-    # katamari-nx (2026-11-01): diagnostic of the game state's stage fields (katamari_diag_game_state, off).
-    src/cpu/katamari_stage_diag.cpp
     # katamari-nx: the native copies of hot game functions (banjo_hot_guest.cpp and its shards), from this game's PC
     # profile (docs/katamari-notes.md, "Hot functions"): src/cpu/hot/localized.txt and hand.txt.
     src/cpu/banjo_hot_guest.cpp
