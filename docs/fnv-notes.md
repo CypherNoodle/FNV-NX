@@ -90,6 +90,8 @@ Not done yet, and why:
    Second codegen: 441 files written, 0 errors. No other game-specific address was registered.
 2. The generator also printed `Unexpected float16_4 pack instruction at 82457494`. Codegen completed regardless; this
    is recorded rather than silently ignored, in case it affects a picture later.
+3. The XEX header read by codegen gives game version `0.0.0.3`, title `425307E0` and media `4AC955AA`. The method
+   doc `xdk-versions.md` has no entry for Fallout: New Vegas, so the XDK build is not claimed here.
 
 ## Decisions that need the user
 
