@@ -10,15 +10,11 @@
 # ends in a terminator and reads no register that is undefined at a function entry. The comment says
 # where the pointer is stored ("pointer at") or built ("built at", inside the code range).
 "0x82251EC0" = { }  # 71 instructions, built at 0x82251EB0
-"0x82382AA4" = { }  # 22 instructions, built at 0x82382A94
 "0x82586B40" = { }  # 10 instructions, built at 0x82587C38 (+7 more)
 "0x826207B8" = { }  # 8 instructions, built at 0x824734E4
-"0x827BCBA4" = { }  # 45 instructions, built at 0x827BCB94
-"0x827BCC9C" = { }  # 45 instructions, built at 0x827BCC8C
 "0x82814F90" = { }  # 4 instructions, built at 0x8280D904 (+2 more)
 "0x8282C8E0" = { }  # 6 instructions, pointer at 0x8218585C
 "0x8286CCC8" = { }  # 2 instructions, pointer at 0x820A85E8
-"0x828F3ECC" = { }  # 31 instructions, built at 0x828F3EBC
 "0x829E1C28" = { }  # 6 instructions, built at 0x829E2F34
 "0x82A83238" = { }  # 10 instructions, built at 0x82A8346C
 "0x82A83260" = { }  # 10 instructions, built at 0x82A83474
@@ -28,7 +24,6 @@
 "0x82A832D0" = { }  # 6 instructions, built at 0x82A83424
 "0x82A832E8" = { }  # 6 instructions, built at 0x82A83428
 "0x82C17A70" = { }  # 3 instructions, pointer at 0x820ED9A0
-"0x82C5E874" = { }  # 4 instructions, pointer at 0x821856B8
 "0x82CA7E70" = { }  # 4 instructions, pointer at 0x820FB150 (+2 more)
 "0x82CA7FD0" = { }  # 10 instructions, pointer at 0x820FB314 (+2 more)
 "0x82CA7FF8" = { }  # 10 instructions, pointer at 0x820FB318 (+2 more)
@@ -383,7 +378,6 @@
 "0x82C12DA0" = { }  # 1 instructions, gap sweep
 "0x82C29ED0" = { }  # 1 instructions, gap sweep
 "0x82C41268" = { }  # 1 instructions, gap sweep
-"0x82C50F50" = { }  # 8 instructions, gap sweep
 "0x82C52C24" = { }  # 1 instructions, gap sweep
 "0x82C5ADE8" = { }  # 1 instructions, gap sweep
 "0x82CD012C" = { }  # 1 instructions, gap sweep
@@ -544,7 +538,6 @@
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 2): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225B9B4" = { }  # 7 instructions, gap sweep
 "0x82261448" = { }  # 6 instructions, gap sweep
 "0x82261460" = { }  # 6 instructions, gap sweep
 "0x82261478" = { }  # 6 instructions, gap sweep
@@ -708,7 +701,6 @@
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 3): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225B9D0" = { }  # 7 instructions, gap sweep
 "0x82260890" = { }  # 6 instructions, gap sweep
 "0x822608A8" = { }  # 6 instructions, gap sweep
 "0x822608C0" = { }  # 6 instructions, gap sweep
@@ -876,7 +868,6 @@
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 4): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225B9EC" = { }  # 7 instructions, gap sweep
 "0x8225FCD8" = { }  # 6 instructions, gap sweep
 "0x8225FCF0" = { }  # 6 instructions, gap sweep
 "0x8225FD08" = { }  # 6 instructions, gap sweep
@@ -1008,7 +999,6 @@
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 5): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225BA08" = { }  # 7 instructions, gap sweep
 "0x8225F120" = { }  # 6 instructions, gap sweep
 "0x8225F138" = { }  # 6 instructions, gap sweep
 "0x8225F150" = { }  # 6 instructions, gap sweep
@@ -1140,7 +1130,6 @@
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 6): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225BA24" = { }  # 7 instructions, gap sweep
 "0x8225E554" = { }  # 77 instructions, gap sweep
 "0x8225E688" = { }  # 6 instructions, gap sweep
 "0x8225E6A0" = { }  # 6 instructions, gap sweep
@@ -1260,19 +1249,16 @@
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 7): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225BA40" = { }  # 7 instructions, gap sweep
 "0x825E9AE0" = { }  # 5 instructions, gap sweep
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 8): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225BA5C" = { }  # 7 instructions, gap sweep
 "0x825E9AF4" = { }  # 5 instructions, gap sweep
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 9): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
 # 0x82689770, the first PC boot's "Call to invalid or unregistered function".
-"0x8225BA78" = { }  # 7 instructions, gap sweep
 
 # fnv-nx: split pieces / funclets that read a non-volatile register their parent set up. Without share_registers
 # the register-diet codegen keeps them in zeroed locals and the guest reads garbage (read_before_write.py).

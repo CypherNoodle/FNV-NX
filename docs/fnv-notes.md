@@ -100,8 +100,12 @@ Not done yet, and why:
    no visible pointer (918 candidates, 452 rejected with reasons). The full sweep ran 9 passes and registered
    **1,167** functions in total; both scans reached their loop limit / fixpoint. All of them are in `app/overrides.toml`
    with their evidence, alongside the 3 hand-registered ones in `config/renut_funcs.toml`. This is the base's
-   documented answer to "how do we find all the functions the analysis missed", not a per-crash guess. A rebuild is
-   running to confirm that the PC boot no longer stops on an unregistered function.
+   documented answer to "how do we find all the functions the analysis missed", not a per-crash guess. The rebuild
+   removed the unregistered-function FATAL; the boot then reached a guest access violation instead. As in the base's
+   codegen-crash-fixes.md (class 3), `tools/read_before_write.py` on the new tree found 68 genuine split pieces /
+   funclets that read a non-volatile register their parent set up; they were marked `share_registers` in
+   `app/overrides.toml` (15,477 other hits were harmless `REX_DEAD_SAVE`/`REX_DEAD_REC` dead stores and were not
+   marked). A rebuild is running to check the access violation.
 5. First PC run (`out/pc_runs/boot1`) reached the game's own code: it loaded imports, opened audio and called guest
    kernel methods, then stopped at `[FATAL] Call to invalid or unregistered function at guest address 0x828F0358`.
    `ppc_dis.py` shows a real leaf function (three `lis` bases, two `lfs`, one `stfs`, `blr`) immediately after a
