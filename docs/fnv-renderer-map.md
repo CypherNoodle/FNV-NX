@@ -48,6 +48,24 @@ checked by disassembly; the weak ones are recorded as candidates only.
 | EndTiling | 82B5F540 | sub_82204B98 | 0.39 |
 | ShaderBindings | 82B5BC38 | sub_82BF49B8 | 0.34 |
 
+## Third batch (full Alice address list)
+
+All 32 mapped addresses in Alice's `docs/alice-renderer-map.md` were matched in one pass (`out/alice_all_hooks.cpp`,
+`out/sigmatch_all.py`). New candidates with a score >= 0.5:
+
+| D3D function | Alice | FNV candidate | Score |
+|---|---|---|---:|
+| PatchFetches | 82B5A3A8 | **sub_82206978** | 0.97 |
+| SetViewport (float setter) | 82B4F5F0 | **sub_82215858** | 0.71 |
+| Initialization draw | 82B5BF60 | **sub_82790128** | 0.72 |
+| SetPredication | 82B5F078 | sub_82205050 | 0.58 |
+| XMemFree | 82DCF580 | sub_82C5B440 | 0.50 |
+| GetCurrentThreadId | 82DCCB50 | **sub_82218888** | 1.00 |
+
+`sub_82D14D48` scores 0.76 for DrawVertices, 0.77 for DrawIndexedVertices and 0.65 for the tessellation candidate —
+one function cannot be all three, so those need caller evidence before use. XMemAlloc (0.35) and the constructor
+(0.30) are too weak to claim. The four `82B664xx` fence/critical-section addresses are not in Alice's generated tree.
+
 ## Import-caller evidence (independent of the signature match)
 
 FNV's XEX imports the `Vd*` video helpers; the generated code calls them as `__imp__VdSwap(ctx, base)`, etc. Searching
