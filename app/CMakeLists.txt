@@ -1,4 +1,4 @@
-﻿# renut - ReXGlue Recompiled Project
+# renut - ReXGlue Recompiled Project
 #
 # This file is yours to edit. 'rexglue migrate' will NOT overwrite it.
 # SDK boilerplate lives in generated/rexglue.cmake.
@@ -181,7 +181,7 @@ option(FNV_R1_LOCAL_OFF "Keep r1 in ctx instead of the local mirror" ON)
 if(FNV_R1_LOCAL_OFF)
     foreach(_banjo_target renut renut_recomp)
         if(TARGET ${_banjo_target})
-            target_compile_definitions(${_banjo_target} PRIVATE REX_R1_LOCAL_OFF)
+            target_compile_definitions(${_banjo_target} PRIVATE REX_R1_LOCAL_OFF REX_STORE_CARDS_OFF=1)
         endif()
     endforeach()
 endif()

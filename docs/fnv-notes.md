@@ -192,7 +192,17 @@ Not done yet, and why:
     real ones: `sub_82C47400` (18× `stfd` + 20× `std` into r3) and `sub_82C46FF0` (`mr r7,r3` + mirrored loads). Fixed
     the config and rebuilt, but `boot25` still faults at `0x78A00000`: not the cause, though the previous addresses
     were wrong for FNV and the fix is retained.
-17. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+17. **ROOT CAUSE FOUND (boot35).** The bad pointer `0x78A00000` is read from guest address **`0xD54`**, in the first MB
+    of guest memory. Instrumenting the generated C++ showed the chain: `r11 = 0xD50` → `r28 = [r11+4] = [0xD54] =
+    0x78A00000` → string read at `[r11]` faults. The SDK reserves guest `0x00000000`–`0x000FFFFF` for the "store card"
+    array (a byte per guest page, `g_store_cards = virtual_membase_`) assuming games never access that range, but FNV's
+    XDK CRT keeps FILE/string structures there (`0xD40`–`0xD5C` dump showed ASCII data and the bad pointer). The card
+    writes and low-memory initialization corrupt FNV's data. **Disabling store cards (`REX_STORE_CARDS_OFF=1` in
+    `app/CMakeLists.txt`) removed the crash**: boot35 ran the full 22 s with reNut on Vulkan, reaching
+    `instruction forms self-check: 248 of 248` with no access violation. The proper fix is to relocate the store-card
+    array out of the first MB (or page it only for the ranges reNut actually caches); disabling it is the immediate
+    evidence. Handoff item for the ultimate base.
+18. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
