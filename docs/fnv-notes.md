@@ -202,7 +202,13 @@ Not done yet, and why:
     `instruction forms self-check: 248 of 248` with no access violation. The proper fix is to relocate the store-card
     array out of the first MB (or page it only for the ranges reNut actually caches); disabling it is the immediate
     evidence. Handoff item for the ultimate base.
-18. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+18. Follow-up `boot35`/`boot36` (60 s, trace): with store cards disabled the game no longer crashes immediately — it
+    ran the audio/notification/input loop (`XAudioSubmitRenderDriverFrame`, `XamInputGetState`) and reached
+    `instruction forms self-check: 248 of 248`, far beyond the old boot stop. But a later access violation still
+    reads `0x78A00000` from the same low guest word `0xD54` (`renut_recomp.8.cpp:1560`), about 100 s in. So store-card
+    writes were a contributor, not the only writer of that word; something else in the SDK's low-memory
+    initialization corrupts it. No D3D `Swap` and no frame captures yet (reNut's hooks are off). Progress, not done.
+19. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
