@@ -187,7 +187,12 @@ Not done yet, and why:
     GTX 1660 SUPER`. The FNV boot still faults at `0x78A00000` with this renderer too, so the boot bug is independent
     of the GPU backend. The store watch (temporarily added to `REX_STORE_U32` / `REX_CARD`) saw **no** guest store to
     `0x820F2A48`, so the bad pointer is written by the SDK directly (or is initialized data), still to be traced.
-16. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+16. **setjmp/longjmp (pauta/peggle2 prompt, skipped class).** `app/renut_config.toml` carried Katamari's
+    `setjmp_address = 0x827EB5D0` / `longjmp_address = 0x827EB3B0`. Scanning FNV's generated tree by shape found its
+    real ones: `sub_82C47400` (18× `stfd` + 20× `std` into r3) and `sub_82C46FF0` (`mr r7,r3` + mirrored loads). Fixed
+    the config and rebuilt, but `boot25` still faults at `0x78A00000`: not the cause, though the previous addresses
+    were wrong for FNV and the fix is retained.
+17. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
