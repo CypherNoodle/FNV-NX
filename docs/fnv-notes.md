@@ -241,6 +241,17 @@ probing (it re-reserves growing overlapping ranges at `0x40000000..0x6A000000`);
 **Still no `Swap` or draw line** with hooks on and the memory fixed. The renderer starts but the game is showing the
 dirty-disc error screen, so it is not issuing frames yet. The file-path issue is the next blocker.
 
+### Dirty-disc error (`boot_fnvheap`, confirmed but not yet fixed)
+
+`XamShowDirtyDiscErrorUI` is called on thread `t19492` from guest `sub_82C57CA0`. That wrapper is reached from
+`sub_822F1A18` (a 100 ms sleep then the error call), which is registered as a handler for error code `0x40000703`
+in the table at guest `0x8218B2A8`. Just before it, the main thread's last file operations all "fail" benignly:
+`D:\Warnings.txt` (0xC000000F), `D:\temp` (0xC0000022, read-only), `Plugins.txt` (0xC000000F) and `d:\` (0xC00000BA,
+STATUS_FILE_IS_A_DIRECTORY). The game root does exist (`game_data_root` is a junction with `default.xex`, `Data\`,
+`Fallout.ini`) and `d:` is a symbolic link to `\Device\Harddisk0\Partition1` in `Runtime::SetupVfs`. The next step is to
+find which read actually fails (the game may want a file at a path our fallback device does not resolve) — add
+success logging to `NtCreateFile`/`NtReadFile` rather than guessing.
+
 ## Hook remap onto FNV (the item that had been overlooked)
 
 The previous pass had found FNV's render/sampler dispatch tables (`0x8302F3D0` x101 and `0x8302F890` x20, 242 paired
