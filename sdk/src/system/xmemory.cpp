@@ -739,6 +739,8 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
         is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
         rex::thread::current_thread_id());
     DumpGuestCrashContext(virtual_membase_);
+    // fnv-nx diagnostic: the CRT reads a bad string pointer from guest 0x820F2A48. Dump that neighbourhood.
+    DumpGuestWords(virtual_membase_, "fnv global 0x820F2A20", 0x820F2A20, 16);
     // fnv-nx: host return-address chain, to symbolize with llvm-pdbutil (the guest PPCContext is stale on PC because
     // the codegen keeps registers in locals). Each entry is a host PC; its module-relative offset names the SDK helper.
     // __builtin_return_address needs a constant depth, so the levels are unrolled.
