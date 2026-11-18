@@ -28,6 +28,12 @@ void fnv_log_r11(uint32_t v) {
   REXSYS_ERROR("FNV fault path: r11 = 0x{:08X}", v);
 }
 
+void fnv_log_store(uint32_t ea, uint64_t value) {
+  if (ea == 0xD54u || ea == 0xD50u) {
+    REXSYS_ERROR("FNV store: [0x{:08X}] <- 0x{:016X} from {:p}", ea, value, __builtin_return_address(0));
+  }
+}
+
 void fnv_watch_store(uint32_t ea) {
   if (ea != 0xD54u) return;
   static volatile int count = 0;
