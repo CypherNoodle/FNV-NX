@@ -474,8 +474,10 @@ u32 NtCreateFile_entry(mapped_u32 handle_out, u32 desired_access,
       (uint32_t)creation_disposition, (uint32_t)create_options);
   // fnv-nx diagnostic: the game opens d:\ and gets STATUS_FILE_IS_A_DIRECTORY just before the dirty-disc error.
   if (target_path == "d:\\" || target_path == "D:\\") {
-    REXKRNL_ERROR("FNV open d:\\ access={:#x} disp={:#x} options={:#x}", (uint32_t)desired_access,
-                  (uint32_t)creation_disposition, (uint32_t)create_options);
+    auto* gctx = rex::runtime::current_ppc_context();
+    REXKRNL_ERROR("FNV open d:\\ access={:#x} disp={:#x} options={:#x} lr={:08X}", (uint32_t)desired_access,
+                  (uint32_t)creation_disposition, (uint32_t)create_options,
+                  gctx ? static_cast<uint32_t>(gctx->lr) : 0);
   }
 
   // Enforce that the path is ASCII.

@@ -248,6 +248,9 @@ D3D device), proving the hook map is correct for Swap. **No draw hook fires** (`
 hits the dirty-disc error and, even with `fnv_ignore_dirty_disc=true` (which keeps the process alive), stops swapping:
 only those 2 swaps in 15 s. So the dirty-disc error is the blocker for frames, not the hook map.
 
+**A/B (`boot_memonly`, hooks OFF but memory fix ON)**: the dirty-disc error still fires and there are still 0 violations,
+so it is **not caused by the hook map**. It is a game/kernel-level boot issue exposed once the memory crash was fixed.
+
 `XamShowDirtyDiscErrorUI` is reached from guest `sub_822F1A18` (ctr=0x822F1A18), a 100 ms sleep then the error call,
 registered as a handler in the table at `0x8218B2A8`. The guest context is stale (codegen keeps registers in locals),
 so the LR and stack walk are garbage. All 5 game data files (`Fallout.ini` + the 5 BSAs) open OK — the error is not a
