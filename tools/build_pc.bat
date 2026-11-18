@@ -9,7 +9,10 @@ set "ROOT=%~dp0.."
 if "%BUILD_DIR%"=="" set "BUILD_DIR=%ROOT%\app\out\pc"
 if "%REXSDK_DIR%"=="" set "REXSDK_DIR=%ROOT%\sdk"
 if "%RENUT%"=="" set "RENUT=OFF"
+rem fnv-nx: reNut's hooks are at another game's addresses, so HOOKS stays 0 until they are remapped. The renderer
+rem itself builds and runs (select --banjo_renderer=renut --renut_gpu_backend=vulkan at run time).
+if "%HOOKS%"=="" set "HOOKS=0"
 if not exist "%BUILD_DIR%\CMakeCache.txt" (
-  cmake -S "%ROOT%\app" -B "%BUILD_DIR%" -G Ninja -DCMAKE_BUILD_TYPE=Release %REX_CMAKE_COMPILERS% -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_USE_D3D12=ON -DREXGLUE_USE_VULKAN=ON "-DREXSDK_DIR=%REXSDK_DIR%" -DBANJO_RENUT_RENDERER=%RENUT% || exit /b 1
+  cmake -S "%ROOT%\app" -B "%BUILD_DIR%" -G Ninja -DCMAKE_BUILD_TYPE=Release %REX_CMAKE_COMPILERS% -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_USE_D3D12=ON -DREXGLUE_USE_VULKAN=ON "-DREXSDK_DIR=%REXSDK_DIR%" -DBANJO_RENUT_RENDERER=%RENUT% -DKATAMARI_RENUT_HOOKS=%HOOKS% || exit /b 1
 )
 cmake --build "%BUILD_DIR%" -j 14 %*

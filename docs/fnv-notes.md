@@ -177,7 +177,17 @@ Not done yet, and why:
     the boot **still faults at `0x78A00000`**, in the same `sub_821F1318` printf formatter. So the r12/TOC handover
     findings, while real, are not the source of the bad string pointer. Ruled out. The option stays off because the
     audit does not justify it for this game (document step 2's "turn it off and record why" path).
-15. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+15. **PC build with reNut on Vulkan (pauta step 1).** The base's `build_pc.bat` defaults to `RENUT=OFF` (ReXGlue's
+    D3D12 GPU plugin), so the earlier PC runs were not the renderer the prompt asks for. To follow the pauta: the
+    missing DXC binaries (`dxcompiler.lib`, `dxc.exe`, `dxcompiler.dll`, `dxil.dll`) were copied from the local
+    `Alice\tools\dxc-1.9.2609` into `app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/{lib,bin}/x64` (gitignored),
+    `build_pc.bat` now passes `KATAMARI_RENUT_HOOKS` (default 0: reNut's 323 hooks are at another game's addresses),
+    and the `display_sync` stubs in `fnv_keys.cpp` are guarded with `FNV_RENUT_RENDERER`. Build with `RENUT=ON` and run
+    with `--banjo_renderer=renut --renut_gpu_backend=vulkan`: the log confirms `Renderer: Vulkan on NVIDIA GeForce
+    GTX 1660 SUPER`. The FNV boot still faults at `0x78A00000` with this renderer too, so the boot bug is independent
+    of the GPU backend. The store watch (temporarily added to `REX_STORE_U32` / `REX_CARD`) saw **no** guest store to
+    `0x820F2A48`, so the bad pointer is written by the SDK directly (or is initialized data), still to be traced.
+16. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
