@@ -45,6 +45,8 @@ INSN = re.compile(r'^\s*// ')
 MARKER = '// banjo-nx: the store cards (tools/store_cards.py)'
 END = '// (end of the macros of tools/store_cards.py)\n'
 MACROS = MARKER + '''
+// fnv-nx diagnostic: watch writes to the guest word the CRT reads as a string pointer.
+void fnv_watch_store(uint32_t ea);
 // A guest store outside the stack also zeroes its 4 KB page's card: the byte at guest address ea >> 12, in the first
 // MB of the guest window (reserved for them). Renut proves its cached vertex and index copies by their pages' cards
 // instead of hashing them at every kick (banjo_renut_store_cards). A store marks its first byte's page; one that runs
@@ -53,7 +55,7 @@ MACROS = MARKER + '''
 #if defined(REX_STORE_CARDS_OFF)
 #define REX_CARD(ea) ((void)0)
 #else
-#define REX_CARD(ea) ((void)(*(u8*)(base + ((u32)(ea) >> 12)) = 0))
+#define REX_CARD(ea) (fnv_watch_store((u32)(ea)), (void)(*(u8*)(base + ((u32)(ea) >> 12)) = 0))
 #endif
 #define REX_STORE_D_U8_C(r, d, y) (REX_STORE_D_U8(r, d, y), REX_CARD((u32)(r) + (u32)(d)))
 #define REX_STORE_D_U16_C(r, d, y) (REX_STORE_D_U16(r, d, y), REX_CARD((u32)(r) + (u32)(d)))

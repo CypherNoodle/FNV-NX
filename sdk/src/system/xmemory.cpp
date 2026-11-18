@@ -22,6 +22,17 @@
 
 #include <fmt/format.h>
 
+// fnv-nx temporary diagnostic: log the first writes to the guest word that the FNV CRT reads as a bad string
+// pointer (0x820F2A48, see docs/fnv-notes.md). Called from REX_CARD on every guarded guest store.
+extern "C" void fnv_watch_store(uint32_t ea) {
+  if (ea != 0x820F2A48u) return;
+  static volatile int count = 0;
+  int n = __sync_fetch_and_add(&count, 1);
+  if (n < 12) {
+    REXSYS_ERROR("FNV watch: write to 0x820F2A48 from host PC {:p}", __builtin_return_address(0));
+  }
+}
+
 #include <rex/assert.h>
 #include <rex/chrono/clock.h>
 #include <rex/cvar.h>
