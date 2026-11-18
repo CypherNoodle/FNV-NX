@@ -874,6 +874,8 @@ void D3DDevice_RunCommandBuffer_hook(u32 device_va, u32 command_buffer,
 // goes on with the next one, waiting only when it is more than
 // render_thread::kMaxFramesAhead ahead.
 void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
+  static std::atomic<int> fnv_swap_logs{0};
+  if (fnv_swap_logs.fetch_add(1) < 8) REXSYS_ERROR("FNV hook: Swap device={:08X} front={:08X}", device_va, front_buffer);
   // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_core_layout, the Switch): once, the guest main thread alone on core 0,
   // the other guest threads on cores 1-2 (preferring 2: the render thread is pinned to core 1 at a higher priority).
   // Before, every guest thread could run on any core, time-sliced at their priority (0x3B).

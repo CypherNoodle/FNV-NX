@@ -336,6 +336,11 @@ void MaybeSummaryIo(uint64_t now_us) {
 
 // Always measured: reading the monotonic clock on Horizon is a processor register read, not a system call.
 inline void NoteOpening(uint64_t us, bool ok, const std::string_view path) {
+  // fnv-nx diagnostic: which game data files are actually opened/found?
+  if (path.find(".bsa") != std::string_view::npos || path.find(".esm") != std::string_view::npos ||
+      path.find("Fallout") != std::string_view::npos || path.find("fallout") != std::string_view::npos) {
+    REXKRNL_ERROR("FNV data open: {} -> {}", path, ok ? "OK" : "FAIL");
+  }
   if (ok) {
     g_io.opens_ok.fetch_add(1, std::memory_order_relaxed);
   } else {
@@ -467,6 +472,11 @@ u32 NtCreateFile_entry(mapped_u32 handle_out, u32 desired_access,
       "NtCreateFile", "path={} access={:#x} attrs={:#x} share={:#x} disp={:#x} options={:#x}",
       target_path, (uint32_t)desired_access, (uint32_t)file_attributes, (uint32_t)share_access,
       (uint32_t)creation_disposition, (uint32_t)create_options);
+  // fnv-nx diagnostic: the game opens d:\ and gets STATUS_FILE_IS_A_DIRECTORY just before the dirty-disc error.
+  if (target_path == "d:\\" || target_path == "D:\\") {
+    REXKRNL_ERROR("FNV open d:\\ access={:#x} disp={:#x} options={:#x}", (uint32_t)desired_access,
+                  (uint32_t)creation_disposition, (uint32_t)create_options);
+  }
 
   // Enforce that the path is ASCII.
   if (!IsValidPath(target_path, false)) {

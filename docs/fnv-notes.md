@@ -241,6 +241,20 @@ probing (it re-reserves growing overlapping ranges at `0x40000000..0x6A000000`);
 **Still no `Swap` or draw line** with hooks on and the memory fixed. The renderer starts but the game is showing the
 dirty-disc error screen, so it is not issuing frames yet. The file-path issue is the next blocker.
 
+### Hooks confirmed firing (`boot_hooktrace`)
+
+With hooks on and the memory fixed, `FNV hook: Swap device=40534498 front=00000000` fires twice at startup (once per
+D3D device), proving the hook map is correct for Swap. **No draw hook fires** (`DrawVertices` count 0). The game then
+hits the dirty-disc error and, even with `fnv_ignore_dirty_disc=true` (which keeps the process alive), stops swapping:
+only those 2 swaps in 15 s. So the dirty-disc error is the blocker for frames, not the hook map.
+
+`XamShowDirtyDiscErrorUI` is reached from guest `sub_822F1A18` (ctr=0x822F1A18), a 100 ms sleep then the error call,
+registered as a handler in the table at `0x8218B2A8`. The guest context is stale (codegen keeps registers in locals),
+so the LR and stack walk are garbage. All 5 game data files (`Fallout.ini` + the 5 BSAs) open OK — the error is not a
+missing file. Just before it, the game opens `d:\` twice: once as a directory (options=0x3, succeeds) and once as a
+file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
+that selects `sub_822F1A18` is the next concrete step.
+
 ### Dirty-disc error (`boot_fnvheap`, confirmed but not yet fixed)
 
 `XamShowDirtyDiscErrorUI` is called on thread `t19492` from guest `sub_82C57CA0`. That wrapper is reached from

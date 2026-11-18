@@ -17,6 +17,9 @@
 
 #include <imgui.h>
 
+// fnv-nx diagnostic: let FNV continue past its dirty-disc error to see what the next blocker is.
+REXCVAR_DEFINE_BOOL(fnv_ignore_dirty_disc, false, "fnv", "Do not exit on XamShowDirtyDiscErrorUI (diagnostic)");
+
 REXCVAR_DEFINE_BOOL(headless, false, "Kernel",
                     "Don't display any UI, using defaults for prompts as needed");
 // banjo-nx (2026-10-21): the game's Xbox 360 keyboard (XShowKeyboardUI) as the Switch's own (xam_ui_switch.cpp).
@@ -678,6 +681,22 @@ u32 XamShowDeviceSelectorUI_entry(u32 user_index, u32 content_type, u32 content_
 void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
   REXKRNL_ERROR("XamShowDirtyDiscErrorUI called! user_index={}", uint32_t(user_index));
   REXKRNL_ERROR("This indicates a disc/file read error - check that all game files exist");
+  // fnv-nx diagnostic: where in the guest did this come from?
+  if (auto* pctx = rex::runtime::current_ppc_context()) {
+    REXKRNL_ERROR("FNV dirty-disc guest ctx: lr={:08X} ctr={:08X} r3={:08X} r4={:08X} r5={:08X} r11={:08X}",
+                  static_cast<uint32_t>(pctx->lr), pctx->ctr.u32, pctx->r3.u32,
+                  pctx->r4.u32, pctx->r5.u32, pctx->r11.u32);
+    // Walk the guest stack back chain to find who called the error path.
+    uint32_t sp = pctx->r1.u32;
+    for (int frame = 0; frame < 12 && sp; ++frame) {
+      auto* mem = REX_KERNEL_MEMORY();
+      uint32_t next = mem->TranslateVirtual<uint32_t>(sp);
+      uint32_t saved_lr = mem->TranslateVirtual<uint32_t>(sp + 4);
+      REXKRNL_ERROR("FNV dirty-disc frame {}: sp={:08X} -> next={:08X} lr={:08X}", frame, sp, next, saved_lr);
+      if (next <= sp || next - sp > 0x100000) break;
+      sp = next;
+    }
+  }
 
   const Runtime* emulator = REX_KERNEL_STATE()->emulator();
   ui::ImGuiDrawer* imgui_drawer = emulator->imgui_drawer();
@@ -698,6 +717,10 @@ void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
   }
   // This is death, and should never return.
   // TODO(benvanik): cleaner exit.
+  if (REXCVAR_GET(fnv_ignore_dirty_disc)) {
+    REXKRNL_ERROR("FNV diagnostic: fnv_ignore_dirty_disc set, returning instead of exiting");
+    return;
+  }
   exit(1);
 }
 

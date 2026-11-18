@@ -108,6 +108,8 @@ bool ReadVector4(u32 va, float out[4]) {
 // void D3DDevice_DrawVertices(D3DDevice*, D3DPRIMITIVETYPE, UINT StartVertex,
 //                             UINT VertexCount) [0x821FB880]
 void D3DDevice_DrawVertices_hook(u32 device, u32 primitive, u32 start_vertex, u32 vertex_count) {
+  static std::atomic<int> fnv_draw_logs{0};
+  if (fnv_draw_logs.fetch_add(1) < 8) REXSYS_ERROR("FNV hook: DrawVertices dev={:08X} prim={} start={} count={}", device, primitive, start_vertex, vertex_count);
   if (!Active())
     return;
   DrawCall call;
