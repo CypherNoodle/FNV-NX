@@ -68,12 +68,13 @@ non_argument_as_local_keep = [
 
 ]
 
-# setjmp / longjmp (peggle2-nx's method, by shape; tools/ppc_dis.py): setjmp 0x827EB5D0 saves f14-f31 then r13-r31 into
-# the buffer at r3 (`stfd f14,0(r3)` ... `std r13,152(r3)`), after a check of a hook word (`lwz r0,-11412(r4);
-# bnectr`); longjmp 0x827EB3B0 reloads them from the buffer (`mr r7,r3` ... `lfd f14,0(r7)`). 4+ setjmp callers,
-# about 20 longjmp callers (0x828AD3C8 ... 0x829A52C4).
-setjmp_address = 0x827EB5D0
-longjmp_address = 0x827EB3B0
+# setjmp / longjmp (peggle2-nx's method, by shape; tools/ppc_dis.py). The base carried ANOTHER GAME's addresses here.
+# fnv-nx (XDK 2.0.11626), found by scanning the generated tree for stfd/std into r3 and the mirrored lfd/ld from r7:
+# setjmp sub_82C47400 saves f14-f31 then r13-r31 into r3 (`stfd f14,0(r3)` ...), after `lwz r0,10744(r4); bnectr`;
+# longjmp sub_82C46FF0 reloads them (`mr r7,r3` ... `lfd f14,0(r7)`). Registering the wrong ones corrupts r1/r31
+# when the game uses setjmp/longjmp, a plausible source of the bad guest pointers during CRT init.
+setjmp_address = 0x82C47400
+longjmp_address = 0x82C46FF0
 
 project_name = "renut"
 file_path = "assets/default.xex"
