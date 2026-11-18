@@ -219,6 +219,29 @@ Not done yet, and why:
 20. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
+## Hook remap onto FNV (the item that had been overlooked)
+
+The previous pass had found FNV's render/sampler dispatch tables (`0x8302F3D0` x101 and `0x8302F890` x20, 242 paired
+getter/setter lines in `out/renut_map/state_tables.txt`) but had **never applied them to the hooks**. That was the gap:
+the 91+91+20+20 templated state hooks were still at N&B addresses. `tools/fnv_remap_hooks.py` now:
+
+- maps the 22 hand-verified hooks in `docs/fnv-renderer-map.md` (signature + disassembly + `Vd*` callers);
+- maps all 222 templated `Set/GetRenderStateHook<N>` and `Set/GetSamplerStateHook<N>` hooks from the state table by
+  reference index (every template index has a partner, 0 misses);
+- converts the remaining 110 hooks to `BANJO_RENUT_UNHOOKED_*` (permanently inert), so enabling the global switch
+  cannot hook an unrelated FNV function at a stale Katamari address.
+
+Result: **243 unique FNV functions hooked, 110 disabled**, tree committed. `KATAMARI_RENUT_HOOKS=1` now builds cleanly
+(`out/build_hooks_on2.log`): the renderer starts (`Render thread started`, `Render resolution 1280x720`, Vulkan on GTX
+1660 SUPER). No draws/Swap line appears before the crash, so the remaining blocker is the same low-guest-memory fault.
+
+**New evidence on that fault** (`out/pc_runs/boot_hooks1/boot_hooks1.log`): the guest stack dump contains the ASCII
+`"...ng memory on end of heap: 78100000, 0090FFFF"` (`WorldViewProj` nearby). That exact format string exists in FNV's
+image at `0x820A8753` — `"Committing memory on end of heap: %08X, %08X\r\n"`, from the XDK heap manager. So the ASCII
+`'7'`/`'0'` writes to `0xD50`/`0xD54` are the game **formatting its own heap-commit log message**, not the source of the
+bad pointer. The `0x78A00000` read (`r11`) is a separate bad pointer; the earlier "vector store smears the pattern into
+`0xD54`" theory is therefore wrong and should not be pursued further as the root cause.
+
 ## Decisions that need the user
 
 None yet. The missing placeholders were resolved and recorded in `docs/fnv-port-prompt.md` instead of blocking work.

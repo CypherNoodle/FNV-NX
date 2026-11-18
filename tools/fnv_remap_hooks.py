@@ -71,7 +71,7 @@ DISABLE = {
 }
 UNHOOKED = set(DISABLE.values())
 MACRO_RE = re.compile(
-    r'\b(BANJO_RENUT_(?:UNHOOKED_)?HOOK(?:_RAW)?(?:_SHARED)?)\(\s*sub_([0-9A-F]{8})\s*,?\s*(\w+)(<(\d+)>)?')
+    r'\b(BANJO_RENUT_(?:UNHOOKED_)?HOOK(?:_RAW)?(?:_SHARED)?)\(\s*sub_([0-9A-F]{8})\s*,?\s*(\w+)?(<(\d+)>)?')
 
 
 def fnv_addr_for(name, tpl_idx):
