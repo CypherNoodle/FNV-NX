@@ -219,6 +219,28 @@ Not done yet, and why:
 20. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
+## Root cause of the `0x78A00000` crash — FIXED (`boot_fnvheap`)
+
+The earlier "vector store smears a pattern into `0xD54`" theory was wrong. The real chain, found with a heap-state
+query in the access-violation handler:
+
+1. FNV's CRT logs `Committing memory on end of heap: 78100000, 0090FFFF` (format string at `0x820A8753` in the image),
+   then passes `0x78A00000` (a string pointer inside that range) to a printf (`sub_821F1318`).
+2. The game **never calls `NtAllocateVirtualMemory` for `0x78xxxxxx`** — added trace in `xboxkrnl_memory.cpp` shows no
+   allocation there. On a real console that virtual range is backed by physical memory; the SDK leaves it free on
+   purpose to catch stray accesses.
+3. `QueryRegionInfo(0x78A00000)` returned `state=0` (free) — confirming the SDK had no pages there, so the read faulted.
+4. **Fix**: in `xmemory.cpp`, reserve+commit `0x78100000..0x79100000` in `v40000000` at startup (same pattern as the
+   existing experimental `0x80000000..0x82000000` reservation). With this, the crash is gone: `boot_fnvheap` runs 20 s
+   with no access violation, reaches audio (`1801 frames in 10 s`) and `Render resolution 1280x720`. The game then shows
+   `XamShowDirtyDiscErrorUI` after failing to open `d:\` — a separate file-system/path issue, no longer memory.
+
+The 791 `AllocFixed attempting to reserve an already reserved range` errors are a separate quirk of the game's heap
+probing (it re-reserves growing overlapping ranges at `0x40000000..0x6A000000`); they are benign and the game continues.
+
+**Still no `Swap` or draw line** with hooks on and the memory fixed. The renderer starts but the game is showing the
+dirty-disc error screen, so it is not issuing frames yet. The file-path issue is the next blocker.
+
 ## Hook remap onto FNV (the item that had been overlooked)
 
 The previous pass had found FNV's render/sampler dispatch tables (`0x8302F3D0` x101 and `0x8302F890` x20, 242 paired

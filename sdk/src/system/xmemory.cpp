@@ -275,6 +275,13 @@ bool Memory::Initialize() {
                               memory::kMemoryAllocationReserve | memory::kMemoryAllocationCommit,
                               memory::kMemoryProtectRead | memory::kMemoryProtectWrite);
 
+  // fnv-nx: FNV's CRT logs "Committing memory on end of heap: 78100000, 0090FFFF" and then passes a string pointer
+  // at 0x78A00000 (inside that range) to a printf, but never calls NtAllocateVirtualMemory for it. On console the
+  // virtual range is backed by physical memory; the SDK leaves it free to catch stray accesses. Reserve+commit it.
+  heaps_.v40000000.AllocFixed(0x78100000, 0x01000000, 64 * 1024,
+                              memory::kMemoryAllocationReserve | memory::kMemoryAllocationCommit,
+                              memory::kMemoryProtectRead | memory::kMemoryProtectWrite);
+
   // Prepare physical heaps.
   heaps_.physical.Initialize(this, physical_membase_, memory::HeapType::kGuestPhysical, 0x00000000,
                              0x20000000, 4096);
@@ -749,6 +756,25 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
         is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
         rex::thread::current_thread_id());
     DumpGuestCrashContext(virtual_membase_);
+    // fnv-nx diagnostic: is the faulting address actually committed in its heap?
+    {
+      memory::HeapAllocationInfo info = {};
+      bool ok = heap && heap->QueryRegionInfo(virtual_address, &info);
+      REXSYS_ERROR("FNV fault address heap: heap_type={} query={} base={:08X} size={:08X} state={:08X} (commit={})",
+                   ok && heap ? static_cast<int>(heap->heap_type()) : -1, ok, info.base_address,
+                   info.region_size, info.state,
+                   static_cast<int>(memory::kMemoryAllocationCommit));
+      // Map which 0x?0000000 blocks in the virtual range are actually committed.
+      for (uint32_t probe = 0x40000000u; probe < 0x80000000u; probe += 0x01000000u) {
+        memory::HeapAllocationInfo pi = {};
+        BaseHeap* ph = LookupHeap(probe);
+        bool pok = ph && ph->QueryRegionInfo(probe, &pi);
+        if (pok && (pi.state & memory::kMemoryAllocationCommit)) {
+          REXSYS_ERROR("FNV heap block {:08X}: committed base={:08X} size={:08X}", probe,
+                       pi.base_address, pi.region_size);
+        }
+      }
+    }
     // fnv-nx diagnostic: the CRT reads a bad string pointer from guest 0x820F2A48. Dump that neighbourhood.
     DumpGuestWords(virtual_membase_, "fnv global 0x820F2A20", 0x820F2A20, 16);
     DumpGuestWords(virtual_membase_, "fnv low 0xD40", 0xD40, 8);
@@ -1607,7 +1633,8 @@ bool BaseHeap::AllocFixed(uint32_t base_address, uint32_t size, uint32_t alignme
       // Already reserved.
       REXSYS_ERROR(
           "BaseHeap::AllocFixed attempting to reserve an already reserved "
-          "range");
+          "range base={:08X} size={:08X} page={:08X}",
+          base_address, size, page_number << page_size_shift_);
       return false;
     }
     if ((allocation_type == memory::kMemoryAllocationCommit) &&
