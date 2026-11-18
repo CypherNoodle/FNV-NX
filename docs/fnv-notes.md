@@ -173,7 +173,11 @@ Not done yet, and why:
     `non_argument_as_local` was disabled and the keep list emptied, with the reason written in `renut_config.toml`.
     A rebuild will test whether the boot changes. This is the documented "if the census fails, turn the option off and
     record why" path, not a picture change.
-14. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+14. Experiment `boot20` (after disabling `non_argument_as_local` and emptying the inherited 800-line keep list):
+    the boot **still faults at `0x78A00000`**, in the same `sub_821F1318` printf formatter. So the r12/TOC handover
+    findings, while real, are not the source of the bad string pointer. Ruled out. The option stays off because the
+    audit does not justify it for this game (document step 2's "turn it off and record why" path).
+15. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
