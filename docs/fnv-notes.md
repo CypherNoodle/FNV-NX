@@ -258,6 +258,26 @@ missing file. Just before it, the game opens `d:\` twice: once as a directory (o
 file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
 that selects `sub_822F1A18` is the next concrete step.
 
+### ReXGlue documentation review for the dirty-disc error
+
+Reviewed all of `renut-nx-method/docs` and `katamari-nx-base/docs`: **no page describes `XamShowDirtyDiscErrorUI` or a
+"dirty disc" boot failure.** The only relevant guidance is the prompt's step 1 ("fix what stops it: imports, kernel
+calls, file system, input") and `title-update-3.md` (game data / `default.xexp` / DLC mounts). So there is no documented
+fix to apply; the trail below is from the SDK source and the FNV image.
+
+Two concrete kernel stubs were checked as candidates:
+- `XFileFsDeviceInformation` (`xboxkrnl_io_info.cpp`): returns `device_type=FILE_DEVICE_UNKNOWN`, `characteristics=0`.
+  FNV queries it with info_class 3 / length 24 (5 call sites, e.g. `renut_recomp.66.cpp:32338`) and reads offset +20,
+  comparing with 0x1000. With our zeroed buffer that check **passes** (0 <= 0x1000), so it is not the trigger.
+- The `d:\` FILE_NON_DIRECTORY_FILE open: I patched `NtCreateFile` to clear that bit for `d:\` so the open succeeds.
+  Result (`boot_nulltrace`): the `NtCreateFile FAILED d:\` line disappears, **but the dirty-disc error still fires**
+  ~292 ms later. So that open is not the trigger either. The correlation with the earlier 100 ms was a race, not cause.
+
+In one run (`boot_dfix3`) the dirty-disc error did not fire at all (timing-dependent) and the next blocker appeared:
+`[FATAL] Call to invalid or unregistered function at guest address 0x00000000` — a null indirect call. A guest-context
+log was added to `function_dispatcher.cpp` to catch its LR on the next occurrence. The boot is race-sensitive: several
+runs differ in whether the dirty-disc error or the null call happens first.
+
 ### Dirty-disc error (`boot_fnvheap`, confirmed but not yet fixed)
 
 `XamShowDirtyDiscErrorUI` is called on thread `t19492` from guest `sub_82C57CA0`. That wrapper is reached from

@@ -472,12 +472,12 @@ u32 NtCreateFile_entry(mapped_u32 handle_out, u32 desired_access,
       "NtCreateFile", "path={} access={:#x} attrs={:#x} share={:#x} disp={:#x} options={:#x}",
       target_path, (uint32_t)desired_access, (uint32_t)file_attributes, (uint32_t)share_access,
       (uint32_t)creation_disposition, (uint32_t)create_options);
-  // fnv-nx diagnostic: the game opens d:\ and gets STATUS_FILE_IS_A_DIRECTORY just before the dirty-disc error.
-  if (target_path == "d:\\" || target_path == "D:\\") {
-    auto* gctx = rex::runtime::current_ppc_context();
-    REXKRNL_ERROR("FNV open d:\\ access={:#x} disp={:#x} options={:#x} lr={:08X}", (uint32_t)desired_access,
-                  (uint32_t)creation_disposition, (uint32_t)create_options,
-                  gctx ? static_cast<uint32_t>(gctx->lr) : 0);
+  // fnv-nx: FNV opens d:\ with FILE_NON_DIRECTORY_FILE to verify the disc; the VFS returns
+  // STATUS_FILE_IS_A_DIRECTORY and ~100 ms later the game shows the dirty-disc error and exits.
+  // On console D: is a device and that open succeeds. Drop the non-directory bit for that path.
+  if ((target_path == "d:\\" || target_path == "D:\\") && (create_options & CreateOptions::FILE_NON_DIRECTORY_FILE)) {
+    REXKRNL_ERROR("FNV: dropping FILE_NON_DIRECTORY_FILE for d:\\");
+    create_options &= ~CreateOptions::FILE_NON_DIRECTORY_FILE;
   }
 
   // Enforce that the path is ASCII.
