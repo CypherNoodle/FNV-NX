@@ -208,7 +208,15 @@ Not done yet, and why:
     reads `0x78A00000` from the same low guest word `0xD54` (`renut_recomp.8.cpp:1560`), about 100 s in. So store-card
     writes were a contributor, not the only writer of that word; something else in the SDK's low-memory
     initialization corrupts it. No D3D `Swap` and no frame captures yet (reNut's hooks are off). Progress, not done.
-19. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
+19. `boot38` (store-value logging): the writes to `0xD50`/`0xD54` that we saw are an ASCII `'7'` (`0x37`) and `'0'`
+    (`0x30`) — a string being built, not the bad pointer. Symbolizing the store PC gave `rex::ppc::StoreVectorRight`
+    (`sdk/include/rex/ppc/vec_unaligned.h:72`), i.e. an unaligned **vector** store partially overlapping the word. The
+    bad word `0x78A00000` appears as a byte pattern `78 A0 00 00` at several places in FNV's image (e.g. `0x82137E5E`,
+    `0x8215789E`, `0x82170374`), unaligned (inside other words), so it is data being copied/smeared by an unaligned
+    vector store into the CRT structure at `0xD54`, not a computed pointer. This is where the trace stands: the exact
+    vector store that lands the pattern at `0xD54` is the remaining step; the boot fix (store cards off) already lets
+    the game run far past the old stop.
+20. `VdInitializeRingBuffer` and the other GPU calls were ignored: "no GPU emulation loaded (gpu_plugin not set)".
    The PC build is currently the ReXGlue GPU plugin path, not reNut's renderer: no FNV D3D hooks exist yet.
 
 ## Decisions that need the user
