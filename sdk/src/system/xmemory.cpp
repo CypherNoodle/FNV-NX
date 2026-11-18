@@ -24,8 +24,12 @@
 
 // fnv-nx temporary diagnostic: log the first writes to the guest word that the FNV CRT reads as a bad string
 // pointer (0x820F2A48, see docs/fnv-notes.md). Called from REX_CARD on every guarded guest store.
+void fnv_log_r11(uint32_t v) {
+  REXSYS_ERROR("FNV fault path: r11 = 0x{:08X}", v);
+}
+
 void fnv_watch_store(uint32_t ea) {
-  if (ea != 0x820F2A48u) return;
+  if (ea != 0xD54u) return;
   static volatile int count = 0;
   int n = __sync_fetch_and_add(&count, 1);
   if (n < 12) {
@@ -741,6 +745,7 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
     DumpGuestCrashContext(virtual_membase_);
     // fnv-nx diagnostic: the CRT reads a bad string pointer from guest 0x820F2A48. Dump that neighbourhood.
     DumpGuestWords(virtual_membase_, "fnv global 0x820F2A20", 0x820F2A20, 16);
+    DumpGuestWords(virtual_membase_, "fnv low 0xD40", 0xD40, 8);
     // fnv-nx: host return-address chain, to symbolize with llvm-pdbutil (the guest PPCContext is stale on PC because
     // the codegen keeps registers in locals). Each entry is a host PC; its module-relative offset names the SDK helper.
     // __builtin_return_address needs a constant depth, so the levels are unrolled.
