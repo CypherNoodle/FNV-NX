@@ -177,7 +177,7 @@ endforeach()
 # fnv-nx: PC boot11 reported r1 mirror callee values differing from the caller's by exactly 0x100000000 (the guest
 # arena base), followed by an unhandled guest access violation. REX_R1_LOCAL_OFF keeps r1 in ctx (the original code)
 # instead of the local mirror that r1_local.py adds. On until a console profile justifies re-enabling the mirror.
-option(FNV_R1_LOCAL_OFF "Keep r1 in ctx instead of the local mirror" ON)
+option(FNV_R1_LOCAL_OFF "Keep r1 in ctx instead of the local mirror" OFF)
 if(FNV_R1_LOCAL_OFF)
     foreach(_banjo_target renut renut_recomp)
         if(TARGET ${_banjo_target})

@@ -522,3 +522,34 @@ bad pointer. The `0x78A00000` read (`r11`) is a separate bad pointer; the earlie
 
 None yet. The missing placeholders were resolved and recorded in `docs/fnv-port-prompt.md` instead of blocking work.
 GitHub credentials are not available on this PC, so the push the user asked for cannot be made yet.
+
+## 2026-11-19: r1/frame-pointer corruption from XDK shared helper (ROOT CAUSE FIXED)
+
+The `r1` corruption (`0x2be`/`0x35e` stack pointers, bad `r3=0x0040000D` read in `sub_82C710E8`) was **not** a
+compiler-optimisation bug: an `-O1` rebuild produced the identical values. Tracing the call chain
+`sub_82C6EFE0 -> sub_82C92BA8 -> sub_82C91C48` with instrumentation located the source in
+`sub_82C6EA50`, a leaf function that executes `li r31,49` / `mr r31,r9` (PPC `0x82C6EA74`/`0x82C6EAD0`).
+Those XDK functions use a shared prologue/epilogue helper (`0x82C42478` stores `r28-r31` to the guest stack,
+`0x82C424C8` loads them back). reNut comments out the helper calls but keeps `REX_LEAF_STORE(l_r31, r31)`,
+so the **temporary** `r31` clobber was written back to `ctx.r31`; the caller `sub_82C91C48` then restored `r1`
+from `r31 + 656` = `0x2be`, and its caller adopted that value. Fix: `tools/fnv_helper_regs.py` (called from
+`tools/post_codegen.py`) drops the `r28-r31` leaf write-backs in the 1840 functions that use the shared helper.
+With the fix, `REX_R1_CHECK` reports **no** r1 mismatches.
+
+`FNV_R1_LOCAL_OFF` is now `OFF` in `app/CMakeLists.txt`: that enables the local r1 mirror and the check that
+detects/repairs callee r1 corruption. The earlier `boot11` mismatch-by-`0x100000000` was the corrupted r1 of
+this same bug, not a mirror problem. `REX_STORE_CARDS_OFF=1` must stay defined for the recomp targets (the generated
+`REX_CARD` calls `fnv_watch_store`, which is exported as a 2-arg symbol; the PCH declaration is kept in sync by
+`fnv_helper_regs.py`).
+
+Also removed (temporarily) the upper stack guard page in `XThread::AllocateStack` (`sdk/src/system/xthread.cpp`):
+the game reads the `BEBEBEBE` stack-top sentinel at `stack_base_`, which faulted as an unhandled guard-page access
+355 times in a loop. With it readable the loop stops. Whether that is the correct long-term fix is still open.
+
+Current blocker (unchanged by `-O1`/`-O3`): the game reaches `FNV hook: Swap` and `Render resolution 1280x720`,
+then faults once reading guest `0x2100025C` from `sub_82E2B250` (`renut_recomp.188.cpp:36240`, `lwz r27,604(r31)`).
+The address is in an uncommitted region of the v00000000 heap (`QueryRegionInfo` state=0, size `0x0F000000`).
+Host frames and a fresh dump are in `out/pc_runs/boot_final*/` and `out/fnv_crash.dmp`. This is the next step.
+
+Note: a WinDbg front-end call with `dbganalyze.exe <dump> <exe>` truncates the exe (the tool opens argv[2] for
+writing). Always pass a `.txt` output path. `renut.exe` was relinked after that mistake.

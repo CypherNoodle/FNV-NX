@@ -65,3 +65,16 @@ and the installer remain deferred until their inputs exist.
     the exact guest caller. Next, on the next clean build: run with `--fnv_ignore_dirty_disc=true`, symbolize the
     `FNV dirty-disc host frame` lines, then fix the triggering call. Removed the on-every-store diagnostic that
     skewed boot timing.
+
+## 2026-11-19 (r1 fix + boot progress)
+
+21. Proved the r1 corruption was not optimisation-dependent (`-O1` reproduced `0x2be`/`0x35e` exactly).
+22. Found the root cause: XDK shared prologue/epilogue helpers save/restore `r28-r31`; `sub_82C6EA50`'s
+    temporary `r31` write was written back to `ctx` by reNut, corrupting `sub_82C91C48`'s frame pointer and `r1`.
+    Added `tools/fnv_helper_regs.py` to post_codegen to drop those write-backs. `FNV_R1_LOCAL_OFF=OFF` enables
+    the detecting mirror; `REX_STORE_CARDS_OFF` kept defined for the recomp.
+23. Kept the upper stack guard page readable to stop a 355-fault loop reading the stack-top sentinel.
+24. Final `-O3` build clean; no r1 mismatches; game reaches Swap hook and `Render resolution 1280x720`.
+    New blocker: single read of guest `0x2100025C` in `sub_82E2B250` (uncommitted v00000000 region).
+    Next: trace where that guest pointer is built (r31 at the call is `0x40656650`, so the value changes later),
+    or commit the region if it is a legit uncommitted allocation.
