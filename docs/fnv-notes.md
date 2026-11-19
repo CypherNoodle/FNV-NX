@@ -266,6 +266,25 @@ table in the XEX** (`0x28, 0x1, 0x2c, 0x6, ...` around `0x83030F18`), not from a
 So the game is dereferencing data as function pointers. On console either that region is initialized differently or
 the code path isn't reached. Root cause is at the edge of static recompilation; see the bytecode-dispatch finding below.
 
+### Full crash chain after no-op / skip experiments (`boot_nonfatal2`, `boot_skipdisp`)
+
+Making the 126 indirect calls no-ops **or** skipping `sub_827C9F88` entirely does NOT stop the crash — it changes it to
+an access violation at guest `0x0040000D`. Host stack trace (symbolized):
+```
+sub_82C6FB28 -> sub_82C6F840 -> sub_82C6F7C8 -> sub_82C6F300 -> sub_82C6EFE0
+  -> sub_82C713A0 (destructor of a ~700-byte object) -> sub_82C710E8 (recursive list destructor)
+```
+`sub_82C710E8` does `lwz r3,12(r3)` with `r3=0x00400001` (a corrupted pointer in the object's 127-entry pointer
+array at offset 120). This is **C++ exception stack-unwinding** (the cluster `sub_82C6Exx/0xFxxx` is the XDK runtime):
+the game throws on the disc error, unwinds, and a corrupted object pointer crashes the destructor. So the opcode
+calls do real work; no-oping them corrupts state and pushes the game into a fatal unwind. Both `fnv_heap_code_noop`
+and `fnv_skip_dispatch` CVars default to false and are kept only as documented experiments.
+
+**Bottom line**: the dirty-disc exit, the opcode dispatch, and the unwind crash are all one subsystem — FNV's runtime
+code/data handling that a static recompiler cannot emulate. The alpha32 PM4 approach avoided it by not running FNV's
+D3D/callback layer at all. A fix needs either execute-from-guest-heap emulation or a return to the command-stream
+renderer. Deferred as out of scope for this reNut-based pass.
+
 ### Null-call is a bytecode-dispatch table, not a pointer bug (final finding, `boot_noop2`)
 
 A no-op trampoline for ALL unregistered indirect targets (`fnv_heap_code_noop=true`) let the game get past 126 such
