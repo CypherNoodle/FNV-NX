@@ -28,6 +28,10 @@ void fnv_log_r11(uint32_t v) {
   REXSYS_ERROR("FNV fault path: r11 = 0x{:08X}", v);
 }
 
+// fnv-nx diagnostic: skip the bytecode-dispatch subsystem (sub_827C9F88) to see if the game draws without it.
+REXCVAR_DEFINE_BOOL(fnv_skip_dispatch, false, "fnv", "Skip FNV sub_827C9F88 bytecode dispatch");
+bool fnv_should_skip_dispatch() { return REXCVAR_GET(fnv_skip_dispatch); }
+
 void fnv_log_store(uint32_t ea, uint64_t value) {
   if (ea == 0xD54u || ea == 0xD50u) {
     REXSYS_ERROR("FNV store: [0x{:08X}] <- 0x{:016X} from {:p}", ea, value, __builtin_return_address(0));
