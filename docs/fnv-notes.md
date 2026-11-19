@@ -258,6 +258,14 @@ missing file. Just before it, the game opens `d:\` twice: once as a directory (o
 file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
 that selects `sub_822F1A18` is the next concrete step.
 
+### Callback table head is never initialized (`boot_cbhead`)
+
+A watch on the head global `0x83030F18` produced **zero writes** during boot: it keeps its static image value `0x28`.
+The words `sub_827C9DF0` calls (`[r6+0x40]` with `r6 = [0x83030F18] + [device+2664]`) come from a **static data
+table in the XEX** (`0x28, 0x1, 0x2c, 0x6, ...` around `0x83030F18`), not from a runtime-initialized callback list.
+So the game is dereferencing data as function pointers. On console either that region is initialized differently or
+the code path isn't reached. Root cause is at the edge of static recompilation; see the bytecode-dispatch finding below.
+
 ### Null-call is a bytecode-dispatch table, not a pointer bug (final finding, `boot_noop2`)
 
 A no-op trampoline for ALL unregistered indirect targets (`fnv_heap_code_noop=true`) let the game get past 126 such
