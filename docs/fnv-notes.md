@@ -276,6 +276,20 @@ decompile the key functions. Results:
 `game/default.xex` and `app/assets/default.xex` exist (17,641,472 B). `update_data_root` is empty (no title update
 supplied). Paths are NOT the cause of the crash — all 5 BSAs and Fallout.ini open OK in every run.
 
+### FINAL root cause (Ghidra + runtime, `boot_vtdump`/`boot_codecopy2`): execute-from-guest-heap
+
+Instrumenting the state loop proved the "vtable" at `device[0xA68] = 0x40531780` is **a block of FNV PPC code**
+copied into the guest heap, not a function-pointer table. The words at `0x40531780+0x40` are real PPC opcodes:
+`vt[0x040]=0x3944FFFC` (addi r10,r4,-4), `vt[0x044]=0x2B0B0000` (cmplwi r11,0), `vt[0x04C]=0x90A30018`
+(stw r5,24(r3)), `vt[0x05C]=0x7CAB2B78` (mr r11,r21) — all present in FNV's image (e.g. `0x82614974`).
+The state initializer `sub_827C9DF0` reads one of these opcode words as a setter pointer (`setter=0x40990008`
+= ble cr6,+8) and `bctrl`s it → InvalidFunctionTrap. A watch showed the region is memset to 0 then filled by
+many different guest functions with values `0x48/0xE8` (bytes) and `0xFFCAxxxx` (physical pointers) — it is a
+runtime-built code/object structure. This is **execute-from-guest-heap**, which a static recompiler cannot emulate:
+on console the heap is executable; in ReXGlue those addresses have no registered recompiled function. This is the
+fundamental reason reNut cannot draw FNV here, and why the earlier alpha32 PM4 command-stream renderer (which never
+runs this D3D init path) worked. All instrument logs removed; final state clean.
+
 ### Refinement: the failing device DOES have a valid vtable (`boot_dispdev`)
 
 Instrumenting `sub_827C9DF0` showed it is called with the **game's real device** `0x4053A810`, whose
