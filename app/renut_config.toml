@@ -46,6 +46,7 @@ fp_moves_modeless = true
 #     frame in r12, `addi r31,r12,-N`, reached only through the exception dispatchers; sub_82443960 and sub_82447C68
 #     taking r11; a vector codec family that saves / restores v32-v63 through sub_829E70A8 / sub_829E73F0), RET 14,
 #     HANDOVER 0. Every ENTRY and RET function is kept (6379 below); their callers hand the registers over.
+fnv_heap_code_noop = true
 non_volatile_as_local = false
 # v64-v127 stay in ctx in every function (2026-10-31; rc2/rc3 kept only v69 and v72, and every movie decoded into
 # green blocks on the console and in Ryujinx, rc1 clean). The movies' codec keeps constants in VMX128 registers across
