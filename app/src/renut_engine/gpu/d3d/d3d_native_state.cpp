@@ -727,9 +727,10 @@ constexpr SamplerStateFn kSamplerStateFns[kSamplerStates] = {
     SsPointBorderEnable,    // 19
 };
 
-// N&B's state tables: {getter, setter, default} per state.
-constexpr u32 kRenderStateTable = 0x82AD8E48;  // katamari-nx: 0x82D8A948->0x82AD8E48
-constexpr u32 kSamplerStateTable = 0x82AD9308;  // katamari-nx: 0x82D8AE28->0x82AD9308
+// State tables: {getter, setter, default} per state.
+// fnv-nx: FNV's own dispatch tables (tools/renut_state_tables.py, 101 render + 20 sampler, paired by default).
+constexpr u32 kRenderStateTable = 0x8302F3D0;  // fnv-nx: was 0x82AD8E48 (another game's table)
+constexpr u32 kSamplerStateTable = 0x8302F890;  // fnv-nx: was 0x82AD9308 (another game's table)
 constexpr u32 kTextureSamplers = 26;
 
 u32 TableWord(u32 table, u32 index, u32 field) {

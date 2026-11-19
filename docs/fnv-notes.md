@@ -276,6 +276,16 @@ decompile the key functions. Results:
 `game/default.xex` and `app/assets/default.xex` exist (17,641,472 B). `update_data_root` is empty (no title update
 supplied). Paths are NOT the cause of the crash — all 5 BSAs and Fallout.ini open OK in every run.
 
+### FIX: state tables pointed at another game (`boot_statetable`)
+
+From blur-nx's `blur-notes.md`: at later XDKs, `d3d_native_state.cpp`'s `kRenderStateTable`/`kSamplerStateTable`
+constants must be repointed to the game's own dispatch tables (blur used 0x82B9A888/0x82B9AD48). FNV's were still
+Katamari's `0x82AD8E48`/`0x82AD9308`, so `InitializeStateTables` wrote another game's setter addresses into
+`device[0x40+i*4]` — exactly the block `sub_827C9DF0` reads. Repointed them to FNV's tables `0x8302F3D0`/
+`0x8302F890`: **the `0x40990008` opcode-dispatch crash and the dirty-disc error both disappeared**. Remaining crash is
+the C++ unwind destructor at guest `0x0040000D` (r3=0x00400001 corrupted object pointer), a separate issue — likely
+another device-offset mismatch or a corrupted object written elsewhere. Good progress; keep this fix.
+
 ### FINAL root cause (Ghidra + runtime, `boot_vtdump`/`boot_codecopy2`): execute-from-guest-heap
 
 Instrumenting the state loop proved the "vtable" at `device[0xA68] = 0x40531780` is **a block of FNV PPC code**
