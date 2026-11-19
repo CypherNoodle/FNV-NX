@@ -258,6 +258,52 @@ missing file. Just before it, the game opens `d:\` twice: once as a directory (o
 file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
 that selects `sub_822F1A18` is the next concrete step.
 
+### Ghidra decompilation results (headless, `PowerPC:BE:64:64-32addr`)
+
+Ghidra scripts in `out/ghidra_*.java` + `out/ghidra_*.bat` import `out/renut_image.bin` (base 0x82000000) and
+decompile the key functions. Results:
+- `sub_827C9DF0` = device-state initializer (decompiled, see ROOT CAUSE below).
+- `sub_827C9A20(device, param2)` = sets `device[0xA68] = *(param2 + 0x28C)` (state-vtable pointer).
+- `sub_82C710E8` = recursive linked-list destructor: `if (*(p+0xC)) recurse(*(p+0xC)); if (flags&1) free(p, 0x24810000)`.
+- `sub_82C6FB28/.../sub_82C6EFE0` = XDK C++ exception/unwind chain (the crash after no-oping is unwinding a
+  corrupted object).
+- The init table at `0x83030F18` is 40+ pairs `{field_index, default_value}` (e.g. `0x28→1`, `0xB0→0x3F800000`
+  = 1.0f, `0xBC→0x42800000` = 64.0f) — FNV's render/sampler state defaults.
+
+### Runtime path config review (`app/out/pc/renut.cfg`)
+
+`game_data_root` points to the `..\game` junction → `C:\...\Downloads\FNV\Fallout New Vegas` (correct). Both
+`game/default.xex` and `app/assets/default.xex` exist (17,641,472 B). `update_data_root` is empty (no title update
+supplied). Paths are NOT the cause of the crash — all 5 BSAs and Fallout.ini open OK in every run.
+
+### ROOT CAUSE (Ghidra decompilation + runtime dump, `boot_vt3`): device state-vtable is garbage
+
+Ghidra decompiled the exact code. `sub_827C9DF0` is a **device-state initializer**, not a callback dispatcher:
+```c
+void sub_827C9DF0(int device) {
+  int *tab = (int *)0x83030F18;          // pairs {field_index, default_value}
+  while (tab[0] != -1) {
+    *(int *)(tab[0]*4 + 0x4C*4 + device) = tab[1];               // write default into device field
+    (**(code **)(tab[0] + *(int *)(device + 0xA68) + 0x40))
+        (*(int *)(device + 0xA68), tab[1]);                       // call setter from the vtable
+    tab += 2;
+  }
+}
+```
+`device[0xA68]` is a **vtable pointer**, set by `sub_827C9A20(device, param2)` as `*(param2 + 0x28C)`.
+Runtime dump from the Swap hook (`boot_vt3`):
+```
+device 0x40534498: vtable@+a68 = 0x00000000
+device 0x40534504: vtable@+a68 = 0x0000000D
+```
+**The vtable pointer is 0 / 0xD — garbage, not a valid code pointer.** That's why the "setters" resolved to PPC
+opcodes (`0x40990008`, `0x4E800020`, ...) — the game was reading words from near guest address 0 as functions.
+
+So the real bug: **`device[0xA68]` is never initialized to a valid vtable**. In the base (Katamari, XDK 2.0.5632)
+this field is set during D3D device creation; FNV's XDK 2.0.11626 device layout differs and reNut's setup (or the
+code path that should set it) doesn't populate it for FNV. The fix is to find where the correct vtable pointer comes
+from and set `device[0xA68]` at device creation — a concrete, fixable problem, not a fundamental limitation.
+
 ### Callback table head is never initialized (`boot_cbhead`)
 
 A watch on the head global `0x83030F18` produced **zero writes** during boot: it keeps its static image value `0x28`.

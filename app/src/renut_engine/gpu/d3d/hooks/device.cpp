@@ -875,7 +875,19 @@ void D3DDevice_RunCommandBuffer_hook(u32 device_va, u32 command_buffer,
 // render_thread::kMaxFramesAhead ahead.
 void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
   static std::atomic<int> fnv_swap_logs{0};
-  if (fnv_swap_logs.fetch_add(1) < 8) REXSYS_ERROR("FNV hook: Swap device={:08X} front={:08X}", device_va, front_buffer);
+  if (fnv_swap_logs.fetch_add(1) < 8) {
+    REXSYS_ERROR("FNV hook: Swap device={:08X} front={:08X}", device_va, front_buffer);
+    // fnv-nx: dump the device state-vtable pointer (device+0xa68) used by sub_827C9DF0.
+    if (auto* dev = GuestPtr<u8>(device_va)) {
+      auto rd32 = [dev](u32 off) -> u32 {
+        return __builtin_bswap32(*reinterpret_cast<const u32*>(dev + off));
+      };
+      u32 vt = rd32(0xa68);
+      u32 u28_src = rd32(0x28c);  // device[0xa68] should be [device+0x28c] per sub_827C9A20
+      REXSYS_ERROR("FNV device {:08X}: +a68={:08X} [+28c]={:08X} [vt+0x40]={:08X}", device_va, vt, u28_src,
+                   vt >= 0x40 && vt < 0x7FFFF000u ? __builtin_bswap32(*reinterpret_cast<const u32*>(GuestPtr<u8>(vt) + 0x40)) : 0);
+    }
+  }
   // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_core_layout, the Switch): once, the guest main thread alone on core 0,
   // the other guest threads on cores 1-2 (preferring 2: the render thread is pinned to core 1 at a higher priority).
   // Before, every guest thread could run on any core, time-sliced at their priority (0x3B).
