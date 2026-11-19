@@ -87,6 +87,12 @@ static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {
             ctx.last_indirect_target);
 }
 
+// fnv-nx: FNV copies a block of PPC code bytes into a runtime callback table (0x4053xxxx) and calls one of
+// the words (e.g. 0x40990008, the opcode "ble cr6,+8") as a function pointer. On console the heap is executable;
+// here those addresses have no recompiled function. Return from such a call as a no-op so the game can proceed.
+REXCVAR_DEFINE_BOOL(fnv_heap_code_noop, false, "fnv", "No-op indirect calls to FNV's copied-code heap region");
+static void FnvHeapCodeNoop(PPCContext& /*ctx*/, uint8_t* /*base*/) {}
+
 PPCFunc* ResolveIndirectFunction(uint32_t guest_address) {
   FunctionDispatcher* dispatcher = GetBoundFunctionDispatcher();
   if (!dispatcher) {
@@ -95,6 +101,12 @@ PPCFunc* ResolveIndirectFunction(uint32_t guest_address) {
 
   if (PPCFunc* func = dispatcher->GetFunction(guest_address)) {
     return func;
+  }
+
+  // fnv-nx diagnostic/fix: tolerate calls to unregistered addresses (FNV copied PPC opcodes into callback tables).
+  if (REXCVAR_GET(fnv_heap_code_noop)) {
+    REXSYS_ERROR("FNV heap-code noop at guest 0x{:08X}", guest_address);
+    return &FnvHeapCodeNoop;
   }
 
   return &InvalidFunctionTrap;

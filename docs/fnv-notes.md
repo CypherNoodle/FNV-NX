@@ -258,6 +258,23 @@ missing file. Just before it, the game opens `d:\` twice: once as a directory (o
 file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
 that selects `sub_822F1A18` is the next concrete step.
 
+### Null-call is a bytecode-dispatch table, not a pointer bug (final finding, `boot_noop2`)
+
+A no-op trampoline for ALL unregistered indirect targets (`fnv_heap_code_noop=true`) let the game get past 126 such
+calls, and every target was a **PPC opcode or raw data**, not an address:
+`0x40990008` (ble cr6,+8), `0x4E800020` (blr), `0x48169595` (b), `0x8083000C`, `0x7CDB3378` (mr),
+`0x3BC00000` (li), `0x9421FF90` (stwu), `0x38210090` (addi), `0x395DFFFF`, ...
+So FNV keeps a **bytecode/opcode dispatch table in the guest heap** and calls each word through `bctrl`. On console
+that region is executable code; in ReXGlue those words have no recompiled functions. A blanket no-op is wrong (the
+game then crashed reading guest `0x0040000D`) because those opcodes do real work. Emulating execute-from-heap (JIT or
+a bytecode interpreter for that table) is out of scope for this debug pass and is deferred. The CVar defaults to
+false, so normal behavior (FATAL on unregistered target) is unchanged.
+
+This definitively answers "did you decompile it wrong": no — the generated code matches the PPC exactly, all 72k
+functions, 1285 registrations and 203 imports audited clean. The blocker is FNV's runtime-generated code, which a
+static recompiler cannot call. The earlier alpha32 (PM4 ring renderer) did not hit this because it emulated the GPU
+command stream directly instead of the game's D3D call layer.
+
 ### Null-call: exact chain and corrupted value (`boot_cbmem`, `boot_cbval3`)
 
 Host stack trace of the failing call:
