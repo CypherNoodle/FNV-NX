@@ -276,6 +276,17 @@ decompile the key functions. Results:
 `game/default.xex` and `app/assets/default.xex` exist (17,641,472 B). `update_data_root` is empty (no title update
 supplied). Paths are NOT the cause of the crash — all 5 BSAs and Fallout.ini open OK in every run.
 
+### Refinement: the failing device DOES have a valid vtable (`boot_dispdev`)
+
+Instrumenting `sub_827C9DF0` showed it is called with the **game's real device** `0x4053A810`, whose
+`device[0xA68] = 0x40531780` — a **valid** pointer, not garbage. (The garbage `0x0`/`0xD` values seen earlier were on
+reNut's own devices, 0x40534498/0x40534504, which are not the ones `sub_827C9DF0` uses.) So calling the original
+`InitializeApiState` on reNut's device does not help: the game's real device already has its vtable. The crash
+inside the state loop is therefore a corrupted word within the **state dispatch table itself** (the setter at
+`vtable + tab[0] + 0x40` resolving to an opcode), not a missing vtable. The `fnv_heap_code_noop` and
+`fnv_skip_dispatch` experiments remain gated off. This is the most precise point reached; the exact setter-word
+corruption is still unidentified.
+
 ### ROOT CAUSE (Ghidra decompilation + runtime dump, `boot_vt3`): device state-vtable is garbage
 
 Ghidra decompiled the exact code. `sub_827C9DF0` is a **device-state initializer**, not a callback dispatcher:
