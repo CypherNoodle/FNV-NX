@@ -48,7 +48,6 @@ void fnv_watch_store(uint32_t ea, uint64_t value = 0) {
     REXSYS_ERROR("FNV cbval-store: [0x{:08X}] <- 0x{:X}, caller {:p}", ea, (uint32_t)value, __builtin_return_address(0));
   }
 
-
   if (ea != 0xD54u) return;
   static volatile int count = 0;
   int n = __sync_fetch_and_add(&count, 1);
