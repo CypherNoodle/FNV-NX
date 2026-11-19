@@ -573,3 +573,16 @@ restored (Xenia/Alice keep it); the 0x21000000 commit was reverted (it only mask
 New blocker: FATAL Call to invalid or unregistered function at guest address 0x0000057B in sub_825E2470's
 bctrl: r3 = [r6-2168] = 0 (r6=0x83090000), so r11=[r3]=0, ctr=[r11+68]=0x57B. A guest object pointer
 is null, a different class of bug (no register corruption). Next: trace why [0x82FFFA68] is null.
+
+## 2026-11-19 (device-declaration fix; draws no longer dropped)
+
+With Alice's codegen config the game reaches Swap with a real front buffer and issues D3D draws, but every draw
+was dropped: "Draw dropped: vertex declaration ... is not one the renderer knows". Cause: DrawStateLocked only calls
+DeviceDeclarationLocked when declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset, but FNV has
+Direct3D_CreateDevice unhooked, so Video::GuestDevice() is 0 and the branch never runs. Fix: call
+DeviceDeclarationLocked(device) whenever the declaration is not a known record (this draw's own device snapshot is
+the one to read). Build verified; no Draw dropped warnings, "[katamari] device declaration ... 1 elements" appears.
+The device-declaration offset 0x2F98 is correct for FNV (device 0x40531100 + 0x2F98 = declaration 0x40534098).
+Next blocker: FATAL bctrl to 0x57B in sub_825E2470 (callback dispatcher): r3 = [0x82FFFA68] = 0; that global is
+written by sub_822A7F48 (audio init) which never runs in FNV (no direct bl - it's a callback registered at
+0x82189AA8). Need to find why that init callback is not invoked.

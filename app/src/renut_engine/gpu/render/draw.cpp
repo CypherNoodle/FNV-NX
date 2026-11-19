@@ -9660,8 +9660,9 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       g_last_declaration_va = g_last_declaration ? declaration_va : 0;
     }
     declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
-    if (!declaration && declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset)
-      declaration = DeviceDeclarationLocked(device);  // katamari-nx
+    // fnv-nx: CreateDevice is unhooked so Video::GuestDevice() is 0; this draw's own device snapshot is the one to read.
+    if (!declaration)
+      declaration = DeviceDeclarationLocked(device);  // katamari-nx (FNV: no GuestDevice gate)
   } else if (vs && vs->bound_declaration) {
     declaration = vs->bound_declaration.get();
     shader_strides = vs->bound_strides;

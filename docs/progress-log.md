@@ -86,3 +86,9 @@ and the installer remain deferred until their inputs exist.
     (boots) has both keys false. Set them false, removed the helper-emulation step, added fnv_pch_decls.py.
 26. Boot now has NO access violations; Swap with real front buffer, Render resolution 1280x720. Guard page
     restored, 0x21000000 commit reverted. New blocker: null guest pointer -> bctrl to 0x57B in sub_825E2470.
+
+## 2026-11-19 (declaration fix)
+
+27. Draws no longer dropped: DeviceDeclarationLocked is now called without the GuestDevice() gate (FNV has
+    CreateDevice unhooked -> GuestDevice()=0). Game reaches Swap with real front buffer and issues draws.
+    Next: null callback pointer at [0x82FFFA68] -> bctrl 0x57B; audio-init callback sub_822A7F48 never runs.
