@@ -313,6 +313,8 @@ u32 VdEnableDisableClockGating_entry(u32 enabled) {
 }
 
 void VdSetGraphicsInterruptCallback_entry(u32 callback, mapped_void user_data) {
+  REXSYS_ERROR("FNV VdSetGraphicsInterruptCallback: callback={:08X} user_data={:08X}",
+               callback, user_data.guest_address());
   // callback takes 2 params
   // r3 = bool 0/1 - 0 is normal interrupt, 1 is some acquire/lock mumble
   // r4 = user_data (r4 of VdSetGraphicsInterruptCallback)

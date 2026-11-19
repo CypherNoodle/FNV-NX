@@ -64,11 +64,10 @@ u32 NtAllocateVirtualMemory_entry(mapped_u32 base_addr_ptr, mapped_u32 region_si
                                   u32 alloc_type, u32 protect_bits, u32 debug_memory) {
   uint32_t input_base = base_addr_ptr ? static_cast<uint32_t>(*base_addr_ptr) : 0;
   uint32_t input_size = region_size_ptr ? static_cast<uint32_t>(*region_size_ptr) : 0;
-  // fnv-nx diagnostic: the crash address 0x78A00000 is free in our page table although the game logs a commit at
-  // 0x78100000. Trace every fixed-base allocation in that neighbourhood.
-  if (input_size >= 0x100000u || (input_base >= 0x77000000u && input_base < 0x79000000u)) {
-    REXKRNL_ERROR("FNV NtAllocateVirtualMemory base={:08X} size={:08X} type={:08X} protect={:08X}",
-                  input_base, input_size, static_cast<uint32_t>(alloc_type), static_cast<uint32_t>(protect_bits));
+  // fnv-nx diagnostic (kept, low noise): only trace the CRT heap-commit region 0x78100000 that needed pre-mapping.
+  if (input_base >= 0x78000000u && input_base < 0x79000000u) {
+    REXKRNL_IMPORT_TRACE("NtAllocateVirtualMemory", "FNV heap-commit base={:08X} size={:08X}",
+                         input_base, input_size);
   }
   REXKRNL_IMPORT_TRACE(
       "NtAllocateVirtualMemory", "base={:#x} size={:#x} type={:#x} protect={:#x} debug={}",

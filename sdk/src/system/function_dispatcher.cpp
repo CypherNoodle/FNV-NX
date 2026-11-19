@@ -16,6 +16,7 @@
 #include <rex/assert.h>
 #include <rex/dbg.h>
 #include <rex/logging.h>
+#include <rex/system/kernel_state.h>
 #if REX_PLATFORM_WIN32
 #include <windows.h>
 #include <cstring>
@@ -39,12 +40,32 @@ FunctionDispatcher* GetBoundFunctionDispatcher() {
 }  // namespace
 
 static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {
-  REX_FATAL("Call to invalid or unregistered function at guest address 0x{:08X}",
-            ctx.last_indirect_target);
   // fnv-nx diagnostic: find the guest caller of the null function pointer.
-  REX_FATAL("FNV null-call ctx: lr={:08X} ctr={:08X} r3={:08X} r4={:08X} r5={:08X} r11={:08X} r12={:08X}",
+  // Print with ERROR (not FATAL) and BEFORE the fatal, because REX_FATAL aborts immediately.
+  REXSYS_ERROR("FNV null-call ctx: lr={:08X} ctr={:08X} r3={:08X} r4={:08X} r5={:08X} r11={:08X} r12={:08X}",
             static_cast<uint32_t>(ctx.lr), ctx.ctr.u32, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r11.u32,
             ctx.r12.u32);
+  // fnv-nx: dump the guest callback table that produced the bad pointer.
+  {
+    auto* mem = REX_KERNEL_MEMORY();
+    if (mem) {
+      uint32_t r11 = ctx.r11.u32;
+      uint32_t r3  = ctx.r3.u32;
+      uint32_t r6  = r11 + r3;
+      REXSYS_ERROR("FNV cbtable: r11={:08X} r3={:08X} r6={:08X} target={:08X}", r11, r3, r6,
+                   ctx.last_indirect_target);
+      auto* base = mem->virtual_membase();
+      if (r6 > 0x40 && r6 < 0x7FFFF000u) {
+        for (int32_t d = -32; d <= 80; d += 4) {
+          uint32_t a = r6 + uint32_t(d);
+          uint32_t w = *reinterpret_cast<const uint32_t*>(base + a);
+          REXSYS_ERROR("FNV cbtable [r6{:+}]: {:08X}", d, w);
+        }
+      }
+      uint32_t gh = *reinterpret_cast<const uint32_t*>(base + 0x83030F18);
+      REXSYS_ERROR("FNV cbtable global[0x83030F18] = {:08X}", gh);
+    }
+  }
 #if REX_PLATFORM_WIN32
   {
     void* frames[24] = {};
@@ -58,10 +79,12 @@ static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {
       const char* base = std::strrchr(full, '\\');
       base = base ? base + 1 : full;
       uintptr_t rva = reinterpret_cast<uintptr_t>(frames[i]) - reinterpret_cast<uintptr_t>(mod);
-      REX_FATAL("FNV null-call host frame {:02d}: {}+0x{:X}", i, base, rva);
+      REXSYS_ERROR("FNV null-call host frame {:02d}: {}+0x{:X}", i, base, rva);
     }
   }
 #endif
+  REX_FATAL("Call to invalid or unregistered function at guest address 0x{:08X}",
+            ctx.last_indirect_target);
 }
 
 PPCFunc* ResolveIndirectFunction(uint32_t guest_address) {

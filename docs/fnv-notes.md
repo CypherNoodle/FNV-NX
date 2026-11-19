@@ -258,6 +258,59 @@ missing file. Just before it, the game opens `d:\` twice: once as a directory (o
 file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
 that selects `sub_822F1A18` is the next concrete step.
 
+### Null-call: exact chain and corrupted value (`boot_cbmem`, `boot_cbval3`)
+
+Host stack trace of the failing call:
+```
+xstart -> sub_82616D38 -> sub_8230F290 -> sub_827B5D98 -> sub_827CEC80
+        -> sub_827C9F88 -> sub_827C9DF0   (PPC 0x827C9E20..4C, the failing frame)
+```
+`sub_827C9DF0` reads a callback pointer from a runtime-built table:
+```
+r11 = [0x83030F18]   ; global head ~0x28
+r3  = [device+2664]  ; ~0x40531780
+r6  = r11 + r3       ; ~0x405317A8
+r5  = [r6+0x40]      ; = 0x40990008
+mtctr r5; bctrl       ; -> InvalidFunctionTrap "guest 0x40990008"
+```
+Guest-memory dump around `r6+0x40` confirmed the word is really `0x40990008` (big-endian). **No U32/D-U32/vector
+store wrote `0x40990008` to `0x405317E8`** — the only store seen there is a `0` from the struct memset
+(`sub_82D50150`, malloc 824 + zero). So the value comes from the game copying a block of PPC code into that table:
+`0x40990008` is itself a PPC opcode (`ble cr6,+8`) and appears ~12+ times in FNV's image (`0x821F0C2C`, etc.).
+The game treats a block of copied code bytes as a callback table and calls one of the words as a function — valid on
+console (executable heap), impossible here where those addresses have no registered recompiled function.
+
+This is a genuine runtime-memory quirk of FNV, not a decompile/import/hook error (all audited clean). Fixing it needs
+either registering the copied-code region as callable thunks or emulating execute-from-heap; deferred — the primary
+goal (a first picture) is still blocked by the dirty-disc exit before this path is even useful. The on-every-store
+watches were used to establish this and are being removed again to keep boot timing clean.
+
+### Decompilation / registration audit (answered the user's "did you decompile it wrong?")
+
+Host stack trace of the null indirect call:
+```
+xstart -> sub_82616D38 -> sub_8230F290 -> sub_827B5D98 -> sub_827CEC80
+        -> sub_827C9F88 -> sub_827C9DF0  (the failing frame)
+```
+`sub_827C9DF0` (`renut_recomp.115.cpp:16754`, PPC `0x827C9E20..0x827C9E4C`) walks a runtime-initialized callback
+list whose head is the guest global `0x83030F18`:
+```
+r11 = [0x83030F18]        ; head (runtime value ~0x03B50000)
+r3  = [r30+2664]          ; r30 = device, r3 ~ 0x40531780
+r6  = r11 + r3
+r5  = [r6+0x40]           ; function pointer == bad target 0x40990008
+mtctr r5; bctrl            ; -> InvalidFunctionTrap "guest 0x40990008"
+```
+So the game calls a **callback function pointer stored in runtime guest memory** that is `0x40990008`
+(a guest-RAM-looking address that is not a registered function). The pointer table is initialized at runtime,
+so it cannot be read from the static image. This is NOT a codegen error (the generated code matches the PPC
+exactly) and NOT a missing XEX import — it is a corrupted/relocated callback pointer in guest memory.
+
+`0x40990008` ends in `0x...0008` and sits in the 0x40xxxxxx guest region. Candidate causes to check next:
+(a) the callback table was written with a host pointer or an offset that needs rebasing, or
+(b) a getter/state hook returned a wrong value into that table. A/B showed the error also occurs with hooks OFF,
+so (b) is unlikely: it is a runtime-memory/relocation issue in the SDK's guest memory layout.
+
 ### Decompilation / registration audit (answered the user's "did you decompile it wrong?")
 
 - Generated code: **72,000 functions, only 1 ERROR** (`Unresolved branch` in `sub_825E91F8`, not in the boot path, never logged) — no mass misdecompilation.
