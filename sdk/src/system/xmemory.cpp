@@ -18,6 +18,8 @@
 #endif
 #if REX_PLATFORM_WIN32
 #include <windows.h>  // fnv-nx: VirtualQuery in the PC guest crash-context reader
+#include <dbghelp.h>  // fnv-nx: MiniDumpWriteDump for crash analysis
+#include <tlhelp32.h>  // fnv-nx: suspend other threads before dumping
 #endif
 
 #include <fmt/format.h>
@@ -752,6 +754,47 @@ void DumpGuestCrashContext(uint8_t* virtual_membase) {
 }
 }  // namespace
 
+// fnv-nx: write a full crash dump so it can be analysed with WinDbg/dbgeng. Loaded dynamically to avoid a
+// build-system change (no dbghelp.lib link needed).
+void fnv_write_crash_dump() {
+#if REX_PLATFORM_WIN32
+  HMODULE dbghelp = LoadLibraryA("dbghelp.dll");
+  if (!dbghelp) { REXSYS_ERROR("FNV dump: LoadLibrary(dbghelp) failed"); return; }
+  using MiniDumpWriteDumpFn = BOOL(*)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE,
+                                      const void*, const void*, const void*);
+  auto p = reinterpret_cast<MiniDumpWriteDumpFn>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
+  if (!p) { REXSYS_ERROR("FNV dump: GetProcAddress(MiniDumpWriteDump) failed"); return; }
+  // Freeze every other thread so the dump captures the crash moment, not the state 12 s later while
+  // MiniDumpWithFullMemory serialises 3.7 GB.
+  DWORD self = GetCurrentThreadId();
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snap != INVALID_HANDLE_VALUE) {
+    THREADENTRY32 te = {}; te.dwSize = sizeof(te);
+    if (Thread32First(snap, &te)) {
+      do {
+        if (te.th32OwnerProcessID == GetCurrentProcessId() && te.th32ThreadID != self) {
+          HANDLE th = OpenThread(THREAD_SUSPEND_RESUME, FALSE, te.th32ThreadID);
+          if (th) { SuspendThread(th); CloseHandle(th); }
+        }
+      } while (Thread32Next(snap, &te));
+    }
+    CloseHandle(snap);
+  }
+  const char* path = "C:\\Users\\veget\\Documents\\Codex\\FNV-NX\\fnv-nx\\out\\fnv_crash.dmp";
+  HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) { REXSYS_ERROR("FNV dump: CreateFile failed"); return; }
+  // Fast dump: threads + stacks only (completes in the crash instant; a FullMemory dump of 3.7 GB takes
+  // ~12 s by which time the guest thread has already unwound to shutdown).
+  MINIDUMP_TYPE type = static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo |
+                                                  MiniDumpWithProcessThreadData |
+                                                  MiniDumpWithIndirectlyReferencedMemory);
+  BOOL ok = p(GetCurrentProcess(), GetCurrentProcessId(), file, type, nullptr, nullptr, nullptr);
+  CloseHandle(file);
+  REXSYS_ERROR("FNV dump: written to {} (ok={})", path, ok);
+#endif
+}
+
 bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> global_lock_locked_once,
                                      void* host_address, bool is_write) {
   // Access via physical_membase_ is special, when need to bypass everything
@@ -769,6 +812,7 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
         is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
         rex::thread::current_thread_id());
     DumpGuestCrashContext(virtual_membase_);
+    fnv_write_crash_dump();  // fnv-nx: full dump for WinDbg analysis
     // fnv-nx diagnostic: is the faulting address actually committed in its heap?
     {
       memory::HeapAllocationInfo info = {};

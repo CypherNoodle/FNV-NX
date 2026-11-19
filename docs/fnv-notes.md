@@ -276,6 +276,25 @@ decompile the key functions. Results:
 `game/default.xex` and `app/assets/default.xex` exist (17,641,472 B). `update_data_root` is empty (no title update
 supplied). Paths are NOT the cause of the crash — all 5 BSAs and Fallout.ini open OK in every run.
 
+### WinDbg analysis of the remaining system-thread crash (`boot_fastdump`, dbganalyze)
+
+Built a DbgEng front-end (`out/dbganalyze.cpp/.bat`) that opens a MiniDump and runs `!analyze -v`, `k`, `~* k`, `ln`.
+SDK now writes a **fast** MiniDump (threads+stacks, ~1.6 MB, in 0.3 s) at the access violation (`fnv_write_crash_dump`
+in xmemory.cpp, using dbghelp via LoadLibrary). WinDbg with symbols resolves the crash thread as
+**"Main XThread (F8000020)"**. Instrumenting the generated code showed the exact fault:
+```
+sub_82C713A0: r3(obj)=0x0000048E   <- the object being destroyed (bogus low address)
+sub_82C710E8: r3(node)=0x00400001  <- a pointer in the object's 127-entry array at obj+0x78
+  lwz r3,12(r3) -> reads guest 0x0040000D -> access violation
+```
+`sub_82C713A0` destroys an object whose array of 127 pointers (at +0x78) holds `0x00400001`. The object itself is at
+`0x48E` (near guest address 0) with `r1` (guest stack pointer) ~0 — a guest thread running with an invalid stack.
+`RtlUnwind` is a stub and no `HandleCppException`/`RtlRaiseException` fired, so this is NOT a C++ unwind: the destructor
+is called directly on a corrupted object. The guest thread "Main XThread (F8000020)" has a bogus stack pointer, which
+is why the SDK's stack-based cleanup writes garbage. The exact origin of the bogus `r1` is still open; likely a
+thread-creation/stack-allocation issue for this game's main thread (stacks are allocated in 0x70000000-0x7F000000 by
+XThread::AllocateStack, but the crash context showed sp~0x27E). Full dump kept at `out/fnv_crash.dmp` (gitignored).
+
 ### FIX: state tables pointed at another game (`boot_statetable`)
 
 From blur-nx's `blur-notes.md`: at later XDKs, `d3d_native_state.cpp`'s `kRenderStateTable`/`kSamplerStateTable`
