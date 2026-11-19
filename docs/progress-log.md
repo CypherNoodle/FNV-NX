@@ -48,3 +48,20 @@ Game-specific findings: `docs/fnv-notes.md`. This file is updated as work happen
 
 Next: find FNV's swap/D3D hooks and set up reNut on the PC, then verify a first picture with RenderDoc. Console, PGO
 and the installer remain deferred until their inputs exist.
+
+## 2026-11-18 (reNut hooks + low-memory fix + dirty-disc investigation)
+
+17. Mapped 243 reNut D3D hooks onto FNV addresses (22 hand-verified + 222 from FNV's render/sampler state tables),
+    disabled the other 110 as `BANJO_RENUT_UNHOOKED_*`, enabled `KATAMARI_RENUT_HOOKS=1`. `D3DDevice_Swap_hook`
+    confirmed firing (device 0x40534498) — the hook map is correct.
+18. Root-caused the `0x78A00000` read crash: FNV's CRT uses guest `0x78100000..0x79100000` without an
+    `NtAllocateVirtualMemory` call; on console that virtual range is backed by physical memory. Reserved+committed
+    it at startup: crash gone, game reaches audio and `Render resolution 1280x720`.
+19. New blocker: `XamShowDirtyDiscErrorUI` (exit) ~100-300 ms after boot, plus an intermittent null indirect call
+    (`guest 0x00000000`). A/B proved both are independent of the hook map. Decompilation audit (72k functions,
+    1 non-boot ERROR), function-start audit (1285/1285 valid) and import audit (203/203 exported) all clean — so
+    the null call is a null function pointer in guest memory, not a decompile/import error.
+20. Added HOST stack traces to `XamShowDirtyDiscErrorUI` and `InvalidFunctionTrap` (guest ctx was stale) to name
+    the exact guest caller. Next, on the next clean build: run with `--fnv_ignore_dirty_disc=true`, symbolize the
+    `FNV dirty-disc host frame` lines, then fix the triggering call. Removed the on-every-store diagnostic that
+    skewed boot timing.
