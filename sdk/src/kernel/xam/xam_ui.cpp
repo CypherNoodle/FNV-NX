@@ -17,6 +17,11 @@
 
 #include <imgui.h>
 
+#if REX_PLATFORM_WIN32
+#include <windows.h>
+#include <cstring>
+#endif
+
 // fnv-nx diagnostic: let FNV continue past its dirty-disc error to see what the next blocker is.
 REXCVAR_DEFINE_BOOL(fnv_ignore_dirty_disc, false, "fnv", "Do not exit on XamShowDirtyDiscErrorUI (diagnostic)");
 
@@ -681,6 +686,23 @@ u32 XamShowDeviceSelectorUI_entry(u32 user_index, u32 content_type, u32 content_
 void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
   REXKRNL_ERROR("XamShowDirtyDiscErrorUI called! user_index={}", uint32_t(user_index));
   REXKRNL_ERROR("This indicates a disc/file read error - check that all game files exist");
+#if REX_PLATFORM_WIN32
+  {
+    void* frames[32] = {};
+    USHORT n = CaptureStackBackTrace(0, 32, frames, nullptr);
+    for (USHORT i = 0; i < n; ++i) {
+      HMODULE mod = nullptr;
+      char full[MAX_PATH] = {};
+      ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(frames[i]), &mod);
+      if (mod) ::GetModuleFileNameA(mod, full, MAX_PATH);
+      const char* base = std::strrchr(full, '\\');
+      base = base ? base + 1 : full;
+      uintptr_t rva = reinterpret_cast<uintptr_t>(frames[i]) - reinterpret_cast<uintptr_t>(mod);
+      REXKRNL_ERROR("FNV dirty-disc host frame {:02d}: {}+0x{:X}", i, base, rva);
+    }
+  }
+#endif
   // fnv-nx diagnostic: where in the guest did this come from?
   if (auto* pctx = rex::runtime::current_ppc_context()) {
     REXKRNL_ERROR("FNV dirty-disc guest ctx: lr={:08X} ctr={:08X} r3={:08X} r4={:08X} r5={:08X} r11={:08X}",

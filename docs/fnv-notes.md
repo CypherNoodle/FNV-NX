@@ -258,6 +258,15 @@ missing file. Just before it, the game opens `d:\` twice: once as a directory (o
 file (options=0x60, STATUS_FILE_IS_A_DIRECTORY). That second open may be the trigger. Investigating the dispatcher
 that selects `sub_822F1A18` is the next concrete step.
 
+### Decompilation / registration audit (answered the user's "did you decompile it wrong?")
+
+- Generated code: **72,000 functions, only 1 ERROR** (`Unresolved branch` in `sub_825E91F8`, not in the boot path, never logged) — no mass misdecompilation.
+- `overrides.toml` + `renut_funcs.toml`: **1,285 registered addresses, ALL are real `DEFINE_REX_FUNC` starts** (0 inside another function body). The gap/pointer sweeps were correct.
+- Imports: **203 `__imp__` symbols referenced by generated code, all present in the SDK exports** (0 missing). So the null-call is not a missing XEX import.
+- Conclusion: the null indirect call (`guest 0x00000000`) is a **null function pointer in guest memory** (vtable/callback not initialized), not a codegen or import error. A host stack trace was added to `XamShowDirtyDiscErrorUI` and `InvalidFunctionTrap` to name the exact guest caller.
+
+Also removed the on-every-store `fnv_log_store` call from the PCH (it skewed boot timing and required a DLL-exported global the recompiled code cannot import); the diagnostic functions remain defined in `xmemory.cpp`.
+
 ### ReXGlue documentation review for the dirty-disc error
 
 Reviewed all of `renut-nx-method/docs` and `katamari-nx-base/docs`: **no page describes `XamShowDirtyDiscErrorUI` or a

@@ -153,11 +153,14 @@ extern PPCFuncMapping PPCFuncMappings[];
 #define REX_LOAD_STRING(x, len) \
   std::string_view(reinterpret_cast<const char*>(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)), (len))
 
-void fnv_log_store(uint32_t ea, uint64_t value);
-#define REX_STORE_U8(x, y)  (fnv_log_store((u32)(x), (uint64_t)(y)), (*(volatile u8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = (y)))
-#define REX_STORE_U16(x, y) (fnv_log_store((u32)(x), (uint64_t)(y)), (*(volatile u16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap16(y)))
-#define REX_STORE_U32(x, y) (fnv_log_store((u32)(x), (uint64_t)(y)), (*(volatile u32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap32(y)))
-#define REX_STORE_U64(x, y) (fnv_log_store((u32)(x), (uint64_t)(y)), (*(volatile u64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap64(y)))
+// fnv-nx: the store-value diagnostic was removed once the low-memory fault was traced to an unmapped
+// guest region (docs/fnv-notes.md). fnv_log_store/fnv_watch_store stay defined in xmemory.cpp but are
+// no longer called on every store (the call-on-every-store skewed boot timing and needed a DLL-exported
+// global the recompiled code cannot import).
+#define REX_STORE_U8(x, y)  (*(volatile u8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = (y))
+#define REX_STORE_U16(x, y) (*(volatile u16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap16(y))
+#define REX_STORE_U32(x, y) (*(volatile u32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap32(y))
+#define REX_STORE_U64(x, y) (*(volatile u64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap64(y))
 
 // Mass Effect diet (codegen option dform_disp_split): D-form accesses pass the register and the signed
 // displacement apart, so the address is base + zext(reg) + disp (one add shared by neighbouring accesses, the
