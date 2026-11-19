@@ -78,3 +78,11 @@ and the installer remain deferred until their inputs exist.
     New blocker: single read of guest `0x2100025C` in `sub_82E2B250` (uncommitted v00000000 region).
     Next: trace where that guest pointer is built (r31 at the call is `0x40656650`, so the value changes later),
     or commit the region if it is a legit uncommitted allocation.
+
+## 2026-11-19 (late, Alice config)
+
+25. Root cause of the whole r1/r31 family: FNV's non_volatile_as_local=true + elide_lr_stores=true elide the
+    XDK save/restore helpers; the 68 share_registers marks are incomplete (read_before_write.py audit). Alice
+    (boots) has both keys false. Set them false, removed the helper-emulation step, added fnv_pch_decls.py.
+26. Boot now has NO access violations; Swap with real front buffer, Render resolution 1280x720. Guard page
+    restored, 0x21000000 commit reverted. New blocker: null guest pointer -> bctrl to 0x57B in sub_825E2470.

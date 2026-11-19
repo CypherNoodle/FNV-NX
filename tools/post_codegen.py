@@ -128,9 +128,6 @@ def main():
     # 24 guest FPSCR writes to nearest, 10 toward zero, 0 up or down in 345 s to the level).
     run(tool('fp_sign_ops.py'), '--gen', gen)
     run(tool('leaf_dead_stores.py'), '--gen', gen, '--image', IMAGE)
-    # fnv-nx (2026-11-19): the XDK shared prologue/epilogue helpers save r28-r31; leaf functions that clobber them
-    # must not write the clobbered value back to ctx (it destroyed the caller's r31 frame pointer -> bad r1).
-    run(tool('fnv_helper_regs.py'), '--gen', gen)
     run(tool('single_floats.py'), '--gen', gen)
     run(tool('inline_memcalls.py'), '--gen', gen)
     run(tool('vec_unaligned_stores.py'), '--gen', gen)
@@ -259,6 +256,7 @@ def keep_unchanged_times(gen):
         oldest = min(os.stat(os.path.join(gen, rel)).st_mtime_ns for rel in new)
         if os.stat(manifest).st_mtime_ns > oldest:
             os.utime(manifest, ns=(oldest, oldest))  # (an input as old as an output is not newer: ninja keeps it)
+    run(tool('fnv_pch_decls.py'), '--gen', gen)
     with open(record, 'w', encoding='utf-8') as f:
         json.dump(new, f)
     print(f'post_codegen: {kept} of {len(new)} generated files unchanged since the last run (their old times kept)')

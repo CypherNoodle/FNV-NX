@@ -46,7 +46,7 @@ fp_moves_modeless = true
 #     frame in r12, `addi r31,r12,-N`, reached only through the exception dispatchers; sub_82443960 and sub_82447C68
 #     taking r11; a vector codec family that saves / restores v32-v63 through sub_829E70A8 / sub_829E73F0), RET 14,
 #     HANDOVER 0. Every ENTRY and RET function is kept (6379 below); their callers hand the registers over.
-non_volatile_as_local = true
+non_volatile_as_local = false
 # v64-v127 stay in ctx in every function (2026-10-31; rc2/rc3 kept only v69 and v72, and every movie decoded into
 # green blocks on the console and in Ryujinx, rc1 clean). The movies' codec keeps constants in VMX128 registers across
 # its calls: sub_829E70A8 saves v32-v127 into a buffer and then loads nine constant vectors into v64-v72 from a table,
@@ -59,7 +59,7 @@ non_volatile_as_local = true
 # carried constant vectors in VMX128 registers across calls. Re-audit FNV with read_before_write.py and a silent
 # picture check before enabling this; until then no registers are kept in ctx by this key.
 non_volatile_as_local_keep = []
-elide_lr_stores = true
+elide_lr_stores = false
 # fnv-nx: disabled after non_argument_audit.py --with-option reported 87,469 unresolved r12/TOC handovers.
 # The non_argument_as_local_keep list below was inherited from the base (another game) and is not audited for FNV.
 non_argument_as_local = false

@@ -324,8 +324,7 @@ bool XThread::AllocateStack(uint32_t size) {
 
   // Setup the guard pages
   heap->Protect(stack_alloc_base_, padding / 2, memory::kMemoryProtectNoAccess);
-  // FNV-NX experiment: the game reads the stack-top sentinel at stack_base_; keep the upper guard page accessible.
-  // heap->Protect(stack_base_, padding / 2, memory::kMemoryProtectNoAccess);
+  heap->Protect(stack_base_, padding / 2, memory::kMemoryProtectNoAccess);
 
   return true;
 }

@@ -553,3 +553,23 @@ Host frames and a fresh dump are in `out/pc_runs/boot_final*/` and `out/fnv_cras
 
 Note: a WinDbg front-end call with `dbganalyze.exe <dump> <exe>` truncates the exe (the tool opens argv[2] for
 writing). Always pass a `.txt` output path. `renut.exe` was relinked after that mistake.
+
+## 2026-11-19 (late): the deciding fix - use Alice's codegen config
+
+The helper-emulation avenue was a dead end. The real cause is a codegen OPTION: FNV had
+non_volatile_as_local = true (and elide_lr_stores = true), which turns r14-r31 into per-function
+C++ locals and deletes the XDK __savegprlr/__restgprlr helpers. That optimisation is only sound if every
+function that READS a non-volatile register before writing it (split pieces / SEH funclets) is marked
+share_registers. tools/read_before_write.py (from Alice/katamari-nx) showed FNV's 68 marks are far from
+enough: sub_82E1C6C0 and sub_82C6EA50 read r31 their parent set up, got elided saves, and corrupted
+r1/r31 (0x2be/0x35e, 0x21000000). Marking them one by one is fragile.
+
+alice-nx (which BOOTS) has non_volatile_as_local = false and elide_lr_stores = false: real helpers run,
+registers stay in ctx, no split-piece audit needed. Set both to false for FNV and removed the helper-emulation
+post-codegen step. Result (out/pc_runs/boot_alice_cfg): NO access violations at all, Swap fires with a real
+front buffer (front=40537950, previously always 0), Render resolution 1280x720. The stack upper guard page is
+restored (Xenia/Alice keep it); the 0x21000000 commit was reverted (it only masked the bad r31).
+
+New blocker: FATAL Call to invalid or unregistered function at guest address 0x0000057B in sub_825E2470's
+bctrl: r3 = [r6-2168] = 0 (r6=0x83090000), so r11=[r3]=0, ctr=[r11+68]=0x57B. A guest object pointer
+is null, a different class of bug (no register corruption). Next: trace why [0x82FFFA68] is null.
