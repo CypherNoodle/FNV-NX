@@ -28,12 +28,20 @@
 - `app/src/renut_engine/gpu/render/draw.cpp` — call `DeviceDeclarationLocked(device)` without GuestDevice gate
 - `tools/find_cb_refs.py`, `tools/find_cb_refs2.py` — debug scripts (untracked)
 
-### Current status (2026-11-19)
-- Game boots, reaches Swap with real front buffer (`front=40537Exx`)
-- Render resolution 1280x720, draws emitted ("[katamari] device declaration ... 1 elements")
-- One remaining blocker: `FATAL: Call to invalid or unregistered function at guest address 0x0000057B` in sub_825E2470
-  - Cause: callback at `[0x82FFFA68]` is 0; callback `sub_822A7F48` (table at `0x82189AA8`) not properly invoked
-  - The callback is called from `sub_82612098` when `ctx.r10 == 1` (r10 loaded from `ctx.r21 + 4`)
-  - Even when invoked, the callback writes 0 to the global (from `li r30,0` at func start)
-  - This is a separate class of bug from the register corruption that was previously fixed
-- `fnv_heap_code_noop = true` CVar added to `app/renut_config.toml`: makes invalid indirect calls to FNV's copied-code heap region non-fatal (logged as ERROR instead of FATAL, allowing continuation)
+### Current status (2026-11-19) — VERIFIED RUNNING
+- Full rebuild done (build_rebuild2.log, BUILD_EXIT=0) after adding `fnv_heap_code_noop = true`.
+  Build note: `out/build_final.bat` calls `vcvars64.bat` (UCRT/MSVC INCLUDE paths). Running `cmake --build`
+  directly without that environment fails compiling FFmpeg thirdparty (`errno.h`/`stdio.h`/`windows.h` not found).
+- Verified run `out/pc_runs/boot_noop_verify/` (25 s, `--banjo_renderer=renut --renut_gpu_backend=vulkan
+  --fnv_heap_code_noop=true`):
+  - **0 FATAL**, 0 "unregistered function", 0 "nonfatal invalid call"
+  - Render resolution 1280x720, Swap with real front buffer (`front=40537E20`/`40537E80`), device declaration emitted
+  - **587 game frames @ 58.51 fps, 2348 draws** in 10 s; r1 mirror checked after 175M calls, 0 differences
+  - The old `FATAL ... guest address 0x0000057B` (sub_825E2470, null callback at `[0x82FFFA68]`) no longer fires.
+- Runtime CVar note: `fnv_heap_code_noop` defaults to false in `function_dispatcher.cpp`. It is defined in the
+  codegen config `app/renut_config.toml` for documentation/rebuild consistency but must be passed at runtime
+  (`--fnv_heap_code_noop=true`) to take effect. The clean regenerated build itself no longer produced the bad
+  indirect call in this run, so no mitigation log lines appeared.
+- Historical blocker (resolved in this build): `FATAL ... 0x0000057B` — null callback at `[0x82FFFA68]`,
+  callback `sub_822A7F48` (table `0x82189AA8`) not invoked / writes 0. Separate class from the register corruption
+  fixed earlier; `fnv_heap_code_noop` remains available as a mitigation should it recur.

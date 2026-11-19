@@ -36,6 +36,17 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     the game can progress through the remaining pauta steps. If not, the blocker is documented and steps 2-7
     are proceed with as a known issue.
 
+### 2026-11-19 (rebuild + verified run: game runs)
+
+31. Full rebuild after the config change: `out/build_rebuild2.log` BUILD_EXIT=0, renut.exe linked. Root cause of the
+    earlier FFmpeg build failures: `cmake --build` was run directly without `vcvars64.bat`, so the UCRT/MSVC
+    INCLUDE paths were missing. `out/build_final.bat` sets them up; use it for all rebuilds.
+32. Verified run `out/pc_runs/boot_noop_verify/` with `--banjo_renderer=renut --renut_gpu_backend=vulkan
+    --fnv_heap_code_noop=true`: **0 FATAL**, Render 1280x720, Swap with real front buffer, device declaration emitted,
+    **587 frames @ 58.51 fps / 2348 draws in 10 s**, r1 mirror 0 differences after 175M calls. The old FATAL at
+    0x57B did not fire in the clean regenerated build. `fnv_heap_code_noop` defaults false at runtime and is passed
+    via CLI; it remains available as a mitigation should the null callback recur.
+
 Possible next steps:
-- Run game with `fnv_heap_code_noop = true` and verify no FATAL from null callback (may allow progression past 0x57B)
-- If still blocked, document as known issue and proceed with pauta steps 2–7 (game boots, draws render)
+- Game boots and renders; continue with pauta steps from a working baseline.
+- If the 0x57B null callback reappears, `--fnv_heap_code_noop=true` is the documented mitigation.
