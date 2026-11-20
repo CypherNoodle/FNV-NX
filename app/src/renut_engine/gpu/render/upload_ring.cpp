@@ -81,8 +81,9 @@ bool UploadRing::AddChunk(uint64_t min_size) {
       return set;
     };
     chunk.float_constants_set = make_set(kFloatConstantsUboBytes);
+    chunk.pixel_constants_set = make_set(kFloatConstantsUboBytes);
     chunk.shared_constants_set = make_set(kSharedConstantsUboBytes);
-    if (!chunk.float_constants_set || !chunk.shared_constants_set) {
+    if (!chunk.float_constants_set || !chunk.pixel_constants_set || !chunk.shared_constants_set) {
       RGPU_ERROR("Upload ring '{}': constant descriptor sets failed", name_);
       return false;
     }
@@ -165,6 +166,7 @@ UploadAllocation UploadRing::Allocate(uint64_t size, uint64_t alignment) {
       out.size = static_cast<uint32_t>(size);
       out.chunk_size = chunk.size;  // banjo-nx
       out.float_constants_set = chunk.float_constants_set.get();
+      out.pixel_constants_set = chunk.pixel_constants_set.get();
       out.shared_constants_set = chunk.shared_constants_set.get();
       offset_ = aligned + size;
       chunk.written = offset_;
@@ -194,6 +196,7 @@ UploadAllocation UploadRing::AllocateWithRoom(uint64_t size, uint64_t room, uint
       out.size = static_cast<uint32_t>(size);
       out.chunk_size = chunk.size;
       out.float_constants_set = chunk.float_constants_set.get();
+      out.pixel_constants_set = chunk.pixel_constants_set.get();
       out.shared_constants_set = chunk.shared_constants_set.get();
       offset_ = aligned + size;
       chunk.written = offset_;

@@ -19,6 +19,7 @@
 
 #include "renut_engine/gpu/backend/backend.h"
 #include "renut_engine/gpu/backend/gpu_profile.h"
+#include "renut_engine/gpu/backend/native_window.h"
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/textures.h"
 #include "renut_engine/gpu/log.h"
@@ -56,6 +57,14 @@ REXCVAR_DEFINE_BOOL(renut_vsync, true, "Nuts&Bolts/Graphics",
                     "Show each frame at the display's refresh: no tearing, and the game runs at "
                     "the refresh rate (frame_cap then only limits below it). Off shows frames at "
                     "once, with tearing.");
+
+namespace banjo::renderdoc {
+void GameFrame(void* window);
+}
+
+#if defined(_WIN32)
+REXCVAR_DECLARE(int32_t, banjo_renderdoc_game_s);
+#endif
 
 namespace renut::gpu {
 
@@ -560,6 +569,14 @@ void Video::Present(const PresentImage *image) {
   std::lock_guard lock(s.mutex);
   if (!s.host_ready || s.shutting_down.load(std::memory_order_acquire))
     return;
+#if defined(_WIN32)
+  // This renderer's frame boundary is the queued Swap, including when no image has reached the front buffer.
+  if (REXCVAR_GET(banjo_renderdoc_game_s) > 0) {
+    static plume::RenderWindow window{};
+    if (window || GetNativeRenderWindow(window))
+      banjo::renderdoc::GameFrame(window);
+  }
+#endif
   PresentLocked(s, image);
   s.last_guest_present_ms.store(NowMs(), std::memory_order_release);
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)

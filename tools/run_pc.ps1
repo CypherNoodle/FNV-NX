@@ -15,12 +15,12 @@ $log = Join-Path $logs "$Name.log"
 Remove-Item $log -ErrorAction SilentlyContinue
 $min = if ($Visible) { "false" } else { "true" }
 if (-not $GameRoot) { $GameRoot = Join-Path $root "..\game" }  # fnv-nx: junction to the supplied game folder, outside the repo
-$args = @("--log_file=$log", "--audio_mute=true", "--window_start_minimized=$min", "--fullscreen=false",
-          "--game_data_root=$GameRoot", "--user_data_root=$root/out/pc_user",
-          "--nfsmw_captura_cada_s=$Every", "--nfsmw_captura_max=60", "--log_file_writer=false") +
-        @($Extra -split ' ' | Where-Object { $_ })
+$launchArgs = @("--log_file=`"$log`"", "--audio_mute=true", "--window_start_minimized=$min", "--fullscreen=false",
+                "--game_data_root=`"$GameRoot`"", "--user_data_root=`"$root/out/pc_user`"",
+                "--nfsmw_captura_cada_s=$Every", "--nfsmw_captura_max=60", "--log_file_writer=false")
+$argLine = ($launchArgs -join " ") + " " + $Extra
 $style = if ($Visible) { "Normal" } else { "Minimized" }
-$p = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $dir -PassThru -WindowStyle $style `
+$p = Start-Process -FilePath $exe -ArgumentList $argLine -WorkingDirectory $dir -PassThru -WindowStyle $style `
      -RedirectStandardError (Join-Path $logs "stderr.txt") -RedirectStandardOutput (Join-Path $logs "stdout.txt")
 Write-Output "started pid $($p.Id)"
 $deadline = (Get-Date).AddSeconds($Seconds)

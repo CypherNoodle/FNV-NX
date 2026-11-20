@@ -273,7 +273,9 @@ constexpr u32 kDeviceOffsetBehaviorFlags = 22264;     // Direct3D_CreateDevice a
 
 // Bound objects and viewport state in Fallout's XDK 2.0.11626 CDevice.
 // The guest entry points that establish these offsets are recorded in docs/fnv-renderer-map.md.
-constexpr u32 kDeviceOffsetVertexDeclaration = 0x2E24;  // SetVertexDeclaration (katamari-nx: 0x2E30->0x2E24)
+constexpr u32 kDeviceOffsetVertexDeclaration = 0x2ED8;  // SetFVF at 0x827934C0.
+constexpr u32 kDeviceOffsetFvfDeclaration = 0x3050;
+constexpr u32 kDeviceOffsetFvf = 0x3140;
 constexpr u32 kDeviceOffsetIndexBuffer = 0x3144;
 constexpr u32 kDeviceOffsetRenderTargets = 0x3148;  // Four surface pointers.
 constexpr u32 kDeviceOffsetDepthStencil = 0x3158;

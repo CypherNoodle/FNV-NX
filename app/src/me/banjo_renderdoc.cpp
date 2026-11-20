@@ -64,7 +64,7 @@ bool End() {
 
 // Called once per game frame (appMainDraw): drives banjo_renderdoc_game_s. Unlike banjo_renderdoc_capture_s (native
 // renderer swaps) this does not know where the renderer's frames start, so it keeps a few game frames of GPU work.
-void GameFrame() {
+void GameFrame(void* window) {
 #if defined(_WIN32)
   static const int32_t at = REXCVAR_GET(banjo_renderdoc_game_s);
   if (at <= 0) return;
@@ -75,17 +75,34 @@ void GameFrame() {
     const auto folder = rex::filesystem::GetExecutableFolder() / "capturas" / "rdc";
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
-    if (!Start((folder / "banjo").string().c_str())) {
+    auto* api = Api();
+    if (!api) {
       REXLOG_WARN("[renderdoc] game-frame capture requested but RenderDoc is not loaded");
       phase = 4;
       return;
     }
+    api->SetLogFilePathTemplate((folder / "banjo").string().c_str());
+    if (window) {
+      // Presenting Vulkan has a registered swapchain. Let the layer start the capture at that window's next present.
+      api->SetActiveWindow(nullptr, window);
+      api->TriggerCapture();
+      REXLOG_INFO("[renderdoc] queued a swapchain frame for capture");
+      phase = 4;
+      return;
+    }
+    api->StartFrameCapture(nullptr, nullptr);
     REXLOG_INFO("[renderdoc] game-frame capture started");
     phase = 1;
   } else if (phase < 4 && ++phase == 4) {
     REXLOG_INFO("[renderdoc] game-frame capture ended: {}", End() ? "ok" : "FAILED");
   }
+#else
+  (void)window;
 #endif
+}
+
+void GameFrame() {
+  GameFrame(nullptr);
 }
 
 }  // namespace banjo::renderdoc

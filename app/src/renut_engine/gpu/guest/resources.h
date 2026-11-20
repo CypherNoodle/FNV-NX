@@ -110,6 +110,9 @@ struct ShaderRecord {
 // side of a guest object set up in place (XGRegisterVertexShader/PixelShader).
 // nullptr if it is neither. Requires State().mutex.
 ShaderRecord *FindShaderLocked(u32 shader_va, RecordKind kind);
+// fnv-nx: FNV creates pixel shaders through __imp__ calls that bypass Renut's hooks. Register one lazily from the
+// guest object at 'shader_va' when the first draw binds it. Requires State().mutex, on the render thread.
+ShaderRecord *EnsureGuestPixelShaderLocked(u32 shader_va);
 // banjo-nx (2026-10-23): prefetches what FindShaderLocked will read for this shader (no other effect).
 void PrefetchShaderLocked(u32 shader_va, RecordKind kind);
 // banjo-nx (2026-10-27): the record's first lines when the memo holds the shader already (prefetches only).

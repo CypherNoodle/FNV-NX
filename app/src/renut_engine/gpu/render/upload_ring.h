@@ -34,7 +34,8 @@ struct UploadAllocation {
   uint32_t size = 0;
   uint64_t chunk_size = 0;  // banjo-nx: the size of the chunk the allocation is in (the bound of a clamped fetch)
   // Vulkan (UploadRing::Init with constant_sets): the chunk's uniform buffer descriptor sets.
-  plume::RenderDescriptorSet *float_constants_set = nullptr;
+  plume::RenderDescriptorSet *float_constants_set = nullptr;  // set 5 (vertex)
+  plume::RenderDescriptorSet *pixel_constants_set = nullptr;   // set 6 (pixel)
   plume::RenderDescriptorSet *shared_constants_set = nullptr;
   explicit operator bool() const { return cpu != nullptr; }
 };
@@ -86,7 +87,7 @@ private:
     uint8_t *mapped = nullptr;
     uint64_t size = 0;
     uint64_t address = 0;
-    std::unique_ptr<plume::RenderDescriptorSet> float_constants_set, shared_constants_set;
+    std::unique_ptr<plume::RenderDescriptorSet> float_constants_set, pixel_constants_set, shared_constants_set;
     uint64_t written = 0, published = 0;  // host_cached: the allocated extent, and how much of it Publish() flushed
   };
 

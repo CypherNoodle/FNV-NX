@@ -117,6 +117,17 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     selection, packed flags and call from the guest implementation. Mapped it
     and regenerated from the original XEX so its direct callers can reach the
     hook through the normal build.
+45. RenderDoc confirmed the guest Resolve wrote the front buffer. The black
+    frame's quad was bound as Float32x3 even though its stream carried packed
+    vertex data. Mapped the CDevice declaration binding and both kinds of
+    declarations against the XDK 11626 guest code. Also corrected the pixel
+    shader registration address, separated the Vulkan vertex and pixel constant
+    set bindings, and gated the synthetic Swap resolve behind a diagnostic CVar.
+46. Full ReXGlue regeneration, post-codegen, and Windows linking completed.
+    With the existing heap-call mitigation enabled, reNut/Vulkan rendered the
+    Bethesda intro at 1280x720 in the app and in RenderDoc. Strict startup still
+    hit 0x57B under both reNut and Xenos. The intro test does not establish a
+    playable Windows build.
 
 Possible next steps:
 - Complete the deko3d NRO build (pauta step 2); fix any further compile errors from this port's older SDK copy.

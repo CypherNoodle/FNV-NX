@@ -175,15 +175,25 @@ selects one of four color targets or the depth target and encodes the Resolve fl
 into the copy destination word at `0x827A8E50`. This entry uses the existing public
 Resolve hook with the verified FNV ABI.
 
-The vertex declaration, lifecycle, fence and ring fields, and the Clear entry
-points still need evidence from this XEX before the rest of the Katamari
-assumptions can be replaced.
-
-Follow-up evidence for the declaration: the XDK's initializer at `0x8279E200`
+The XDK's initializer at `0x8279E200`
 writes the built-in declaration at device + `0x3050` and calls the FVF routine
 at `0x827934C0`. The FVF routine stores its selector at device + `0x3140`,
 passes device + `0x3050` to its declaration builder, and stores the bound
 declaration pointer at device + `0x2ED8`. The builder starts its element list
 52 bytes into that object, at `0x827903AC`. The initializer also reads present
 interval at `0x35F0` and behavior flags at `0x5E88` before setting the
-defaults. These observations identify additional inherited fields to correct.
+defaults. The port runs the guest initializer for this XDK.
+
+The guest setter at `0x82214AF8` writes the same binding and marks the state
+dirty. The constructor at `0x82791DB8` allocates a declaration and calls
+`0x82791CC8` to store the element count at object + `0x18` and copy the elements
+to object + `0x34`. reNut reads immutable declarations using that count and
+reads the FVF declaration from the draw snapshot.
+
+The pixel shader constructor at `0x827931E8` calls `0x82791C90` with the shader
+object and its physical microcode address. The helper stores the address at
+object + `0x18`. The virtual container begins at object + `0x28`. Both the
+creator hook and the draw-time lookup use the address stored in the object.
+
+The remaining lifecycle, fence and ring fields, and the Clear entry points
+still need to be checked against this XEX.

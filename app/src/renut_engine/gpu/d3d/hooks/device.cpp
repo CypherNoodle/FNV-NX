@@ -57,6 +57,10 @@
 
 #include <rex/cvar.h>
 
+REXCVAR_DEFINE_BOOL(fnv_swap_resolve, false, "FNV/Debug",
+                    "Queue a diagnostic front-buffer resolve at Swap.")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 // banjo-nx (2026-10-20, from sa2-nx): the SDK's Switch core layout (sdk/src/system/xthread.cpp).
 extern "C" uint32_t RexSetGuestThreadCoreLayout(int main_core, uint32_t others_mask, int others_preferred);
 void renutFrameLimit();  // katamari_keys.cpp: the player's frame_cap
@@ -919,6 +923,12 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
     Video::NoteGameGamma(device + 0x3A84);  // katamari-nx: 0x3A9C->0x3A84
   }
 
+  // The game's Resolve normally writes the front buffer before Swap. Keep the
+  // synthetic resolve available for diagnosing a missing guest resolve.
+  if (REXCVAR_GET(fnv_swap_resolve) && front_buffer && device &&
+      *reinterpret_cast<be_u32 *>(device + d3d::kDeviceOffsetRenderTargets))
+    QueueResolve(device_va, 0, nullptr, front_buffer, 0, 0, 0, 0, nullptr, 1.0f, 0);
+
   render_thread::QueueFrame([front_buffer, swap_ordinal] {
     PresentImage image;
     {
@@ -1283,7 +1293,9 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_824DE2F8, D3DDevice_SetPWLGamma_hook);  // D3DDevi
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D0598, Direct3D_CreateDevice_hook);  // Direct3D_CreateDevice  // katamari-nx: N&B sub_82634990, Direct3D_CreateDevice: allocates the 0x5700 device (li r3,22272 / 128 alignment, sub_824D0240), calls the device init sub_824E18D0 (XenonGpu_Initialize, InitializePresentationParameters, InitializeApiState); sig 0.39 because N&B inlines that init
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D0368, D3DDevice_Release_hook);  // D3DDevice_Release  // katamari-nx: N&B sub_82634AE8, signature 1.00 (next 0.59)
 BANJO_RENUT_HOOK(sub_8279E868, D3D_XenonGpu_Initialize_hook);  // D3D_XenonGpu_Initialize  // katamari-nx: N&B sub_8264B748, D3D_XenonGpu_Initialize: called by the device init sub_824E18D0 after the -1 words; sig 0.66/0.23
-BANJO_RENUT_HOOK(sub_8279E200, D3D_InitializeApiState_hook);  // D3D_InitializeApiState  // katamari-nx: N&B sub_82641BC8, D3D_InitializeApiState: called by the device init; reads PresentInterval +13572 and BehaviorFlags +22264; sig 0.58/0.25
+// FNV's original initializer builds its embedded vertex declaration through
+// SetFVF and initializes the XDK 11626 state tables.
+BANJO_RENUT_UNHOOKED_HOOK(sub_8279E200, D3D_InitializeApiState_hook);
 BANJO_RENUT_UNHOOKED_HOOK(sub_824E1408, D3D_InitializePresentationParameters_hook);  // D3D_InitializePresentationParameters  // katamari-nx: N&B sub_82641EA8, D3D_InitializePresentationParameters: makes the auto surfaces (+14800..14808) with CreateTexture / CreateSurface; sig 0.65/0.27
 BANJO_RENUT_HOOK(sub_8279ECA8, D3D_CDevice_Uninitialize_hook);  // D3D_CDevice_Uninitialize  // katamari-nx: N&B sub_82642568, D3D_CDevice_Uninitialize: VdShutdownEngines, VdSetGraphicsInterruptCallback; sig 0.40/0.26
 BANJO_RENUT_UNHOOKED_HOOK(sub_824E0298, KickOff_hook);  // D3D_CDevice_KickOff  // katamari-nx: N&B sub_821DFFF0, signature 0.80 (next 0.41)

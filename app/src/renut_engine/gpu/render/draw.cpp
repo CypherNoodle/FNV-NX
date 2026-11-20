@@ -6968,45 +6968,62 @@ VertexDeclarationRecord &NoDeclaration() {
   return record;
 }
 
-// katamari-nx (2026-10-30, from peggle2-nx's fix of 2026-10-20): the device's own vertex declaration. Renut's
-// CreateDevice points the device's declaration at the block embedded in the device (+0x2F98 on XDK 2.0.5632; N&B's
-// update +0x2FA8), and the XDK's SetFVF rebuilds that block from an FVF; it is no record of ours. The first PC run drew
-// with it ("Draw dropped: vertex declaration ABE92F98 is not one the renderer knows (words 00000005 00000001)").
-// Its D3DVERTEXELEMENT9s (12 bytes each, ended by D3DDECL_END) are at +52 of the declaration, inside the device
-// snapshot, so a draw reads them from its own snapshot; at most 15 before the device's next field (+0x3088). One record
-// per distinct element list; each new list is logged once with its elements, to check the layout.
-constexpr u32 kDeviceDeclarationOffset = 0x2F98;
+// FNV's SetFVF builds this declaration inside CDevice. Read its elements from
+// each draw's snapshot because a later SetFVF can overwrite the live object.
 constexpr u32 kDeclarationElementsOffset = 52;
-constexpr u32 kDeviceDeclarationMaxElements = 15;
+constexpr u32 kFvfElementsOffset = d3d::kDeviceOffsetFvfDeclaration + kDeclarationElementsOffset;
+constexpr u32 kDeviceDeclarationMaxElements = (d3d::kDeviceOffsetFvf - kFvfElementsOffset) / sizeof(GuestVertexElement);
 
-const VertexDeclarationRecord *DeviceDeclarationLocked(const GuestDevice &device) {
+const VertexDeclarationRecord *GuestDeclarationLayoutLocked(const GuestVertexElement *elements, u32 count) {
   static std::unordered_map<uint64_t, std::unique_ptr<VertexDeclarationRecord>> records;
   static uint64_t last_hash = 0;
   static const VertexDeclarationRecord *last = nullptr;
-  const u32 first = kDeviceDeclarationOffset + kDeclarationElementsOffset;
-  u32 count = 0;
-  while (count < kDeviceDeclarationMaxElements && device.U32(first + count * 12 + 4) != kDeclTypeUnused)
-    ++count;
-  if (!count || count == kDeviceDeclarationMaxElements)
-    return nullptr;
-  const uint64_t hash = XXH3_64bits(device.Bytes(first), count * 12);
+  const uint64_t hash = XXH3_64bits(elements, count * sizeof(*elements));
   if (last && hash == last_hash)
     return last;
   auto &record = records[hash];
   if (!record) {
     record = std::make_unique<VertexDeclarationRecord>();
-    const auto *elements = reinterpret_cast<const GuestVertexElement *>(device.Bytes(first));
     record->elements.assign(elements, elements + count);
     BuildDeclarationLayout(*record);
-    std::string words;
-    for (u32 i = 0; i < count; ++i)
-      words += fmt::format(" {:08X}:{:08X}:{:08X}", device.U32(first + i * 12), device.U32(first + i * 12 + 4),
-                           device.U32(first + i * 12 + 8));
-    RGPU_INFO("[katamari] device declaration {:016X}: {} elements{}", hash, count, words);
+    RGPU_INFO("FNV vertex declaration {:016X}: {} elements", hash, count);
   }
   last_hash = hash;
   last = record.get();
   return last;
+}
+
+const VertexDeclarationRecord *DeviceDeclarationLocked(const GuestDevice &device, u32 declaration_va) {
+  auto *heap = REX_KERNEL_MEMORY()->LookupHeap(declaration_va);
+  constexpr u32 kCountOffset = sizeof(d3d::Shader);
+  if (!heap || heap->QueryRangeAccess(declaration_va, declaration_va + kCountOffset + sizeof(be_u32) - 1) ==
+                   rex::memory::PageAccess::kNoAccess)
+    return nullptr;
+
+  // The constructor at 0x82791DB8 copies the elements into the resource at
+  // +52 and stores their count at +24. Its allocation omits the unused element.
+  const auto *header = GuestPtr<const d3d::Shader>(declaration_va);
+  const u32 common = header->resource.Common;
+  if ((common & (kCommonD3DCreated | d3d::kCommonTypeMask)) ==
+      (kCommonD3DCreated | u32(d3d::ResourceType::VertexDeclaration))) {
+    const u32 count = *GuestPtr<const be_u32>(declaration_va + kCountOffset);
+    const u32 elements_va = declaration_va + kDeclarationElementsOffset;
+    if (!count || count > 64 ||
+        heap->QueryRangeAccess(elements_va, elements_va + count * sizeof(GuestVertexElement) - 1) ==
+            rex::memory::PageAccess::kNoAccess)
+      return nullptr;
+    return GuestDeclarationLayoutLocked(GuestPtr<const GuestVertexElement>(elements_va), count);
+  }
+
+  // The embedded declaration is rebuilt in place by SetFVF. Its contents at
+  // submission come from the snapshot rather than the live device.
+  if ((common & d3d::kCommonTypeMask) != u32(d3d::ResourceType::VertexDeclaration))
+    return nullptr;
+  const auto *elements = reinterpret_cast<const GuestVertexElement *>(device.Bytes(kFvfElementsOffset));
+  u32 count = 0;
+  while (count < kDeviceDeclarationMaxElements && u32(elements[count].Type) != kDeclTypeUnused)
+    ++count;
+  return count && count < kDeviceDeclarationMaxElements ? GuestDeclarationLayoutLocked(elements, count) : nullptr;
 }
 
 } // namespace
@@ -8348,8 +8365,8 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
         g_last_declaration_va = g_last_declaration ? declaration_va : 0;
       }
       declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
-      if (!declaration && declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset)
-        declaration = DeviceDeclarationLocked(device);  // katamari-nx
+      // Let the slow path handle embedded declarations, which can change at
+      // the same guest address.
     } else if (vs->bound_declaration) {
       declaration = vs->bound_declaration.get();
       shader_strides = vs->bound_strides;
@@ -9648,7 +9665,10 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   const u32 vs_va = device.U32(d3d::kDeviceOffsetVertexShader);
   auto *vs = FindShaderLocked(vs_va, RecordKind::VertexShader);
   const u32 declaration_va = device.U32(d3d::kDeviceOffsetVertexDeclaration);
-  auto *ps = FindShaderLocked(device.U32(d3d::kDeviceOffsetPixelShader), RecordKind::PixelShader);
+  const u32 ps_va = device.U32(d3d::kDeviceOffsetPixelShader);
+  auto *ps = FindShaderLocked(ps_va, RecordKind::PixelShader);
+  if (!ps)
+    ps = EnsureGuestPixelShaderLocked(ps_va);
   // Without a declaration set, the shader fetches as D3DVertexShader_Bind
   // bound it, or else as its own vfetches describe (bundle meshes).
   const VertexDeclarationRecord *declaration = nullptr;
@@ -9660,9 +9680,8 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       g_last_declaration_va = g_last_declaration ? declaration_va : 0;
     }
     declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
-    // fnv-nx: CreateDevice is unhooked so Video::GuestDevice() is 0; this draw's own device snapshot is the one to read.
     if (!declaration)
-      declaration = DeviceDeclarationLocked(device);  // katamari-nx (FNV: no GuestDevice gate)
+      declaration = DeviceDeclarationLocked(device, declaration_va);
   } else if (vs && vs->bound_declaration) {
     declaration = vs->bound_declaration.get();
     shader_strides = vs->bound_strides;
@@ -10707,7 +10726,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       }
 #endif
       BindConstantSet(cmd, kVertexConstantsSet, vs_alloc.float_constants_set, vs_alloc.ref.offset);
-      BindConstantSet(cmd, kPixelConstantsSet, ps_alloc.float_constants_set, ps_alloc.ref.offset);
+      BindConstantSet(cmd, kPixelConstantsSet, ps_alloc.pixel_constants_set, ps_alloc.ref.offset);
       BindConstantSet(cmd, kSharedConstantsSet, sc_alloc.shared_constants_set, sc_alloc.ref.offset);
     }
   } else {
@@ -10804,7 +10823,9 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // too (the only draws not pushed when pushing is on).
   const bool point_ring = !pushed && call.primitive == kPointList && s.point_sprite_gs && IsDeko3D() &&
                           banjo::renut_gpu::PushConstantsOn() && PointFastStateOn();
-  const bool fast_usable = (pushed || point_ring) && persistent_sc && !(ps && DrawSummaryOf(*ps).composite);
+  const bool has_guest_declaration = declaration_va && g_last_declaration_va != declaration_va;
+  const bool fast_usable = (pushed || point_ring) && persistent_sc && !has_guest_declaration &&
+                           !(ps && DrawSummaryOf(*ps).composite);
   StoreFastStateLocked(call, vs, store_device_ps, store_depth_only, declaration, shader_strides, declaration_va != 0,
                        targets, viewport, key, pipeline, texture_mask, nullptr, sc.alpha_test_func,
                        geometry.per_instance, fast_usable);
