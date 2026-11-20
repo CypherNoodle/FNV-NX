@@ -436,6 +436,50 @@ set(FFMPEG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg")
 set(FFMPEG_OVERLAY_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ffmpeg-overlay")
 set(FFMPEG_OVERLAY_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-overlay")
 file(MAKE_DIRECTORY "${FFMPEG_OVERLAY_BUILD_DIR}/libavcodec")
+file(MAKE_DIRECTORY "${FFMPEG_OVERLAY_BUILD_DIR}/libavutil")
+# fnv-nx (2026-11-19): ported from alice-nx's SDK - generate FFmpeg's config per build so PC and Switch never
+# overwrite each other's configuration in the shared source tree (the old static config.h was x86-only).
+if(IS_ARM64)
+    set(_ffmpeg_arch aarch64)
+elseif(IS_X86_64)
+    set(_ffmpeg_arch x86_64)
+else()
+    message(FATAL_ERROR "No vendored FFmpeg config for this architecture")
+endif()
+if(REXGLUE_PLATFORM_SWITCH)
+    set(_ffmpeg_os switch)
+elseif(WIN32)
+    set(_ffmpeg_os windows)
+elseif(ANDROID)
+    set(_ffmpeg_os android)
+elseif(APPLE)
+    set(_ffmpeg_os macos)
+else()
+    set(_ffmpeg_os linux)
+endif()
+set(FFMPEG_PLATFORM_CONFIG "config_${_ffmpeg_os}_${_ffmpeg_arch}.h")
+configure_file("${FFMPEG_OVERLAY_SRC_DIR}/config.h.in"
+    "${FFMPEG_OVERLAY_BUILD_DIR}/config.h" @ONLY)
+if(CMAKE_C_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+    set(FFMPEG_BIG_ENDIAN 1)
+else()
+    set(FFMPEG_BIG_ENDIAN 0)
+endif()
+set(_ffmpeg_feature_config "${FFMPEG_DIR}/${FFMPEG_PLATFORM_CONFIG}")
+if(REXGLUE_PLATFORM_SWITCH)
+    set(_ffmpeg_feature_config "${FFMPEG_DIR}/config_linux_aarch64.h")
+endif()
+file(STRINGS "${_ffmpeg_feature_config}" _ffmpeg_unaligned_line
+    REGEX "^#define HAVE_FAST_UNALIGNED [01]$")
+if(NOT _ffmpeg_unaligned_line)
+    message(FATAL_ERROR "FFmpeg config does not define HAVE_FAST_UNALIGNED")
+endif()
+string(REGEX REPLACE ".* ([01])$" "\\1" FFMPEG_FAST_UNALIGNED "${_ffmpeg_unaligned_line}")
+configure_file("${FFMPEG_OVERLAY_SRC_DIR}/avconfig.h.in"
+    "${FFMPEG_OVERLAY_BUILD_DIR}/libavutil/avconfig.h" @ONLY)
+file(STRINGS "${FFMPEG_DIR}/RELEASE" FFMPEG_RELEASE LIMIT_COUNT 1)
+configure_file("${FFMPEG_OVERLAY_SRC_DIR}/ffversion.h.in"
+    "${FFMPEG_OVERLAY_BUILD_DIR}/libavutil/ffversion.h" @ONLY)
 configure_file(
   "${FFMPEG_OVERLAY_SRC_DIR}/codec_list.c" "${FFMPEG_OVERLAY_BUILD_DIR}/libavcodec/codec_list.c"
   COPYONLY
@@ -577,6 +621,7 @@ endif()
 
 target_include_directories(libavutil
     PUBLIC
+        $<BUILD_INTERFACE:${FFMPEG_OVERLAY_BUILD_DIR}>
         $<BUILD_INTERFACE:${FFMPEG_DIR}>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE ${FFMPEG_ATOMICS_INCLUDE}

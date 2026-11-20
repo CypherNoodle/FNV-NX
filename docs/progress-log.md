@@ -67,6 +67,33 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     - Ryujinx data folder `ryu-data/fnv` is absent (only `ryu-data/alice` exists); pauta step 3 needs it made from
       alice's system folders/keys/firmware, and any console action needs the user's explicit word.
 
+35. Stage deko3d host tools: spirv-cross.exe (from C:/devkitPro/msys2/clang64/bin) and uam.exe (from
+    Alice/alice-nx/out/deko3d_tools/uam-build) into out/deko3d_tools/{spirv-cross-build,uam-build}. Both are
+    generic PC tools (no game data). Configure then passed those checks.
+36. Generated the FNV Switch shader cache from THIS port's PC build (not Alice's): ran
+    `tools/renut_switch_shader_cache.py --pc app/out/pc`, producing `app/out/renut_switch/shader_cache_switch.cpp`
+    (174 KB) + `spirv_cache.zst` (540 KB). No cross-game data reused.
+37. Configure then stopped on two older-SDK gaps:
+    - `KATAMARI_BUILTIN_CONFIG`: FNV removed the katamari_switch_*.toml files in step 1 but CMake still reads them.
+      Set `-DKATAMARI_BUILTIN_CONFIG=OFF` in the local switch build (no Katamari settings carried over, matching the
+      pauta's "nothing Katamari decided carries over").
+    - FNV's SDK FFmpeg CMake used a single static x86 `config.h`; the Switch (ARM) build compiled the x86 `timer.h`
+      (`intrin.h` missing). Ported the per-platform FFmpeg config generation from Alice's newer SDK: copied
+      `config.h.in`/`avconfig.h.in`/`ffversion.h.in` into `sdk/thirdparty/ffmpeg-overlay` and replaced the FFmpeg
+      config block in `sdk/thirdparty/CMakeLists.txt`, plus added the build dir to libavutil's include dirs.
+      Verified PC-safe: the old static `config.h` is byte-identical to `config_windows_x86_64.h`, so PC's generated
+      config is unchanged; the generated avconfig values match the old hand-written one.
+    - NVK stub: plume requires libvulkan.a + headers to exist even with NVK off; staged an empty archive and the
+      vendored Vulkan headers at `out/nvk_stub` (nothing is linked from it).
+    Switch build is running (out/build_switch_local7.log) after these fixes.
+
+38. Pauta step 3 prep: created `C:/Users/veget/Documents/Codex/Alice/ryu-data/fnv` from alice's `system/` (prod.keys,
+    title.keys, Profiles.json), `bis/` (250 firmware files), `profiles/` and `Config.json` - NOT its sdcard, per the
+    pauta. This is host setup outside the repo; no game data committed. Needs the NRO to actually run.
+39. Switch build (out/build_switch_local7.log) passed FFmpeg after the per-platform config port and is compiling the
+    SDK (past 586/1130) with no errors so far.
+
 Possible next steps:
-- Stage the deko3d host tools and set up the pc-me shader-capture build to generate FNV's Switch shader cache.
+- Complete the deko3d NRO build (pauta step 2); fix any further compile errors from this port's older SDK copy.
+- Pauta step 3 (Ryujinx): run the NRO in the patched Ryujinx with ryu-data/fnv to the title screen / first gameplay.
 - If the 0x57B null callback reappears, `--fnv_heap_code_noop=true` is the documented mitigation.
