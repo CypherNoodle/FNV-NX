@@ -54,8 +54,8 @@
   loads the singleton at `0x8308F788`, dereferences its vtable, and calls the
   slot at +`0x44`. This supersedes the earlier address and function-pointer
   interpretation. In `sub_822A7F48`, the non-null branch constructs the object
-  through `sub_82853D90` and stores it at `0x822A8284`. The allocation-failure
-  branch stores zero. Which path runs first on PC remains to be determined.
+  through `sub_82853D90` and stores it at `0x822A8280`. The allocation-failure
+  branch stores zero.
 - A subsequent visible CDB run with the mitigation off hit the initializer,
   constructor, and consumer in that order. The singleton was nonzero at the
   consumer and the run stayed alive for the test interval. The earlier fatal
@@ -65,5 +65,16 @@
   Vulkan window and reported no game image for the PNG capture. The Xenos control
   with the same XEX and mitigation produced the Bethesda introduction at 1280×720.
   The Xenos observation is a reference for the renderer investigation.
+
+- Symbolizing the strict crash placed the premature call on the periodic
+  loading thread (`0x82557648`). The dispatcher was still null when its loading
+  frame entered `0x82556DB0`. The loader now defers this frame at `0x82557794`
+  until the dispatcher is published. The hook resumes at `0x82557798` and
+  keeps the original loop timing and shutdown check. Publication follows
+  the guest store at `0x822A8280` and is cleared before guest teardown.
+- After a complete regeneration and Windows build, reNut/Vulkan loaded
+  `FalloutNV.esm` and advanced to the title screen with
+  `fnv_heap_code_noop=false`. Keyboard Start opened the menu and the
+  New Game option displayed its confirmation.
 - The FNV XDK layout and the misidentified presentation worker are recorded in
   [the renderer map](fnv-renderer-map.md#xdk-2011626-cdevice-audit-2026-11-20).

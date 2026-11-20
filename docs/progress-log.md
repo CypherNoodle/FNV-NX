@@ -128,6 +128,14 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     Bethesda intro at 1280x720 in the app and in RenderDoc. Strict startup still
     hit 0x57B under both reNut and Xenos. The intro test does not establish a
     playable Windows build.
+47. WinDbg and the symbolized crash stack confirmed the loading worker could
+    submit a frame before the guest dispatcher was constructed. Matched the
+    startup store, worker tick, and teardown against the XEX. The worker now
+    defers the frame until dispatcher publication and keeps its normal retry.
+48. Rebuilt Windows after regeneration. Strict reNut/Vulkan boot loaded
+    FalloutNV.esm, ran the splash sequence, and opened the main menu from
+    keyboard input. No 0x57B or generic no-op mitigation was observed during
+    the menu test. First gameplay and Switch remain unverified.
 
 Possible next steps:
 - Complete the deko3d NRO build (pauta step 2); fix any further compile errors from this port's older SDK copy.

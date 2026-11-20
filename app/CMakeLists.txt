@@ -69,11 +69,11 @@ endif()
 
 
 
-# fnv-nx: the shared app without the files written for another game's addresses. src/fnv_keys.cpp defines the keys
-# and small stubs that the kept infrastructure still reads; no FNV hook files exist yet.
+# FNV links the shared app infrastructure and its own hooks.
 set(RENUT_SOURCES
     src/main.cpp
     src/fnv_keys.cpp
+    src/fnv_loading.cpp
     # katamari-nx (2026-10-31): DLC packages in the "dlc" folder next to the NRO installed at start (reNut upstream's).
     src/renut_engine/dlc_install.cpp
 	src/renut_engine/FPS.cpp
