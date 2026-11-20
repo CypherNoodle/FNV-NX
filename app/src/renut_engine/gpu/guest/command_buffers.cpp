@@ -774,7 +774,7 @@ uint64_t ChangedChunks(const u8 *device, u8 *shadow) {
 // device's. Each marked chunk is compared and stored into the shadow at once (the device's bytes as loaded for the
 // compare, stored whether or not they differ: no branch on the compare; storing equal bytes changes nothing).
 // Title update 3 (banjo-nx 2026-10-29): the snapshot is 12,720 bytes (d3d.h), its last chunk 48 bytes (40 on the base).
-// katamari-nx (2026-10-30): XDK 2.0.5632's snapshot is 12,704 bytes (0x31A0): its last chunk is 32 bytes.
+// FNV's 0x3260-byte snapshot ends in a 32-byte chunk.
 static_assert(kLastChunkBytes == 32, "TakeLastChunk's loads");
 inline uint64_t TakeChunk(const u8 *device, u8 *shadow) {
 #if defined(__aarch64__)

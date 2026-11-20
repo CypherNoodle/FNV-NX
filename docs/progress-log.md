@@ -93,6 +93,31 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
 39. Switch build (out/build_switch_local7.log) passed FFmpeg after the per-platform config port and is compiling the
     SDK (past 586/1130) with no errors so far.
 
+### 2026-11-20 (PC verification before Switch)
+
+40. Confirmed the XEX identity and D3D9/D3DX9 build 2.0.11626.0 directly from the
+    XEX headers. Reproduced the PC fatal call with the mitigation disabled.
+    The callback path reads an object pointer at 0x8308F788 and dispatches
+    through a vtable. The prior address in the log is superseded.
+41. Confirmed black output in the visible reNut/Vulkan window with the
+    mitigation enabled. Xenos rendered the Bethesda intro in the control run.
+    Paused the existing Switch build with the user's approval to test the PC
+    renderer as the first step of the port.
+42. Audited the CDevice bindings and the Swap counter against Fallout's guest
+    code. Corrected those offsets and restored guest execution at 0x827A1308,
+    a synchronization worker previously assigned the device Present hook.
+    The verified entry points and outstanding mapping work are in
+    [fnv-renderer-map.md](fnv-renderer-map.md).
+43. Built the corrected layout on Windows. The strict run still stops at
+    guest address 0x57B. With the mitigation, the render thread submits work
+    but the front buffer still has no game image. The RenderDoc Vulkan layer
+    loaded, but the timed capture did not produce an RDC. No frame equivalence
+    or gameplay was established.
+44. Located Fallout's public Resolve wrapper at 0x8221B4A8 using the target
+    selection, packed flags and call from the guest implementation. Mapped it
+    and regenerated from the original XEX so its direct callers can reach the
+    hook through the normal build.
+
 Possible next steps:
 - Complete the deko3d NRO build (pauta step 2); fix any further compile errors from this port's older SDK copy.
 - Pauta step 3 (Ryujinx): run the NRO in the patched Ryujinx with ryu-data/fnv to the title screen / first gameplay.

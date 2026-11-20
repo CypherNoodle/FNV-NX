@@ -92,7 +92,7 @@ void D3DDevice_GetViewport_hook(u32 device, mapped_u32 viewport) {
   if (!d || !viewport)
     return;
   for (u32 i = 0; i < 4; ++i)  // fctidz, the low word
-    viewport[i] = u32(native::TruncateToI64(d.F(0x3160 + i * 4)));  // katamari-nx: 0x3170->0x3160
+    viewport[i] = u32(native::TruncateToI64(d.F(d3d::kDeviceOffsetViewport + i * 4)));
   viewport[4] = d.W(0x3170);  // katamari-nx: 0x3180->0x3170
   viewport[5] = d.W(0x3174);  // katamari-nx: 0x3184->0x3174
 }

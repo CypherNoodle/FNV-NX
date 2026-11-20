@@ -45,3 +45,25 @@
 - Historical blocker (resolved in this build): `FATAL ... 0x0000057B` — null callback at `[0x82FFFA68]`,
   callback `sub_822A7F48` (table `0x82189AA8`) not invoked / writes 0. Separate class from the register corruption
   fixed earlier; `fnv_heap_code_noop` remains available as a mitigation should it recur.
+
+### PC startup and renderer recheck (2026-11-20)
+
+- Windows x64 built against the locally configured MSVC and Clang toolchain. An explicit
+  reNut/Vulkan run with `fnv_heap_code_noop=false` reproduced the fatal call to
+  `0x0000057B`, with guest LR `0x825E2794`. The block at `0x825E2780–0x825E2790`
+  loads the singleton at `0x8308F788`, dereferences its vtable, and calls the
+  slot at +`0x44`. This supersedes the earlier address and function-pointer
+  interpretation. In `sub_822A7F48`, the non-null branch constructs the object
+  through `sub_82853D90` and stores it at `0x822A8284`. The allocation-failure
+  branch stores zero. Which path runs first on PC remains to be determined.
+- A subsequent visible CDB run with the mitigation off hit the initializer,
+  constructor, and consumer in that order. The singleton was nonzero at the
+  consumer and the run stayed alive for the test interval. The earlier fatal
+  run observed a null object. This establishes a startup-order difference
+  between runs and does not establish a fix for the failure.
+- With the existing no-op mitigation, the baseline reNut run showed a black
+  Vulkan window and reported no game image for the PNG capture. The Xenos control
+  with the same XEX and mitigation produced the Bethesda introduction at 1280×720.
+  The Xenos observation is a reference for the renderer investigation.
+- The FNV XDK layout and the misidentified presentation worker are recorded in
+  [the renderer map](fnv-renderer-map.md#xdk-2011626-cdevice-audit-2026-11-20).

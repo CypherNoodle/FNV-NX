@@ -142,4 +142,48 @@ in Alice (−0x40).
 5. Build with `RENUT=ON` on the PC, capture with RenderDoc and compare a frame before any Switch work.
 6. Only then: deko3d native renderer, Ryujinx verification, enhancements, PGO and the package.
 
-Nothing in this file changes a picture, so there is no A/B to report.
+## XDK 2.0.11626 CDevice audit (2026-11-20)
+
+The supplied XEX has Title-ID `425307E0` and Media-ID `4AC955AA`. Its static-library
+header (`0x000200FF`) reports D3D9 and D3DX9 2.0.11626.0. The linker reports 10.0.10224.0.
+The following fields were checked against Fallout's own PowerPC load or store instructions.
+
+| Field | FNV offset | Evidence in the XEX |
+|---|---:|---|
+| Index buffer | `0x3144` | `0x8222260C`, load, and `0x82222684`, store |
+| Render targets and depth surface | `0x3148–0x3158` | `0x8223067C` adds 3154 to the index before multiplying by 4. `0x82232258` stores depth and `0x822322C0–0x82232324` reads all five pointers |
+| Stream buffers and strides | `0x315C`, `0x31A0` | `0x82222318–0x82222320` indexes the buffer array. `0x822223A0` stores the stride byte and `0x822223A8` reads the declaration stride from `0x2EE8` |
+| Texture bindings | `0x31B0` | `0x8222066C–0x82220684` adds 3180 to the sampler index before multiplying by 4 |
+| Viewport and scissor enable | `0x3218`, `0x2F00` | Viewport stores at `0x822159D8–0x82215A20`. `0x822157C8` loads scissor enable |
+| Scissor rectangle | `0x3234` | Four stores at `0x822157CC–0x822157E0` |
+| Pixel and vertex shaders | `0x3244`, `0x3248` | `0x8221B514` / `0x8221B58C` and `0x8222C320` / `0x8222C398` |
+| Predication and tiling surfaces | `0x3254–0x325C`, `0x3268` | `0x82205074`, `0x82205150–0x82205178`, plus five surface comparisons at `0x822050AC–0x82205120` |
+| Swap count | `0x4188` | `0x82200494` and `0x822004A8` |
+
+The old `Present` candidate at `0x827A1308` accepts a worker context in r3. It waits
+on the event at context +60, looks up the D3D device separately, and may call the true
+Swap at `0x827A140C`. It returns a status. The native device-only, void `Present`
+handler does not match this ABI, so this entry runs the original guest code.
+`0x82200478` remains the Swap hook, confirmed by the VdSwap call and its callers.
+
+The public Resolve wrapper at `0x8221B4A8` calls `0x827A8BE0` at `0x8221B4E8`.
+The wrapper passes device, flags and source rectangle in r3–r5. It inserts two
+zero arguments in r6–r7, then forwards the destination texture, point and level in
+r8–r10. Its input slice and color arrive in r9–r10, its depth in f1, and its
+stencil and resolve parameters at entry SP + `0x5C` and `0x64`. The implementation
+selects one of four color targets or the depth target and encodes the Resolve flags
+into the copy destination word at `0x827A8E50`. This entry uses the existing public
+Resolve hook with the verified FNV ABI.
+
+The vertex declaration, lifecycle, fence and ring fields, and the Clear entry
+points still need evidence from this XEX before the rest of the Katamari
+assumptions can be replaced.
+
+Follow-up evidence for the declaration: the XDK's initializer at `0x8279E200`
+writes the built-in declaration at device + `0x3050` and calls the FVF routine
+at `0x827934C0`. The FVF routine stores its selector at device + `0x3140`,
+passes device + `0x3050` to its declaration builder, and stores the bound
+declaration pointer at device + `0x2ED8`. The builder starts its element list
+52 bytes into that object, at `0x827903AC`. The initializer also reads present
+interval at `0x35F0` and behavior flags at `0x5E88` before setting the
+defaults. These observations identify additional inherited fields to correct.
