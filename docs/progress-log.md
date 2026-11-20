@@ -47,6 +47,26 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     0x57B did not fire in the clean regenerated build. `fnv_heap_code_noop` defaults false at runtime and is passed
     via CLI; it remains available as a mitigation should the null callback recur.
 
+### 2026-11-19 (pauta step 2 readiness: Switch / deko3d)
+
+33. Pauta step 1 (PC boot + draw with reNut/Vulkan) is complete and verified (items 31-32). PNG captures via
+    `nfsmw_captura_cada_s` report "no hay imagen del juego que capturar" even with `banjo_renut_stall_present=true`:
+    the `CaptureFrame` request is not served in this render path. The game itself renders (2380 draws, real front
+    buffer swaps, 58 fps), so this is a test-tool issue only, not a game fault.
+34. Investigated pauta step 2 (native deko3d renderer for Switch). Findings:
+    - `out/build_switch_local.bat` (local copy with this PC's paths; VS2026 BuildTools + Program Files Python314)
+      reaches CMake configure. NVK is OFF by default (`REXGLUE_SWITCH_NVK=OFF`), so the missing mesa/NVK SDK is
+      NOT required for the deko3d-only build.
+    - Configure stops: `banjo_renut_gpu.cmake` needs `out/deko3d_tools/spirv-cross-build/spirv-cross.exe` and
+      `uam-build/uam.exe`. A working `spirv-cross.exe` exists in `C:/devkitPro/msys2/clang64/bin` and `uam.exe` in
+      `Alice/alice-nx/out/deko3d_tools/uam-build`; they can be staged into the expected folder.
+    - The Switch build also needs a game-specific shader cache (`app/out/renut_switch/deko3d_glsl_switch.cpp`,
+      `shader_cache_switch.cpp`), generated from a PC "pc-me" build's shader capture by
+      `tools/renut_switch_shader_cache.py` + `tools/deko3d_shader_package.py`. FNV's copy of these is absent; only
+      Alice's (another game) exists and must NOT be reused. The pc-me build chain is the next thing to set up.
+    - Ryujinx data folder `ryu-data/fnv` is absent (only `ryu-data/alice` exists); pauta step 3 needs it made from
+      alice's system folders/keys/firmware, and any console action needs the user's explicit word.
+
 Possible next steps:
-- Game boots and renders; continue with pauta steps from a working baseline.
+- Stage the deko3d host tools and set up the pc-me shader-capture build to generate FNV's Switch shader cache.
 - If the 0x57B null callback reappears, `--fnv_heap_code_noop=true` is the documented mitigation.
