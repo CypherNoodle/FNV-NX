@@ -108,3 +108,8 @@
   binds in a ten-second interval and no longer reported dropping the resolve
   for the RGBA8 fetch. RenderDoc saved the first scene, which still shows
   visible distortion after the depth fix.
+- The opening room and character editor now render in strict PC mode after
+  remapping `BeginTiling`, `EndTiling` and `ClearF`. RenderDoc measured the
+  scene scissor changing from 0×0 to 1280×720. Keyboard input accepted the name
+  and completed the character editor. Visual artifacts on Doc Mitchell still
+  need comparison against Xenos.

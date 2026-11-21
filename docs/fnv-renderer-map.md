@@ -211,3 +211,23 @@ blocker in guest code because it also services other GPU waits.
 
 The Xenos reference still executes both original routines. The remaining
 lifecycle, fence fields and Clear entry points still need a title-specific audit.
+
+### Opening scene tiling (2026-11-21)
+
+In the first scene capture, the main geometry pass bound a 1280×256 color
+attachment and used a 0×0 scissor. A later full-screen pass sampled its output.
+The `BeginTiling` call at `0x82219EEC` passes the device in r3, flags in r4,
+count in r5, the rectangle list in r6, color in r7, clear depth in f1 and
+stencil in r9. The `EndTiling` call at `0x8221B3C4` passes a null destination
+because this path issues its per-tile resolves before ending. The reNut hooks
+set and clear the host tiling extent around the original XDK calls.
+
+| XDK field or entry point | Value | Evidence |
+|---|---|---|
+| Tile count and rectangles | `+0x327C`, `+0x3280` | `0x8223CB10` stores r5 and copies the r6 list. `0x82204B98` reads both. |
+| Tile origins and extent | `+0x3370`, `+0x342C` | `0x8223CB10` stores each aligned origin, then the maximum right and bottom edges. |
+| `ClearF` | `0x8220C778` | BeginTiling passes device, flags, rectangle and color in r3–r6, depth in f1, and stencil in r8. |
+
+After regeneration, RenderDoc sampled the same geometry pass with a 1280×720
+scissor. Vulkan drew the room and the actor, with remaining artifacts visible
+on the actor during the initial conversation.

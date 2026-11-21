@@ -19,6 +19,7 @@
 #include <cstring>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <rex/hook.h>
@@ -239,16 +240,18 @@ u32 D3DDevice_BeginVertices_hook(u32 device, u32 primitive, u32 vertex_count, u3
   return scratch;
 }
 
+void DispatchClear(u32 device, u32 flags, const ClearRect *rect, const float color[4], float z, u32 stencil) {
+  if (IsRecordingCommandBuffer(device))
+    RecordClear(device, flags, rect, color, z, stencil);
+  else if (Active())
+    QueueClear(device, flags, rect, color, z, stencil);
+}
+
 // A clear: the renderer's, recorded or queued, then N&B's device work.
-// whole_target: BeginTiling's, of one tile's worth of EDRAM, which on the
-// host is the whole tiled target.
+// whole_target: BeginTiling's initial EDRAM clear applies to the full tiled target.
 void Clear(u32 device, u32 flags, const ClearRect *rect, const float color[4], float z,
            u32 stencil, bool whole_target) {
-  const ClearRect *host_rect = whole_target ? nullptr : rect;
-  if (IsRecordingCommandBuffer(device))
-    RecordClear(device, flags, host_rect, color, z, stencil);
-  else if (Active())
-    QueueClear(device, flags, host_rect, color, z, stencil);
+  DispatchClear(device, flags, whole_target ? nullptr : rect, color, z, stencil);
   const native::Rect native_rect = rect ? native::Rect{rect->x1, rect->y1, rect->x2, rect->y2}
                                         : native::Rect{};
   native::Clear(native::DeviceAt(device), flags, rect ? &native_rect : nullptr);
@@ -619,6 +622,63 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_824F3248, D3DDevice_ClearF_hook);  // D3DDevice_Cl
 BANJO_RENUT_UNHOOKED_HOOK(sub_824F3370, D3DDevice_Clear_hook);  // D3DDevice_Clear  // katamari-nx: N&B sub_8224F238, signature 0.84 (next 0.36)
 // FNV's public wrapper forwards the Resolve arguments to the extended implementation at 0x827A8BE0.
 BANJO_RENUT_HOOK(sub_8221B4A8, D3DDevice_Resolve_hook);
+// Keep the XDK's tiling state and the tile resolves it issues. The host uses
+// one target that spans those rectangles, with the same per-tile predication.
+REX_EXTERN(__imp__sub_8223CB10);
+REX_EXTERN(__imp__sub_82204B98);
+REX_EXTERN(__imp__sub_8220C778);
+static thread_local bool fnv_initial_tile_clear = false;
+
+BANJO_RENUT_HOOK_RAW(sub_8223CB10) {
+  const u32 device = ctx.r3.u32;
+  const bool recording = IsRecordingCommandBuffer(device);
+  if (!recording && Active()) {
+    FlushDeferredVertices(device);
+    constexpr u32 kMaxTiles = (native::off::TileOrigins - native::off::TileRects) / sizeof(ClearRect);
+    const u32 count = std::min(ctx.r5.u32, kMaxTiles);
+    const u32 rects_va = ctx.r6.u32;
+    std::vector<ClearRect> tiles;
+    tiles.reserve(count);
+    i32 width = 0, height = 0;
+    for (u32 i = 0; i < count; ++i) {
+      ClearRect rect;
+      if (!ReadRect(rects_va + i * sizeof(ClearRect), rect))
+        break;
+      tiles.push_back(rect);
+      width = std::max(width, rect.x2);
+      height = std::max(height, rect.y2);
+    }
+    render_thread::Queue([tiles = std::move(tiles), width, height] {
+      SetTilingExtentLocked(u32(width), u32(height));
+      SetTilesLocked(tiles.data(), u32(tiles.size()));
+    });
+  }
+  const bool previous_tile_clear = std::exchange(fnv_initial_tile_clear, true);
+  __imp__sub_8223CB10(ctx, base);
+  fnv_initial_tile_clear = previous_tile_clear;
+}
+
+BANJO_RENUT_HOOK_RAW(sub_82204B98) {
+  const u32 device = ctx.r3.u32;
+  __imp__sub_82204B98(ctx, base);
+  if (!IsRecordingCommandBuffer(device) && Active()) {
+    render_thread::Queue([] {
+      SetTilingExtentLocked(0, 0);
+      SetTilesLocked(nullptr, 0);
+    });
+  }
+}
+
+BANJO_RENUT_HOOK_RAW(sub_8220C778) {
+  ClearRect rect;
+  const bool has_rect = !fnv_initial_tile_clear && ctx.r5.u32 && ReadRect(ctx.r5.u32, rect);
+  float color[4] = {};
+  if (ctx.r6.u32)
+    ReadVector4(ctx.r6.u32, color);
+  DispatchClear(ctx.r3.u32, ctx.r4.u32, has_rect ? &rect : nullptr, color, float(ctx.f1.f64), ctx.r8.u32);
+  __imp__sub_8220C778(ctx, base);
+}
+
 BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82246798, D3DDevice_BeginTiling_hook);  // D3DDevice_BeginTiling: N&B's update form, see below
 BANJO_RENUT_UNHOOKED_HOOK(sub_821E17C0, D3DDevice_EndTiling_hook);  // D3DDevice_EndTiling: N&B's update form, see below
 // katamari-nx (2026-10-30): XDK 2.0.5632's BeginTiling (sub_824EFBC8: it stores the count at TileCount +0x31C4 and

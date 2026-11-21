@@ -7269,7 +7269,10 @@ void FlushVertexFillsLocked() {
 }
 
 void SetTilesLocked(const ClearRect *rects, u32 count) {
-  g_tiles.assign(rects, rects + (rects ? count : 0));
+  if (count)
+    g_tiles.assign(rects, rects + count);
+  else
+    g_tiles.clear();
 }
 
 u32 SetReplayPredicationLocked(u32 mask) {

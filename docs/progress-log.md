@@ -163,6 +163,13 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     sampled the original packed depth words, and the discarded-resolve warning
     disappeared. RenderDoc captured the opening 3D scene. Its distortion still
     needs a frame-by-frame comparison before step 2.
+54. RenderDoc located the first geometry pass's 0×0 scissor on a tile-sized
+    1280×256 attachment. Remapped the XDK tiling rectangle and extent fields
+    and connected the original Begin/End calls to the host's tiled targets.
+    Full codegen and the Windows build passed. In the re-test the same pass
+    used a 1280×720 scissor. Vulkan rendered the room, Doc Mitchell, and the
+    character editor. Keyboard input advanced through all editor pages and
+    confirmed the character. The initial dialogue still shows actor artifacts.
 
 Possible next steps:
 - Verify the opening 3D scene and input in strict reNut/Vulkan against the Xenos reference.
