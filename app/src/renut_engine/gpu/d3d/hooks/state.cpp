@@ -175,7 +175,7 @@ void D3DDevice_SetPixelShaderConstantI_hook(u32 device, u32 start, mapped_u32 da
 void D3DDevice_EndIndexedVertices_hook(u32 device) {
   native::Device d = native::DeviceAt(device);
   if (d)
-    d.SetW(native::off::Ring, d.W(0x3474));  // katamari-nx: 0x3484->0x3474
+    d.SetW(native::off::Ring, d.W(d3d::kDeviceOffsetVerticesRingEnd));
 }
 
 // void D3DDevice_SetTexture(D3DDevice*, DWORD Sampler, D3DBaseTexture*,

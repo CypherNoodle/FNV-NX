@@ -305,12 +305,12 @@ constexpr u32 kDeviceSnapshotSize = 0x3260;
 static_assert(kDeviceOffsetVertexShader + 4 <= kDeviceSnapshotSize);
 static_assert(kDeviceOffsetPredication + 4 <= kDeviceSnapshotSize);
 // m_pRing the inline end of BeginVertices / BeginIndexedVertices restores.
-constexpr u32 kDeviceOffsetVerticesRingEnd = 0x3474;  // katamari-nx: 0x3484->0x3474
+constexpr u32 kDeviceOffsetVerticesRingEnd = 0x3554;  // FNV EndVertices at 0x82D14858.
 // Swap bookkeeping (FNV D3DDevice_Swap at 0x82200478).
 constexpr u32 kDeviceOffsetSwapCount = 0x4188;
 constexpr u32 kDeviceOffsetFenceTag = 0x2A9C;         // current fence tag
 constexpr u32 kDeviceOffsetSwapFenceTag = 0x2AB0;     // fence tag at the last Swap
-constexpr u32 kDeviceOffsetPresentFenceTag = 0x3A44;  // fence tag of the last presented frame (katamari-nx: 0x3A5C->0x3A44)
+constexpr u32 kDeviceOffsetPresentFenceTag = 0x3B30;  // fence tag of the last presented frame
 constexpr u32 kDeviceOffsetSwapFlags = 0x2ABD;
 constexpr u8 kSwapFlagPending = 0x10;
 

@@ -158,6 +158,11 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     reNut counted 24,494 immediate draws in ten seconds. The scene still had
     severe visual artifacts. The trace showed a packed depth destination
     being retired when sampled as RGBA8 through its own header.
+53. The Windows build passed after fixing the depth view and auditing the
+    vertex ring end and present fence offsets. In the next full run Vulkan
+    sampled the original packed depth words, and the discarded-resolve warning
+    disappeared. RenderDoc captured the opening 3D scene. Its distortion still
+    needs a frame-by-frame comparison before step 2.
 
 Possible next steps:
 - Verify the opening 3D scene and input in strict reNut/Vulkan against the Xenos reference.

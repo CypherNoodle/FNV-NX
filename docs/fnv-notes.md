@@ -102,3 +102,9 @@
   24,494 immediate draws in a ten-second interval of the opening 3D scene.
   The scene rendered with severe visual artifacts, so the PC baseline still
   requires render validation.
+- In the opening scene, Fallout sampled a `24_8_FLOAT` depth resolve as
+  `8_8_8_8` through the same texture header. reNut now binds the packed words
+  view and keeps the original depth resolve. A strict run counted 363 such
+  binds in a ten-second interval and no longer reported dropping the resolve
+  for the RGBA8 fetch. RenderDoc saved the first scene, which still shows
+  visible distortion after the depth fix.

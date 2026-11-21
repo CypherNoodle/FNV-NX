@@ -159,7 +159,9 @@ The following fields were checked against Fallout's own PowerPC load or store in
 | Pixel and vertex shaders | `0x3244`, `0x3248` | `0x8221B514` / `0x8221B58C` and `0x8222C320` / `0x8222C398` |
 | Predication and tiling surfaces | `0x3254–0x325C`, `0x3268` | `0x82205074`, `0x82205150–0x82205178`, plus five surface comparisons at `0x822050AC–0x82205120` |
 | Active command buffer | `0x35A0` | `0x8220B184` reads the buffer pointer before checking buffer + `0x98`. `0x8279EE50` reads the same pointer and uses its fixed-storage range at +`0x98` / `0x9C`. |
+| Inline vertex ring end | `0x3554` | `0x82D14858` restores the write pointer from this field. `0x82D14868` and `0x8220EDD8` save it for vertex and indexed vertex data. |
 | Swap count | `0x4188` | `0x82200494` and `0x822004A8` |
+| Present fence tag | `0x3B30` | `0x82200AAC` stores the tag. Swap reads the tag before calling the XDK fence wait. |
 
 The old `Present` candidate at `0x827A1308` accepts a worker context in r3. It waits
 on the event at context +60, looks up the D3D device separately, and may call the true
