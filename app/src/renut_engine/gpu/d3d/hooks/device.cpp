@@ -589,6 +589,26 @@ u32 D3DDevice_SetRingBufferParameters_hook(u32 /*device*/, u32 /*parameters*/) {
   return 0;  // S_OK
 }
 
+// Queued draws and deferred uploads consume ring data before it can be reused.
+void DrainRingConsumers(u32 device_va) {
+  FlushDeferredVertices(device_va);
+  banjo::renut_gpu::checks::QueueKickFlush();
+  render_thread::Drain();
+  RunReadyCallbacks();
+}
+
+// XDK 11626 waits here before reusing an inline-data range.
+void WaitForRingRange_hook(u32 device_va, u32 /*ring_end*/, u32 /*ring_epoch*/) {
+  DrainRingConsumers(device_va);
+}
+
+u32 ReservePrimaryRingRange_hook(u32 device_va, u32 begin, u32 size) {
+  constexpr u32 kPrimaryRingMask = 0x3B08;  // Read by the guest reservation at 0x82207558.
+  const native::Device device = native::DeviceAt(device_va);
+  DrainRingConsumers(device_va);
+  return (begin + size) & device.W(kPrimaryRingMask);
+}
+
 // void CDevice::BlockOnFence(DWORD Fence, CBlocker::Type, BOOL NoKick)
 // [0x8225D370]: every fence wait (D3DDevice_BlockOnFence, resource locks and
 // destruction, InvalidateConstants). As the original: kick the fence if no
@@ -1305,6 +1325,8 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_8255A200, BeginRingManual_hook);  // D3D_CDevice_B
 BANJO_RENUT_UNHOOKED_HOOK(sub_824DF3F0, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate  // katamari-nx: N&B sub_821FC4B8, D3D_RingBufferDeviceAllocate: sig 0.61/0.31
 BANJO_RENUT_UNHOOKED_HOOK(sub_821FC318, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824DFF98 0.38, next 0.31))
 BANJO_RENUT_HOOK(sub_8279C2B8, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // katamari-nx: N&B sub_82640090, D3DDevice_SetRingBufferParameters: the VdInitializeRingBuffer caller; sig 0.70/0.21
+BANJO_RENUT_HOOK(sub_8220FB48, WaitForRingRange_hook);
+BANJO_RENUT_HOOK(sub_82207558, ReservePrimaryRingRange_hook);
 BANJO_RENUT_HOOK(sub_82200478, D3DDevice_Swap_hook);  // D3DDevice_Swap  // katamari-nx: N&B sub_822554F8, D3DDevice_Swap: the only VdSwap caller; sig 0.53/0.26
 BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82640818, D3DDevice_BeginCommandBuffer_hook);  // D3DDevice_BeginCommandBuffer  // katamari-nx: not hooked (D3DDevice_BeginCommandBuffer: no clear counterpart (sig 0.27); census first)
 BANJO_RENUT_UNHOOKED_HOOK(sub_82640DE8, D3DDevice_EndCommandBuffer_hook);  // D3DDevice_EndCommandBuffer  // katamari-nx: not hooked (D3DDevice_EndCommandBuffer: no clear counterpart (sig 0.49/0.48))
