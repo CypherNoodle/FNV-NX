@@ -597,9 +597,8 @@ void Video::PresentOverlayOnly() {
   auto &s = State();
   if (s.shutting_down.load(std::memory_order_acquire))
     return;
-  const int64_t now = NowMs();
-  if (s.guest_ready &&
-      now - s.last_guest_present_ms.load(std::memory_order_acquire) < kGuestStallMs)
+  const int64_t last_present = s.last_guest_present_ms.load(std::memory_order_acquire);
+  if (last_present && NowMs() - last_present < kGuestStallMs)
     return;
   // The render thread holds the mutex while it waits on the UI thread for the
   // overlay, so never block on it here.
@@ -612,10 +611,12 @@ void Video::PresentOverlayOnly() {
   // new image's memory is not cleared (Vulkan's came zeroed), a full-screen frame of other data. With the overlay up
   // the last frame is presented under it, but only from a texture a resolve wrote (else the overlay on black).
   // banjo_renut_stall_present = true: as before.
-  if (s.guest_ready && !banjo::renut_gpu::StallPresentOn() && !OverlayDrawer::HasLatest())
+  // Fallout creates its device in guest code. A resolved front buffer also
+  // establishes that the game is presenting, even without the creation hook.
+  if ((s.guest_ready || s.last_front_buffer) &&
+      !banjo::renut_gpu::StallPresentOn() && !OverlayDrawer::HasLatest())
     return;
-  PresentImage image =
-      s.guest_ready && s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
+  PresentImage image = s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
   if (image.texture && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
     image = PresentImage{};
   PresentLocked(s, image.texture ? &image : nullptr);
