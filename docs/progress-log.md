@@ -137,7 +137,30 @@ stw r30,-2168(r10) at 0x822A8288). Even if invoked, it writes 0, so the global r
     keyboard input. No 0x57B or generic no-op mitigation was observed during
     the menu test. First gameplay and Switch remain unverified.
 
+### 2026-11-21 (New Game and Vulkan presentation)
+
+49. The original Bink decode had no isolated black frames. In the old Vulkan
+    run the UI timer submitted extra frames throughout the movie. The updated
+    overlay reuses the guest's resolved front buffer and gives active guest
+    presentation priority. The strict test measured 300 GPU frames for 300
+    game frames during playback.
+50. WinDbg located two successive post-movie waits on XDK ring readback.
+    Mapped the inline and primary ring waits against the XEX and regenerated
+    both hooks. The Windows build completed. The primary hook preserves the
+    XDK wrap calculation.
+51. With both ring hooks, the strict PC run reached the loading screen after
+    the full movie and accepted the character name. The scene still showed
+    the loading texture. Swap continued, but the renderer recorded hundreds
+    of thousands of operations with zero draws replayed. Corrected the
+    active command-buffer offset from the XDK's recording and allocation paths.
+52. Rebuilt and repeated the full cinematic with the corrected offset. The
+    opening 3D scene rendered, the keyboard prompt accepted the name, and
+    reNut counted 24,494 immediate draws in ten seconds. The scene still had
+    severe visual artifacts. The trace showed a packed depth destination
+    being retired when sampled as RGBA8 through its own header.
+
 Possible next steps:
-- Complete the deko3d NRO build (pauta step 2); fix any further compile errors from this port's older SDK copy.
+- Verify the opening 3D scene and input in strict reNut/Vulkan against the Xenos reference.
+- After the PC gameplay check, complete the deko3d NRO build (pauta step 2) and fix remaining Switch compile errors.
 - Pauta step 3 (Ryujinx): run the NRO in the patched Ryujinx with ryu-data/fnv to the title screen / first gameplay.
 - If the 0x57B null callback reappears, `--fnv_heap_code_noop=true` is the documented mitigation.

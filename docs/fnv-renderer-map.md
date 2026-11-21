@@ -1,7 +1,7 @@
 # FNV renderer map (in progress)
 
-**This is mapping evidence, not native-renderer validation.** None of these hooks is enabled. The PC build still uses
-ReXGlue's D3D12 GPU plugin, not reNut.
+The first three batches are signature-match candidates. The XDK audits below
+identify the verified hooks. The current PC baseline runs reNut on Vulkan.
 
 ## Method
 
@@ -116,7 +116,7 @@ helper, the `rlwimi`/`rlwinm` packet word). The device field offsets differ by a
 `addi r10,r3,-2`, same `addi r4,r28,28`, same swap-count increment. The count is at device +0x4188 in FNV vs +0x41C8
 in Alice (−0x40).
 
-## What still has to be done before the renderer can be enabled
+## Initial renderer checklist
 
 1. Remap the rest of the ~150 `BANJO_RENUT_HOOK` entries in `app/src/renut_engine/gpu/d3d/hooks/` from Katamari's
    addresses to FNV's, by signature matching plus per-function evidence. This doc covers 12.
@@ -158,6 +158,7 @@ The following fields were checked against Fallout's own PowerPC load or store in
 | Scissor rectangle | `0x3234` | Four stores at `0x822157CC–0x822157E0` |
 | Pixel and vertex shaders | `0x3244`, `0x3248` | `0x8221B514` / `0x8221B58C` and `0x8222C320` / `0x8222C398` |
 | Predication and tiling surfaces | `0x3254–0x325C`, `0x3268` | `0x82205074`, `0x82205150–0x82205178`, plus five surface comparisons at `0x822050AC–0x82205120` |
+| Active command buffer | `0x35A0` | `0x8220B184` reads the buffer pointer before checking buffer + `0x98`. `0x8279EE50` reads the same pointer and uses its fixed-storage range at +`0x98` / `0x9C`. |
 | Swap count | `0x4188` | `0x82200494` and `0x822004A8` |
 
 The old `Present` candidate at `0x827A1308` accepts a worker context in r3. It waits
@@ -195,5 +196,16 @@ object and its physical microcode address. The helper stores the address at
 object + `0x18`. The virtual container begins at object + `0x28`. Both the
 creator hook and the draw-time lookup use the address stored in the object.
 
-The remaining lifecycle, fence and ring fields, and the Clear entry points
-still need to be checked against this XEX.
+### Ring range waits (2026-11-21)
+
+In separate runs after the New Game cinematic, WinDbg found the main guest
+thread in `0x8278FC10` under two different XDK ring waits. Keep the shared
+blocker in guest code because it also services other GPU waits.
+
+| FNV ring function | Inputs and readback | reNut behavior |
+|---|---|---|
+| `0x8220FB48` | Device, inline range end and epoch in r3–r5. Reads the ring readback pointer at device + `0x2A90`, then its inline cursor at +`0x04`. | Flush deferred vertices and queued fills, drain the render queue and run ready callbacks. |
+| `0x82207558` | Device, primary range start and size in r3–r5. Checks the primary cursor at readback +`0x3C`. | Drain the same consumers and return `(begin + size) & mask` using the guest device mask at +`0x3B08`. |
+
+The Xenos reference still executes both original routines. The remaining
+lifecycle, fence fields and Clear entry points still need a title-specific audit.

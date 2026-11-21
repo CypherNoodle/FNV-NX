@@ -78,3 +78,27 @@
   New Game option displayed its confirmation.
 - The FNV XDK layout and the misidentified presentation worker are recorded in
   [the renderer map](fnv-renderer-map.md#xdk-2011626-cdevice-audit-2026-11-20).
+
+### New Game and presentation (2026-11-21)
+
+- The New Game cinematic is `Data/Video/FNVIntro.bik`. An offline decode
+  yielded 8,692 frames with normal contiguous fades and zero isolated black
+  frames. During playback, the old Vulkan build rendered 822–889 frames in
+  intervals of 300 game frames. The overlay timer was submitting extra black
+  frames because the game creates its D3D device in guest code. The overlay
+  now follows the guest present timestamp and reuses the existing front buffer.
+  The strict Vulkan test measured 300 game frames and 300 GPU frames in each
+  complete ten-second sample containing 300 cinematic frames.
+- Two WinDbg captures after the cinematic identified separate XDK ring waits
+  at `0x8220FB48` and `0x82207558`. reNut drains its queued ring consumers at
+  both calls. The primary ring hook retains the wrap calculation from the
+  original XEX. See the [ring wait audit](fnv-renderer-map.md#ring-range-waits-2026-11-21).
+- With both ring hooks, the strict PC build advanced through the complete
+  movie and accepted the character name. The 3D scene was still missing.
+  Swap ran continuously while the renderer counted recorded operations and
+  zero replays. The recording check was reading device + `0x34B4` from the
+  inherited layout. Fallout's XDK reads the active command-buffer pointer
+  from device + `0x35A0`. A second strict run after the offset fix submitted
+  24,494 immediate draws in a ten-second interval of the opening 3D scene.
+  The scene rendered with severe visual artifacts, so the PC baseline still
+  requires render validation.

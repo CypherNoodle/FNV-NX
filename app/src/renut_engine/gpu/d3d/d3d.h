@@ -298,7 +298,7 @@ constexpr u32 kDeviceOffsetMinTessellationLevel = 0x2980;
 // and render).
 constexpr u32 kDeviceOffsetPredication = 0x3254;  // sub_82205050
 // D3DCommandBuffer being recorded (BeginCommandBuffer sets, End clears).
-constexpr u32 kDeviceOffsetCommandBuffer = 13492;  // katamari-nx: 13516->13492
+constexpr u32 kDeviceOffsetCommandBuffer = 0x35A0;  // FNV XDK 11626: 0x8220B05C, 0x8220B184, 0x8279EE50.
 // The leading part of the device through the predication fields; a copy stands in for the
 // device when a recorded command buffer is replayed.
 constexpr u32 kDeviceSnapshotSize = 0x3260;
