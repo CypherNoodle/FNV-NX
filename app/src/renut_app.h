@@ -270,6 +270,11 @@ public:
             const auto extracted = folder / "game_root";
             if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) {
                 paths.game_data_root = extracted;
+            } else {
+                const auto fallback = std::filesystem::path("sdmc:/switch/renut-nx/game_root");
+                if (std::filesystem::is_directory(fallback, ec)) {
+                    paths.game_data_root = fallback;
+                }
             }
         }
         renut::dlc::SetUserDataRoot(paths.user_data_root);  // the folder the DLC installer checks for installed ones
