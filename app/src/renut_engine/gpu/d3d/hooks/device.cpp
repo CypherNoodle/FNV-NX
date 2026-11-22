@@ -64,7 +64,7 @@ REXCVAR_DEFINE_BOOL(fnv_swap_resolve, false, "FNV/Debug",
 // D3DDevice_SetGammaRamp and D3DDevice_SetPWLGamma share the same device
 // storage, but the latter stores 128 base/delta pairs per channel. Preserve
 // which representation the device currently contains for the present hook.
-std::atomic<bool> g_game_gamma_is_pwl{false};
+std::atomic<bool> g_game_gamma_is_pwl{true};
 
 // banjo-nx (2026-10-20, from sa2-nx): the SDK's Switch core layout (sdk/src/system/xthread.cpp).
 extern "C" uint32_t RexSetGuestThreadCoreLayout(int main_core, uint32_t others_mask, int others_preferred);

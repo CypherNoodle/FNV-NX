@@ -12390,13 +12390,6 @@ bool FrontBufferWrittenLocked(u32 texture_va) {
 PresentImage FrontBufferImageLocked(u32 texture_va) {
   PresentImage image;
   HostTexture *texture = FindHostTextureLocked(texture_va);
-  {
-    static std::atomic<int> logged{0};
-    if (logged.fetch_add(1) < 12)
-      RGPU_WARN("FNV front image {:08X}: host {} slot {} {}x{} written {}", texture_va, !!texture,
-                texture ? texture->slot : UINT32_MAX, texture ? texture->width : 0,
-                texture ? texture->height : 0, texture ? texture->gpu_written : false);
-  }
   if (!texture || !texture->texture || texture->slot == UINT32_MAX)
     return image;
   image.texture = texture->texture.get();
