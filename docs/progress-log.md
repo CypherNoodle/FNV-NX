@@ -200,4 +200,4 @@ Reference: https://github.com/xenia-canary/game-compatibility/issues/850 reports
 
 Gamma fixed (2026-11-22): FNV's gamma ramp is stored at device offset 0x3B70 (found by scanning device memory), not 0x3A84/0x3A9C. With that offset, NoteGameGamma reads a valid monotonic 0..1023 ramp and applies it through banjo_renut_game_gamma (enabled by default in renut.toml). This removes the green/over-bright tint without affecting the face fix.
 
-Visual result accepted by user on 2026-11-22: Doc Mitchell face and gamma now look correct. PC image step can be considered accepted; next step is PC sound and controls verification before any Switch work.
+Visual result accepted by user on 2026-11-22: Doc Mitchell face and gamma now look correct. PC image step is accepted. PC sound and controls also verified by user on 2026-11-22. PC acceptance criteria are now met. Switch/Ryujinx work remains blocked until explicit user authorization for Ryujinx verification.
