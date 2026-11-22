@@ -33,7 +33,13 @@ VirtualFileSystem::~VirtualFileSystem() {
 
 bool VirtualFileSystem::RegisterDevice(std::unique_ptr<Device> device) {
   auto global_lock = global_critical_region_.Acquire();
-  devices_.emplace_back(std::move(device));
+  auto position = devices_.end();
+  if (!device->mount_path().empty()) {
+    // Content packages mount after startup. Keep named devices ahead of the relative-path fallback.
+    position = std::find_if(devices_.begin(), devices_.end(),
+                            [](const auto& mounted) { return mounted->mount_path().empty(); });
+  }
+  devices_.insert(position, std::move(device));
   return true;
 }
 

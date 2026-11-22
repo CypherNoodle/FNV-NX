@@ -201,3 +201,16 @@ Reference: https://github.com/xenia-canary/game-compatibility/issues/850 reports
 Gamma fixed (2026-11-22): FNV's gamma ramp is stored at device offset 0x3B70 (found by scanning device memory), not 0x3A84/0x3A9C. With that offset, NoteGameGamma reads a valid monotonic 0..1023 ramp and applies it through banjo_renut_game_gamma (enabled by default in renut.toml). This removes the green/over-bright tint without affecting the face fix.
 
 Visual result accepted by user on 2026-11-22: Doc Mitchell face and gamma now look correct. PC image step is accepted. PC sound and controls also verified by user on 2026-11-22. PC acceptance criteria are now met. Switch/Ryujinx work remains blocked until explicit user authorization for Ryujinx verification.
+
+### PC DLC startup (2026-11-22)
+
+The downloadable-content screen stalled in XDK function `sub_8279C240` while waiting for
+the guest ring to execute `WAIT_3D_IDLECLEAN`. The Renut hook now submits and waits for its
+own GPU work. After this change, tracing showed that the empty-mount game fallback
+intercepted `Downloads0:\` through `Downloads5:\`. The VFS now puts newly registered named
+devices ahead of the fallback while keeping the order of the named devices.
+
+Startup reached the main menu on Vulkan and on the default D3D12 backend with all six
+official packages installed. The traces show the game opening the BSA archives and
+all nine DLC ESMs. Title Update 5 data was mounted at `update:` and the game opened
+`update.esp`. Both runs used the base XEX. Mods and in-game DLC quests were outside this test.

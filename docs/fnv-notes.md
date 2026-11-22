@@ -4,6 +4,18 @@
 - Title-ID: 425307E0, Media-ID: 4AC955AA, XEX v0.0.0.3, XDK 2.0.11626
 - Image range: 0x82000000–0x83190000
 
+### PC DLC and Title Update 5
+
+- Use the six official Xbox 360 packages for the first check. The installer scans `dlc`
+  next to the executable by default and extracts the packages into the active user data root.
+- Set the saved PC path `update_data_root` to the extracted Title Update 5 directory
+  to mount its data at `update:`. The saved path wizard configuration takes precedence
+  over its startup defaults when a local configuration already exists.
+- This build uses the base executable. Before placing `default.xexp` beside the game XEX,
+  regenerate from the patched image and verify the hook addresses against it.
+- After adding or moving a hook, rerun `python tools/direct_calls.py --redo` for an existing
+  generated tree before compiling it. The DLC startup fix adds a hook at `sub_8279C240`.
+
 ### Codegen config (the deciding fix)
 - `non_volatile_as_local = false` and `elide_lr_stores = false` (Alice's working config)
 - Without these, FNV's codegen elides XDK __savegprlr/__restgprlr helpers, causing r1/r31 corruption

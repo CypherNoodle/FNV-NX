@@ -18,7 +18,7 @@ Source: <https://github.com/ChanseyIsTheBest/renut-nx/blob/master/docs/porting-a
 | Media-ID | `4AC955AA` | Supplied; recorded here (the template has no placeholder for it) |
 | `<STOP_TIME>` | End of this session; report when the current work unit reaches a safe stopping point | Not supplied. Recorded as a decision rather than invented as a clock time |
 | `<GAME_FILES>` | (concrete value in `out/local-inputs.txt`) | Supplied. Already an extracted game folder, not a LIVE/PIRS/CON package, so no `stfs_extract.py` step is needed |
-| `<UPDATE_AND_DLC>` | (concrete value in `out/local-inputs.txt`) | Supplied later in the session: a `00000002` folder with six DLC packages. No title update was supplied |
+| `<UPDATE_AND_DLC>` | Title Update 5 and six Xbox 360 DLC packages | Supplied in the DLC and mods collection. Use the official DLC packages for the first PC validation. |
 | `<WORK_DIR>` | (concrete value in `out/local-inputs.txt`) | Supplied |
 | `<BASE_DIR>` | (concrete value in `out/local-inputs.txt`) | Not supplied. Found locally: a copy of the ultimate base (Katamari with the universal fixes). It is missing `docs/ultimate-fixes.md` and `docs/off-by-default.md`, which the template's step 1 expects; that gap is recorded in `docs/fnv-notes.md` |
 | `<INSTALLER_DIR>` | Not available | Not supplied and not found locally. The web installer step is deferred, with no work done on it |
@@ -39,7 +39,9 @@ make sensible decisions, write them down, and keep going. Do the work in this ma
 Inputs
 - Game files (title ID 425307E0, media ID 4AC955AA): <GAME_FILES>
   (an already-extracted folder, not a package; nothing from it is committed, uploaded or distributed)
-- Title update: none supplied.
+- Title update: Fallout New Vegas Title Update #5 (`tu00000003_00000000`, content type `000B0000`). Extract it into
+  <WORK_DIR>\update. The current FNV build is generated from the base XEX. Applying `default.xexp` requires code
+  generation and a hook audit against the patched image. The update's data can be mounted separately with `update_data_root`.
 - DLC: the supplied 00000002 folder with six packages (Courier's Stash, Gun Runner's Arsenal, Old World Blues,
   Lonesome Road, Honest Hearts, Dead Money). Extract them with tools/stfs_extract.py into <WORK_DIR>\dlc, outside
   the repo. Game data is never committed, uploaded or distributed.
