@@ -147,7 +147,7 @@ void InstallPackages(rex::Runtime *runtime) {
     fs::create_directories(folder, ec);
 
     std::vector<fs::path> files;
-    for (const auto &entry : fs::directory_iterator(folder, ec))
+    for (const auto &entry : fs::recursive_directory_iterator(folder, ec))
         if (entry.is_regular_file(ec) && entry.path().filename() != kInstalledList)
             files.push_back(entry.path());
     std::sort(files.begin(), files.end());
