@@ -61,6 +61,11 @@ REXCVAR_DEFINE_BOOL(fnv_swap_resolve, false, "FNV/Debug",
                     "Queue a diagnostic front-buffer resolve at Swap.")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+// D3DDevice_SetGammaRamp and D3DDevice_SetPWLGamma share the same device
+// storage, but the latter stores 128 base/delta pairs per channel. Preserve
+// which representation the device currently contains for the present hook.
+std::atomic<bool> g_game_gamma_is_pwl{false};
+
 // banjo-nx (2026-10-20, from sa2-nx): the SDK's Switch core layout (sdk/src/system/xthread.cpp).
 extern "C" uint32_t RexSetGuestThreadCoreLayout(int main_core, uint32_t others_mask, int others_preferred);
 void renutFrameLimit();  // katamari_keys.cpp: the player's frame_cap
@@ -899,7 +904,15 @@ void D3DDevice_RunCommandBuffer_hook(u32 device_va, u32 command_buffer,
 // render_thread::kMaxFramesAhead ahead.
 void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
   static std::atomic<int> fnv_swap_logs{0};
-  if (fnv_swap_logs.fetch_add(1) < 8) REXSYS_ERROR("FNV hook: Swap device={:08X} front={:08X}", device_va, front_buffer);
+  if (fnv_swap_logs.fetch_add(1) < 8) {
+    u8 *dev = GuestPtr<u8>(device_va);
+    u32 rt0 = 0, rt1 = 0;
+    if (dev) {
+      rt0 = *reinterpret_cast<be_u32*>(dev + d3d::kDeviceOffsetRenderTargets);
+      rt1 = *reinterpret_cast<be_u32*>(dev + d3d::kDeviceOffsetRenderTargets + 4);
+    }
+    REXSYS_ERROR("FNV hook: Swap device={:08X} front={:08X} rt0={:08X} rt1={:08X}", device_va, front_buffer, rt0, rt1);
+  }
   // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_core_layout, the Switch): once, the guest main thread alone on core 0,
   // the other guest threads on cores 1-2 (preferring 2: the render thread is pinned to core 1 at a higher priority).
   // Before, every guest thread could run on any core, time-sliced at their priority (0x3B).
@@ -940,7 +953,7 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
     banjo::renut_gpu::checks::QueueKickFlush();
     KickFence(device);
     // banjo-nx (2026-10-20, banjo_renut_game_gamma): the device's gamma ramp (StoreGamma's +0x3A9C) for the present.
-    Video::NoteGameGamma(device + 0x3A84);  // katamari-nx: 0x3A9C->0x3A84
+    Video::NoteGameGamma(device + 0x3A84, g_game_gamma_is_pwl.load(std::memory_order_relaxed));  // katamari-nx: 0x3A9C->0x3A84
   }
 
   // The game's Resolve normally writes the front buffer before Swap. Keep the
@@ -1215,6 +1228,7 @@ void D3DDevice_SetGammaRamp_hook(u32 device_va, u32 ramp_va) {
   u16 ramp[768];
   ReadRamp(ramp_va, ramp);
   SetGammaRamp(d, ramp);
+  g_game_gamma_is_pwl.store(false, std::memory_order_relaxed);
 }
 
 // void D3DDevice_SetPWLGamma(D3DDevice*, const D3DPWLGAMMA*) [0x8261FAD0]
@@ -1226,6 +1240,7 @@ void D3DDevice_SetPWLGamma_hook(u32 device_va, u32 pwl_va) {
   u16 pwl[768];
   ReadRamp(pwl_va, pwl);
   SetPWLGamma(d, pwl);
+  g_game_gamma_is_pwl.store(true, std::memory_order_relaxed);
 }
 
 // The D3D internals Direct3D_CreateDevice and D3DDevice_Release run, for any

@@ -4197,6 +4197,8 @@ namespace plume {
 
         const VulkanDescriptorSet *interfaceSet = static_cast<const VulkanDescriptorSet *>(descriptorSet);
         vkCmdBindDescriptorSets(vk, VK_PIPELINE_BIND_POINT_GRAPHICS, activeGraphicsPipelineLayout->vk, setIndex, 1, &interfaceSet->vk, dynamicOffsetsCount, dynamicOffsets);
+        if (setIndex >= 5 && setIndex <= 7 && dynamicOffsetsCount)
+          fprintf(stderr, "FNV_TEMP_VK_BIND set=%u setVk=%p off=%u\n", setIndex, (void *)interfaceSet->vk, dynamicOffsets[0]);
     }
 
     void VulkanCommandList::setDescriptorSet(VkPipelineBindPoint bindPoint, const VulkanPipelineLayout *pipelineLayout, const RenderDescriptorSet *descriptorSet, uint32_t setIndex) {

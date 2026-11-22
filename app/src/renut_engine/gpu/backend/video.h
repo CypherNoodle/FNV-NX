@@ -276,7 +276,7 @@ public:
   // banjo-nx (2026-10-20, banjo_renut_game_gamma): the device's corrected gamma ramp at a Swap (768 big-endian words,
   // red, green, blue: the 10-bit entry << 6, d3d/hooks/device.cpp StoreGamma); the present applies it when the key is
   // on. Any thread.
-  static void NoteGameGamma(const uint8_t *ramp);
+  static void NoteGameGamma(const uint8_t *ramp, bool pwl);
   // banjo-nx (2026-10-20, input latency): the guest Swap the next present ends (the render thread, right before it),
   // and banjo_deko3d_latency_trim's 10 s report line (empty when off).
   static void NotePresentingSwap(uint64_t swap);

@@ -607,6 +607,11 @@ void D3DDevice_SetVertexShader_hook(u32 device, u32 shader) {
 
 // void D3DDevice_SetPixelShader(D3DDevice*, D3DPixelShader*) [0x821F58A8]
 void D3DDevice_SetPixelShader_hook(u32 device, u32 shader) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV SetPixelShader device {:08X} shader {:08X}", device, shader);
+  }
   native::SetPixelShader(native::DeviceAt(device), shader);
 }
 

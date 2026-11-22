@@ -159,8 +159,10 @@ endif()
 option(BANJO_RENUT_RENDERER "Build Renut's native renderer in (banjo_renderer = renut)" ON)
 if(BANJO_RENUT_RENDERER)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/banjo_renut_gpu.cmake")
-    # fnv-nx: app/src/fnv_keys.cpp defines display_sync stubs only when the renderer is not built.
+    # fnv-nx: app/src/fnv_keys.cpp defines display_sync stubs only when the renderer is not built. The renderer's own
+    # sources live in the banjo_renut_gpu object library, so the FNV-only render paths need the define there too.
     target_compile_definitions(renut PRIVATE FNV_RENUT_RENDERER=1)
+    target_compile_definitions(banjo_renut_gpu PRIVATE FNV_RENUT_RENDERER=1)
 endif()
 
 # The SDK compiles its own targets with these (sdk/CMakeLists.txt) but they did not reach the app's: without them GCC

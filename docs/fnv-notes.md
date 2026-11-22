@@ -113,3 +113,33 @@
   scene scissor changing from 0×0 to 1280×720. Keyboard input accepted the name
   and completed the character editor. Visual artifacts on Doc Mitchell still
   need comparison against Xenos.
+- Pass-boundary tracing refined the face defect: the scene pass's depth
+  (`25288`, later resolved to `26062` R32_FLOAT) holds about `0.0453` at the
+  sampled face texel, but the post-composite pass binds a fresh depth `891`
+  that is still `0` before event 3055. Event 2664 is a fullscreen depth draw
+  with `NEVER` and vertex Z `0`, so it cannot seed that target. Hair depth
+  `0.0402` therefore passes `GreaterEqual` against `0` and overwrites the face.
+  The rejected `fnv_preserve_resolved_depth` experiment only changed a resolve's
+  post-clear and did not address this boundary. reNut now records the frame's
+  largest R32 depth resolve and, before the identified face/hair pixel shader,
+  copies it into the post-composite depth target with the nearest-texel UI
+  depth shader (`FnvSceneDepthHandoffLocked`). This is FNV-only and must be
+  confirmed visually at Doc Mitchell before it is accepted.
+
+### Xenia compatibility issue #850 and gamma ramp
+
+- [Xenia issue #850](https://github.com/xenia-canary/game-compatibility/issues/850)
+  records the same face corruption and says Canary build `d119505` fixed faces;
+  the report separately notes some scenes can still be too bright or too dark.
+  That commit changes integer `num_format` texture scaling and gamma decoding
+  for `8_8_8_8_GAMMA` MSAA resolves. Those are renderer paths to audit against
+  Renut's matching draw and resolve evidence, not blanket color adjustments.
+- A controlled Renut run with `banjo_renut_game_gamma=true` exposed a concrete
+  bug in the optional scan-out path: the active FNV device ramp decoded to
+  `[0]=0/505/505`, `[64]=0/785/785`, `[128]=14/14/14`, `[255]=501/501/501`.
+  The output was visibly cyan/green. `D3DDevice_SetPWLGamma` stores 128
+  base/delta pairs per channel in the device buffer, but `Video::NoteGameGamma`
+  treated that buffer as a 256-entry lookup table. The renderer now tracks
+  which setter wrote the device ramp and expands the PWL segments at the 256
+  scan-out values. The CVar remains off by default; re-test its logged ramp
+  values and image before enabling it in any profile.

@@ -709,11 +709,19 @@ void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
                   static_cast<uint32_t>(pctx->lr), pctx->ctr.u32, pctx->r3.u32,
                   pctx->r4.u32, pctx->r5.u32, pctx->r11.u32);
     // Walk the guest stack back chain to find who called the error path.
+    // fnv-nx: guest memory is big-endian; read the word byte by byte so this diagnostic also compiles on
+    // 64-bit Switch hosts (TranslateVirtual<uint32_t> would truncate the host pointer there).
+    auto read_guest_u32 = [](uint32_t guest, uint32_t* out) -> bool {
+      auto* mem = REX_KERNEL_MEMORY();
+      if (!mem->LookupHeap(guest)) return false;
+      const uint8_t* p = mem->TranslateVirtual<const uint8_t*>(guest);
+      *out = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+      return true;
+    };
     uint32_t sp = pctx->r1.u32;
     for (int frame = 0; frame < 12 && sp; ++frame) {
-      auto* mem = REX_KERNEL_MEMORY();
-      uint32_t next = mem->TranslateVirtual<uint32_t>(sp);
-      uint32_t saved_lr = mem->TranslateVirtual<uint32_t>(sp + 4);
+      uint32_t next = 0, saved_lr = 0;
+      if (!read_guest_u32(sp, &next) || !read_guest_u32(sp + 4, &saved_lr)) break;
       REXKRNL_ERROR("FNV dirty-disc frame {}: sp={:08X} -> next={:08X} lr={:08X}", frame, sp, next, saved_lr);
       if (next <= sp || next - sp > 0x100000) break;
       sp = next;

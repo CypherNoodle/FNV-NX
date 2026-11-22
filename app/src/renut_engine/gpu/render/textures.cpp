@@ -198,6 +198,14 @@ plume::RenderComponentMapping SwizzleMapping(u32 swizzle, bool swap_red_blue,
   return plume::RenderComponentMapping(component(0), component(1), component(2), component(3));
 }
 
+// The scale must follow the components the host view returns, not the raw
+// fetch swizzle: single-component formats read the same channel everywhere and
+// swap_red_blue exchanges X/Z before the fetch's per-component sign/width.
+static u32 TextureIntegerScaleBitsForViewInternal(const TextureFetch &fetch, const HostTexture &texture) {
+  return TextureIntegerScaleBits(fetch, fetch.Swizzle(), SingleComponent(texture.host_format),
+                                 texture.view_swap_red_blue);
+}
+
 // The bindless slot of 't' seen through 'swizzle': its own view's when that is
 // the swizzle it was made with, else a view made for it (kept with 't').
 uint32_t SlotForSwizzle(HostTexture &t, u32 swizzle) {
@@ -816,6 +824,10 @@ HostTexture *ResolveTarget(u32 texture_va, plume::RenderFormat format, RenderSca
 }
 
 } // namespace
+
+u32 TextureIntegerScaleBitsForView(const TextureFetch &fetch, const HostTexture &texture) {
+  return TextureIntegerScaleBitsForViewInternal(fetch, texture);
+}
 
 namespace {
 

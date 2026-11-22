@@ -40,6 +40,11 @@ REXCVAR_DEFINE_BOOL(banjo_renut_capture_raw, false, "Banjo/Renut",
                     "Test: frame captures copy the game's frame texture itself instead of the scanned-out picture "
                     "(deko3d builds, 4-byte formats)");
 
+// fnv-nx TEMPORARY diagnostic (pauta step 1, RenderDoc/capture verification): force-present and force-capture the
+// front buffer even when it was not marked gpu_written, so a PNG can show what FNV actually draws.
+REXCVAR_DEFINE_BOOL(fnv_force_present, false, "FNV/Debug",
+                    "Diagnostic: present/capture the front buffer regardless of the gpu_written mark");
+
 // banjo-nx (2026-10-18, the deko3d depth of field): one of the game's textures on screen and in the captures in place of
 // the frame, to compare a pass's inputs between the back ends (the [trace] resolve lines name the headers).
 REXCVAR_DEFINE_STRING(banjo_renut_diag_show_texture, "", "Banjo/Renut",
@@ -134,7 +139,7 @@ FrameFit FitFrame(uint32_t out_w, uint32_t out_h, uint32_t src_w, uint32_t src_h
 // Renut's present never did. Off by default (it changes the picture); on, the present looks the ramp up by the value.
 struct GameGamma {
   std::mutex mutex;
-  std::array<uint16_t, 768> ramp{};  // 10-bit entries: red, green, blue
+  std::array<uint16_t, 768> ramp{};  // 10-bit 256-entry LUT: red, green, blue
   uint32_t version = 0;
   // Render thread.
   uint32_t uploaded = 0;
@@ -549,12 +554,33 @@ int Video::PresentDone(uint64_t index) {
 #endif
 }
 
-void Video::NoteGameGamma(const uint8_t *ramp) {
+void Video::NoteGameGamma(const uint8_t *ramp, bool pwl) {
   if (!ramp || !REXCVAR_GET(banjo_renut_game_gamma))
     return;
   std::array<uint16_t, 768> r;
-  for (uint32_t i = 0; i < 768; ++i)
-    r[i] = uint16_t(((uint32_t(ramp[i * 2]) << 8 | ramp[i * 2 + 1]) >> 6) & 0x3FF);
+  auto read_word = [ramp](uint32_t i) {
+    return uint16_t((uint32_t(ramp[i * 2]) << 8 | ramp[i * 2 + 1]) >> 6);
+  };
+  if (pwl) {
+    // D3DPWLGAMMA is 128 {base, delta} segments per channel, not a 256-entry
+    // lookup table. Expand it at each 8-bit input value as the Xbox display
+    // does (the source's 10-bit value selects one segment and a 3-bit fraction).
+    for (uint32_t c = 0; c < 3; ++c) {
+      for (uint32_t i = 0; i < 256; ++i) {
+        const uint32_t source = (i * 1023u + 127u) / 255u;
+        const uint32_t segment = source >> 3;
+        const uint32_t fraction = source & 7u;
+        const uint32_t at = c * 256 + segment * 2;
+        const uint32_t base = read_word(at);
+        const uint32_t delta = read_word(at + 1);
+        const uint32_t value = std::min(1023u, base + (fraction * delta + 4u) / 8u);
+        r[c * 256 + i] = uint16_t(value);
+      }
+    }
+  } else {
+    for (uint32_t i = 0; i < 768; ++i)
+      r[i] = read_word(i) & 0x3FF;
+  }
   std::lock_guard lock(g_gamma.mutex);
   if (r != g_gamma.ramp || !g_gamma.version) {
     g_gamma.ramp = r;
@@ -611,13 +637,14 @@ void Video::PresentOverlayOnly() {
   // new image's memory is not cleared (Vulkan's came zeroed), a full-screen frame of other data. With the overlay up
   // the last frame is presented under it, but only from a texture a resolve wrote (else the overlay on black).
   // banjo_renut_stall_present = true: as before.
+  const bool force = REXCVAR_GET(fnv_force_present);
   // Fallout creates its device in guest code. A resolved front buffer also
   // establishes that the game is presenting, even without the creation hook.
-  if ((s.guest_ready || s.last_front_buffer) &&
+  if ((s.guest_ready || s.last_front_buffer) && !force &&
       !banjo::renut_gpu::StallPresentOn() && !OverlayDrawer::HasLatest())
     return;
   PresentImage image = s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
-  if (image.texture && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
+  if (image.texture && !force && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
     image = PresentImage{};
   PresentLocked(s, image.texture ? &image : nullptr);
 }

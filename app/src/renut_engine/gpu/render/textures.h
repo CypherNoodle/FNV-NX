@@ -290,6 +290,11 @@ HostTexture *GetDepthResolveTextureLocked(u32 texture_va, RenderScale scale,
 // Existing host texture for a guest texture VA, or nullptr.
 HostTexture *FindHostTextureLocked(u32 texture_va);
 
+// Integer-fetch scale through the view the host texture actually binds: the
+// fetch's swizzle after the host format's single-component rule and stored
+// X/Z exchange have been applied (FNV's integer formats).
+u32 TextureIntegerScaleBitsForView(const TextureFetch &fetch, const HostTexture &texture);
+
 void ReleaseHostTextureLocked(u32 texture_va);
 
 // The game freed the guest memory at physical address 'physical' ('size'

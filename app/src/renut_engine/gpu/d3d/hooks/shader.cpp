@@ -569,6 +569,11 @@ ShaderRecord *EnsureGuestPixelShaderLockedLazy(u32 shader_va) {
 // each of its bind slots (two when the container's flag 0x20 is set) the
 // vertex fetch instructions copied from the microcode into the slot.
 void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV RegisterVertexShader shader {:08X} physical {:08X}", shader, physical);
+  }
   auto *bytes = GuestPtr<u8>(shader);
   if (!bytes)
     return;
@@ -604,6 +609,11 @@ void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
 
 // void XGRegisterPixelShader(D3DPixelShader *pShader, void *pPhysicalPart) [0x826375A0]
 void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV RegisterPixelShader shader {:08X} physical {:08X}", shader, physical);
+  }
   auto *bytes = GuestPtr<u8>(shader);
   if (!bytes)
     return;
@@ -618,6 +628,11 @@ void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
 
 // D3DVertexShader *D3DDevice_CreateVertexShader(const DWORD *pFunction) [0x826377C0]
 u32 D3DDevice_CreateVertexShader_hook(mapped_u32 function) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV CreateVertexShader function {:08X}", u32(function));
+  }
   return CreateShaderRecord(static_cast<const be_u32 *>(function), false);
 }
 
