@@ -56,7 +56,7 @@ constexpr uint32_t kContentTypeMarketplace = 2;
 // Where an installed package's header goes in the user data folder: the
 // default profile's content, by title and content type.
 constexpr const char kProfileFolder[] = "0000000000000000";
-constexpr const char kContentTypeFolder[] = "00000002";
+constexpr uint32_t kContentTypeTitleUpdate = 0x000B0000;  // XContentType::kInstaller
 // Packages installed before, by file name and size, so an unchanged one is
 // not installed again when the user data folder isn't known.
 constexpr const char kInstalledList[] = "installed.txt";
@@ -102,11 +102,12 @@ std::string HexTitle(uint32_t title_id) {
 }
 
 // The header the install writes for 'file_name', if the user data folder is known.
-fs::path InstalledHeader(uint32_t title_id, const std::string &file_name) {
+fs::path InstalledHeader(uint32_t title_id, const std::string &file_name, uint32_t content_type) {
     if (g_user_data_root.empty())
         return {};
-    return g_user_data_root / kProfileFolder / HexTitle(title_id) / "Headers" / kContentTypeFolder /
-           (file_name + ".header");
+    char type_folder[9];
+    std::snprintf(type_folder, sizeof(type_folder), "%08X", content_type);
+    return g_user_data_root / kProfileFolder / HexTitle(title_id) / "Headers" / type_folder / (file_name + ".header");
 }
 
 std::vector<std::string> ReadInstalledList(const fs::path &list) {
@@ -172,14 +173,14 @@ void InstallPackages(rex::Runtime *runtime) {
                       package.title_id);
             continue;
         }
-        if (package.content_type != kContentTypeMarketplace) {
-            RNUT_WARN("DLC: {} ({}) is not DLC (content type {:X}); left alone", file_name, package.name,
+        if (package.content_type != kContentTypeMarketplace && package.content_type != kContentTypeTitleUpdate) {
+            RNUT_WARN("DLC: {} ({}) is not DLC/TU (content type {:X}); left alone", file_name, package.name,
                       package.content_type);
             continue;
         }
         const uintmax_t size = fs::file_size(path, ec);
         const std::string entry = ListEntry(file_name, size);
-        const fs::path header = InstalledHeader(title_id, file_name);
+        const fs::path header = InstalledHeader(title_id, file_name, package.content_type);
         const bool listed = std::find(installed.begin(), installed.end(), entry) != installed.end();
         const bool header_there = !header.empty() && fs::exists(header, ec);
         if (header_there || (header.empty() && listed)) {

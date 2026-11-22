@@ -282,6 +282,7 @@ bool Memory::Initialize() {
   heaps_.v90000000.Initialize(this, virtual_membase_, memory::HeapType::kGuestXex, 0x90000000,
                               0x10000000, 4096);
 
+#if !REX_PLATFORM_SWITCH
   // fnv-nx: Fallout: New Vegas follows a string pointer at 0x80600000 during CRT/D3D init (see docs/fnv-notes.md).
   // That is below the XEX image (loaded at 0x82000000) but inside the Xbox 360's physical-memory range. On console
   // the range is mapped; the SDK's v80000000 heap has no pages there, so the read faults. Reserve+commit it so reads
@@ -296,6 +297,7 @@ bool Memory::Initialize() {
   heaps_.v40000000.AllocFixed(0x78100000, 0x01000000, 64 * 1024,
                               memory::kMemoryAllocationReserve | memory::kMemoryAllocationCommit,
                               memory::kMemoryProtectRead | memory::kMemoryProtectWrite);
+#endif
 
   // Prepare physical heaps.
   heaps_.physical.Initialize(this, physical_membase_, memory::HeapType::kGuestPhysical, 0x00000000,
