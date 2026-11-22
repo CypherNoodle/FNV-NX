@@ -952,8 +952,8 @@ void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 /*parameters*/) {
     // buffer for the next frame first, and the frame's last draws (the composite, the HUD) took the new bytes.
     banjo::renut_gpu::checks::QueueKickFlush();
     KickFence(device);
-    // banjo-nx (2026-10-20, banjo_renut_game_gamma): the device's gamma ramp (StoreGamma's +0x3A9C) for the present.
-    Video::NoteGameGamma(device + 0x3A84, g_game_gamma_is_pwl.load(std::memory_order_relaxed));  // katamari-nx: 0x3A9C->0x3A84
+    // banjo-nx (2026-10-20, banjo_renut_game_gamma): the device's gamma ramp for the present.
+    Video::NoteGameGamma(device + 0x3B70, g_game_gamma_is_pwl.load(std::memory_order_relaxed));
   }
 
   // The game's Resolve normally writes the front buffer before Swap. Keep the
@@ -1168,7 +1168,7 @@ std::array<u16, 1024> GammaTable(bool inverse) {
 
 // The device's gamma (+0x3A9C, red, green, blue: 256 words each) for the
 // display to pick up; the renderer presents without it.
-constexpr u32 kDeviceOffsetGammaRamp = 0x3A84;  // katamari-nx: 0x3A9C->0x3A84
+constexpr u32 kDeviceOffsetGammaRamp = 0x3B70;  // FNV: found by scan
 
 void StoreGamma(native::Device d, const be_u16 (&corrected)[768]) {
   if (std::memcmp(corrected, d.bytes + kDeviceOffsetGammaRamp, sizeof(corrected)) == 0)
