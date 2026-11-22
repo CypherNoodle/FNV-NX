@@ -214,3 +214,26 @@ Startup reached the main menu on Vulkan and on the default D3D12 backend with al
 official packages installed. The traces show the game opening the BSA archives and
 all nine DLC ESMs. Title Update 5 data was mounted at `update:` and the game opened
 `update.esp`. Both runs used the base XEX. Mods and in-game DLC quests were outside this test.
+
+### PC gameplay and TU5 analysis (2026-11-22)
+
+A clean Vulkan test profile installed all six packages from the normal `dlc` folder.
+A new game reached Doc Mitchell's opening scene, where Classic Pack reported that
+its items had been added to the inventory and individual item notifications appeared.
+
+ReXGlue applied the supplied patch to the Xbox 360 XEX with Title ID `425307E0` and
+Media ID `4AC955AA`, reported version `0.0.5.3`, and generated C++ in an isolated tree.
+The first function map paired 66,416 of 73,395 base signatures with TU5 candidates.
+For the 245 registered renderer hook entries, 221 matched by instruction text,
+23 matched by shape, and the one flagged by the call-graph check was
+`D3D_XenonGpu_Initialize` at `0x827A9228`. Its 37-instruction count, prologue,
+device store at offset `0x4220`, and matching shift across all four call targets
+support this candidate.
+
+The DLC GPU wait moved from `0x8279C240` to `0x827A6C00`. The loading hooks
+have candidates at `0x822A84D0`, `0x822A943C`, and `0x8255DC3C` with resume
+at `0x8255DC40`. The dispatcher global in the first hook moved from
+`0x8308F788` to `0x8309FC78`, and the load preceding the deferred frame call
+changed its field offset from `0x2C70` to `0x3120`. The full address and layout
+audit is required before a TU5 runtime build. The PC gameplay test used the base
+executable with TU5 data mounted separately.
