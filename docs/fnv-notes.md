@@ -155,3 +155,113 @@
   which setter wrote the device ramp and expands the PWL segments at the 256
   scan-out values. The CVar remains off by default; re-test its logged ramp
   values and image before enabling it in any profile.
+
+### Title Update 5 PC viewport
+
+The patched XEX uses `0x82215D08` for the `D3DVIEWPORT9*` wrapper and
+`0x82215AB0` for its scalar callee. The TU5 address `0x82215AB0` also
+happens to be the base XEX's wrapper address. An address substitution in
+the TU5 tree swapped the hook signatures. A D3D12 capture shows the effect
+before scanout: the last scene draws target a 1280×736 surface with a
+1×0 scissor. The source correction reinstates the two signatures. See the
+[progress log](progress-log.md#tu5-black-frame-diagnosis-2026-11-23)
+for the capture events and runtime status.
+
+### TU5 Switch intro and DLC check
+
+Ryujinx confirms the six DLC packages are installed before the reported
+black image. In one retry the log recorded both movie paths. The local
+`Fallout INTRO Vsk.bik` is a byte-identical alias of `FNVIntro.bik` created
+for the path set in `Fallout.ini`. The warm-cache test logged the same
+two requests. The tracer only logs `FNVIntro.bik` when its open is slow.
+The configured movie therefore has more complete I/O coverage.
+
+The 117,936-byte shader (`2933e069d6bfb52a`) compiled and is in DKSH.
+The warm-cache retry advanced past it to `ps_844BAE2F60C5E50D`
+(`5b89059a0c52a9f2`). Its DKSH requires 96,256 bytes of local memory per
+warp. Plume's deko3d queue had 65,536 bytes, so the renderer rejected
+three pipelines using that shader at the start of the tutorial.
+
+The rebuilt Switch NRO provides 98,304 bytes per warp. The following
+opening-scene shader `ps_47DB445AD4A6C0B6` uses 95,232 bytes and is now
+cached with the previous shader. The uncached replay observed a
+second blocking compile for the same GLSL from the prebuild.
+
+### Doc Mitchell geometry in the Switch renderer
+
+The ultimate-base porting prompt supersedes the older example's test
+instructions. FNV-NX's initial commit `425306e4` records the ultimate
+base as its starting point. For a visual defect, capture the same scene
+in the PC Vulkan build and in Ryujinx's Vulkan backend, then identify
+the draw in RenderDoc before changing rendering code. Ryujinx rates and
+load times are diagnostic observations; use same-session controls on
+Switch for performance claims.
+
+With the 144 KiB NRO and precompiled generic shaders, the user reached
+Doc Mitchell after the DLC notices. The screenshot shows stretched
+triangles around his arms and jacket. PC snapshots of the same scene
+show a normal silhouette. Compare the draw's vertex inputs, post-VS
+positions, indices and skinning constants in the two captures before
+changing the shader, declaration or renderer settings.
+
+The paired Vulkan captures isolate the defect to the main geometry pass
+(513 draws on both backends). Pixel histories in the Ryujinx capture
+identify events 1557 and 1567 as the triangles covering the background.
+The equivalent PC draws are 430 and 434, matched by draw order, index
+count and source vertex bytes. The 97 and 108 unique vertices match
+byte for byte between platforms. At byte 16 of each 48-byte vertex, PC
+reads `B8G8R8A8_UNORM` and Ryujinx 1.3.3 reads `R8G8B8A8_UNORM`.
+For example, PC presents the stored bytes `04 07 06 00` to the shader
+as `06 07 04 00`, normalized, while Ryujinx presents `04 07 06 00`.
+Those lanes carry the blend indices in these draws. Plume already sets
+`DkVtxAttribState::isBgra`. Ryujinx's vertex format mask omits bit 31.
+This explains the different attributes seen by the two vertex shaders
+and gives a specific hypothesis to test in Ryujinx.
+
+Input location 15 is `BlendIndices0` in XenosRecomp's vertex input
+map. The first opt-in experiment applied ExpandFloat to all BGRA
+attributes. Run `tu5-doc-bgra-expand` showed a corrupted image after
+the intro and had no Doc geometry pass at 430 or 455 seconds. That
+scope was rejected.
+
+The narrowed init-only `fnv_deko3d_expand_bgra_vertices` experiment
+routes only BGRA blend-index declarations through the existing CPU and
+GPU ExpandFloat conversions. The normal PC and Switch profiles keep
+their native vertex formats by default. The test is limited to FNV on
+Deko3D and the generated shader package is shared. The input layout
+hash includes the host format, attribute offsets and stream stride, so
+a pipeline recorded with packed indices cannot be reused for expanded
+indices.
+
+The first narrowed replay also sampled only the 12-draw screen after
+the intro. RenderDoc confirms that those draws never bind blend-index
+attributes, so the captures do not exercise the new conversion. For
+the next replay, input pulses after the intro last 1.1 seconds to
+cover guest input polls during emulation.
+
+An independent RenderDoc replay changed only vertex input location 6
+(the compacted version of `BlendIndices0`) in Ryujinx shader 50699.
+The replay of the same frame removed the stretched jacket and trousers.
+The original and corrected images are in `replay-input-bgra` under
+`out/emu_runs/tu5-doc-bgra-held-input`. The replay controls for pose,
+matrices, textures and render state.
+
+Pixel history of the fingers also identified event 5483 (Ryujinx
+shader 51027). The PC event at the same draw ordinal is 1936 with the
+same 1,429 indices and the BGRA `BlendIndices0` input. Swapping the
+two input components in both Ryujinx shaders removes the deformation
+from the hands as well as the jacket and trousers in the same frame
+(`replay-body-hands/doc-replay-bgra.png`).
+
+Manual validation reproduced the deformation with the conversion
+disabled. The same NRO showed Doc's sleeves, hands, and trousers
+correctly with `fnv_deko3d_expand_bgra_vertices = true` in the
+`tu5-doc-bgra-hybrid-20261123-172604` run. The run mounted TU5
+0.0.5.3 and detected six installed DLC packages. The post-intro
+background can remain on screen while Ryujinx's native
+Software Keyboard applet waits for the character name. Guest
+controller scripts do not complete that applet. Confirm the name
+with the emulator UI before evaluating the tutorial. The normal
+local Ryujinx launcher now loads the enabled setting. The Switch
+kit keeps native BGRA as its default and offers `renut_bgra.toml`
+for a comparison on the physical console.

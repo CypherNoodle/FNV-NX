@@ -237,3 +237,324 @@ at `0x8255DC40`. The dispatcher global in the first hook moved from
 changed its field offset from `0x2C70` to `0x3120`. The full address and layout
 audit is required before a TU5 runtime build. The PC gameplay test used the base
 executable with TU5 data mounted separately.
+
+### TU5 address audit and isolated build (2026-11-22)
+
+ReXGlue regenerated C++ from the patched `default.xexp` (Media ID `4AC955AA`,
+reported version `0.0.5.3`). The isolated tree is `out/tu5-work`; its generated
+loader hooks were checked after a fresh codegen and `tools/post_codegen.py` pass:
+
+- `WaitFor3DIdleClean` `0x8279C240` -> `0x827A6C00`: both definitions are 30
+  instructions with the same ring-range comparison, `WAIT_3D_IDLECLEAN`
+  submission, `10908(r31)` / `11012(r31)` accesses and return; only call targets
+  move (`0x822325b8` -> `0x82232918`, `0x8224ac98` -> `0x8224b360`).
+- `D3D_XenonGpu_Initialize` `0x8279E868` -> `0x827A9228`: both are 37
+  instructions with the same prologue, the device store at `0x4220`, and four
+  import calls shifted by the same delta. The earlier `doubtful` flag is
+  resolved; this address is used by the isolated build.
+- Loading dispatcher: publication `0x822A84D0` in `sub_822A8198` contains the
+  `lis r11,-31990` + `stw r3,-904(r11)` pair writing `0x8309FC78` and passes
+  `r3` to `fnvPublishLoadingDispatcher` without altering guest registers.
+  Teardown `0x822A943C` in `sub_822A92C8` is the branch target immediately
+  before the global load. The deferred frame hook at `0x8255DC3C` reads
+  `12576(r29)` (`0x3120`), uses only an atomic flag, and resumes at
+  `0x8255DC40`; the following call moved `0x82556DB0` -> `0x8255D258`.
+
+The remap report (`out/tu5-work/remap_report.tsv`) still contains 13
+`doubtful` and 1,396 unmapped-evidence entries. They are concentrated in
+optional native/patch sources (`banjo_hot_guest.cpp`, `nfsmw_nativo_*`,
+`banjo_reverb_native.cpp`, diagnostics in `device.cpp`) and are not on the
+prioritized DLC, dispatcher or GPU-wait path.
+
+The first TU5 compile also exposed remap leftovers in active renderer sources:
+some hook macros had moved while their `__imp__` original calls, standalone
+`REX_EXTERN`/`REX_IMPORT` declarations, or a neighbouring hook still had base
+addresses. With the audited candidate map these were corrected to
+`0x8279DBA8` (pixel-shader creator), `0x8223CF50` / `0x82204A58` /
+`0x8220C6D8` (tiling clears), `0x824C5920` (`GuestGetCurrentThreadId`),
+`0x824D8690` (`D3DDevice_ReleaseThreadOwnership`), `0x82215D08`
+(`D3D_SetViewport`) and `0x824CE858` (`GameXMemFree`). The disabled
+`KATAMARI_BANJO_ADDRESS_HOOKS` widescreen block was left alone. The full
+mapping is recorded in `out/tu5-work/tu5_audit_addition.md`.
+
+Two runtime issues were found and fixed before the Vulkan run. First, codegen
+applies `default.xexp`, so the runtime must load the same patched image: the test
+profile now uses the isolated `out/tu5-work/out/game_tu5` root (junctioned `Data`,
+copied `default.xex` and `default.xexp`) instead of the base `game` folder.
+Without it, the guest started at the base entry `0x82C5A000` and stopped with
+`No function registered at 82C5A000`. Second, the base gap-fill thunk override
+`0x82814F90` had no TU5 candidate in the audit; its exact four-instruction body
+was found at `0x8281FDA8` in the TU5 image. Leaving the old override in place
+made two generated functions overlap and produced
+`Unresolved branch from 0x82815254 to 0x82814F1C`. The override was remapped,
+codegen and post-codegen were rerun, and the branch is now internal to
+`sub_82814EA0`. A later Vulkan run exposed the same class of problem at
+`0x82DC3EC4`: base `0x82DC3D40` was a gap-sweep `blr` whose TU5 counterpart is
+`0x82DD0558`, verified by the identical nine-word tail of the mapped function
+(`0x82DC3CD0` -> `0x82DD04E8`, `same` confidence). To avoid fixing these one at a
+time, `tools/audit_remap_overrides.py` classified all 1,231 unmapped override
+addresses by carrying the offset inside the matched function and comparing the
+declared instruction body in both image dumps. Only 170 `same`/`shape` rows with
+an exact body/run match were applied; doubtful, changed, opcode-only and
+single-word-only candidates remain untouched. Evidence is in
+`out/tu5-work/out/override_remap_evidence.tsv` and
+`out/tu5-work/out/override_remap_applied.tsv`.
+
+### TU5 black frame diagnosis (2026-11-23)
+
+The isolated PC build registers the indirect leaf at `0x82C24360`, which
+returns the TU5 global at `0x83117620`. The Vulkan and D3D12 runs applied
+the XEX patch to version `0.0.5.3`, loaded the six DLC packages and TU5,
+opened the intro video, and reached the character name dialog. The guest
+image stayed black in both backends.
+
+The D3D12 RenderDoc capture `banjo_frame8440.rdc` contains 613 draws. Events
+3309–3341 have a 1280×736 viewport and a 1×0 scissor. The render target is
+copied to the front buffer at event 3344 and sampled by scanout at 3355.
+The guest drew to an empty rectangle before scanout.
+
+The TU5 hook declarations had exchanged the two viewport entry points.
+`0x82215D08` loads a `D3DVIEWPORT9` through r4, builds f1–f6, and calls
+`0x82215AB0`. The callee takes the scalar values in those registers. The
+isolated source now binds the pointer hook to the wrapper and the float
+hook to the callee. The capture predates the correction.
+
+The isolated Windows rebuild completed with `BUILD_EXIT=0`. D3D12 and
+Vulkan both rendered the intro and Doc Mitchell's room with TU5 at
+`0.0.5.3` and all nine DLC ESMs opened. The visible inventory notifications
+confirm that content from the installed packages reached gameplay.
+The manual check stopped at the character name prompt because the
+Windows firewall prompt covered the game. The TU5 SPIR-V cache was
+then exported from the verified PC build for the deko3d step.
+
+### TU5 deko3d and Ryujinx (2026-11-23)
+
+The TU5 PC translation supplied 619 shaders to the Switch GLSL package.
+All 21 host shaders compiled to deko3d headers. Six large pixel shaders
+exceeded 90 seconds in host `uam` after the GLSL optimisation passes.
+The diagnostic package includes all 619 entries.
+
+The first Switch build reached the generated function registrar and
+spent over 15 minutes compiling that single file. The base Ninja
+history recorded about 49 minutes for it at `-O3`. The isolated TU5
+build used `-O0` only for the startup registrar and linked the NRO.
+
+Ryujinx 1.3.3 initially reached the deko3d swapchain but failed to find
+the game root. Direct NRO launch supplies no executable argument.
+The fallback path and homebrew name now match FNV-NX. The next run
+found the game root, but `MapProcessCodeMemory` reported `InvalidHandle`
+(`0xE401`) before XEX loading. The SDK change from the local Alice
+port obtains a handle to the current process through self IPC and
+checks the process ID before use. The Switch configuration also
+detects the sibling update directory by `Update.esm`.
+
+The rebuilt NRO booted in Ryujinx 1.3.3, applied XEX version `0.0.5.3`,
+installed six DLC packages, opened all nine DLC ESMs and opened the
+update ESM and BSA. A 1280×720 title frame matched the PC Vulkan frame
+with zero RGB differences at every pixel. The verification run used
+15-second captures and loaded New Game. It stopped submitting frames
+after the intro while audio continued. The last draw was waiting for
+the 112,536-byte fragment shader with GLSL hash `1d80092311aa8f09`.
+
+The GLSL hash matches `ps_A445FD7CDD438E57.glsl`. A WinDbg trace of the
+same shader in the Windows compiler stopped in `PostRADualIssue` and
+`Instruction::isCommutationLegal`. This pass searches for reorderable
+instruction pairs even though the Maxwell emitter disables dual issue.
+The isolated SDK skips this pass when targeting Maxwell. The patched
+NRO built and booted with an empty shader cache. The first repeat reached
+the menu but the scripted Down press was missed during loading, so it
+attempted Continue and never reached the affected draw. The next input
+sequence gives the menu time to finish loading before selecting New Game.
+A separate Eden build occupied Ninja before the repeat could start.
+
+The manual retry confirmed that the six DLC packages are already installed.
+One run opened `FNVIntro.bik` and later `Fallout INTRO Vsk.bik`. Both local
+files have the same SHA-256 because the latter was staged as an alias for
+the filename in `Fallout.ini`. A second run and the verified PC viewport
+runs logged `Fallout INTRO Vsk.bik`. The I/O trace only reports fast opens
+for the configured filename, so a missing `FNVIntro.bik` entry is not
+evidence that it was never opened.
+
+On the patched NRO, the later run completed a 60,375 ms background
+compile, then blocked a draw on a different 117,936-byte pixel shader
+(`2933e069d6bfb52a`) after the intro. The prebuild had already waited on
+that shader. The run ended without a compiler result or an observed
+Doc Mitchell frame. The title RGB comparison therefore does not qualify
+the NRO for gameplay. The local console kit records this diagnostic
+status and includes the NRO, TU5, six DLC packages, three settings
+profiles, checksums, ELF, map and source snapshot.
+
+The warm-cache retry loaded 22 DKSH entries and again had no image to
+capture during the successful DLC ESM load. The menu returned. New Game
+opened both movie paths, 48 seconds apart. One second after the second
+video was skipped, the 175,152-byte pixel shader `ps_844BAE2F60C5E50D`
+(`5b89059a0c52a9f2`) started a blocking compile. After 150 seconds its DKSH
+was saved, but the renderer rejected it: 96,256 bytes of scratch per warp
+against a 65,536-byte queue allocation. The cached DKSH header confirms
+the requirement. Three tutorial pipelines failed for that pixel shader.
+
+The isolated Switch build now requests 96 KiB of scratch per warp. It
+reused the 96,256-byte DKSH without the previous pipeline errors. The
+next shader, `ps_47DB445AD4A6C0B6` (`6d141f6ad988b5c5`), took about
+126 seconds to compile and requests 95,232 bytes per warp, within the
+new allocation. A second blocking request for the same GLSL then began
+compiling on behalf of the prebuild. That retry was closed when an
+unrelated build was detected. The next replay can reuse both shaders
+from the 28-entry DKSH cache. The tutorial is still unverified.
+
+The single-intro trial used a separate game data layout with the original
+`FNVIntro.bik` and no byte-identical alias. It opened the first movie,
+skipped it, and reached the same opening-scene rendering path when the
+second filename was absent. The Switch NRO opened all nine DLC ESMs and
+returned to the menu after the blank detection interval. Both original
+oversized shaders loaded within the new allocation. The cache grew to
+57 entries. A blocking compile began for `ps_B5D0FDF41FC363E6`
+(`30c2814e7d6030b6`, 255,649 GLSL bytes). The test was closed when an
+external build appeared. The console kit includes the single-intro data
+layout and the cache from this test. The alternate data directory and
+the original emulator data directory remain available separately.
+
+The next manual launcher run verified the embedded 619-shader package
+and started with 57 DKSH variants. It reproduced the duplicate movie
+because the manual profile still held the alias. The byte-identical
+alias is now backed up outside its mounted game root, so the launcher
+uses the same single-movie layout as the console kit. The manual run
+ended with 63 complete cache entries (4,159,756 bytes). Its last named
+large compile was the variant of `ps_844BAE2F60C5E50D` specialized with
+`901=65528` and `903=5`. It did not report another scratch rejection.
+
+Host `uam` reproduced the reference DKSH byte for byte with compiler
+flags 1471. It built the alpha-test variant in 17.80 s (96,256 bytes of
+scratch), and the 255,649-byte GLSL shader in 27.05 s (129,536 bytes of
+scratch). The Switch queue now reserves 128 KiB per warp. Both results
+were installed in the emulator's DKSH cache after checking their GLSL
+keys. The staged cache has 65 entries and the manual profile mounts
+only the original cinematic.
+
+The 128 KiB comparison loaded 65 and then 82 cache entries with the
+same NRO. Both runs rendered through the single movie and returned no
+image for at least two minutes in the first run and 90 seconds in the
+comparison. The persisted pipeline list selected different background
+variants in the two runs, so this comparison does not isolate a cache
+effect. The offline batch compiled 19 candidates and found three more
+programs with scratch requirements of 134,144, 136,704 and 141,824 bytes
+per warp. The Switch build now uses 144 KiB and the DKSH cache includes
+the three programs. The compiler worker checks the cache again before
+a blocking job and publishes a successful result before waking the
+caller. This covers a draw and prebuild queuing the same miss.
+
+The 144 KiB run started with a fresh pipeline list and 87 DKSH entries.
+It did not start a run-time compile at the menu. After the movie, it
+compiled a variant of `ps_80F1EF76D5AC5338` for about 65 seconds and
+recovered captures about 94 seconds after trying the absent movie
+alias. The captures show the DLC inventory messages. The first replay
+script did not dismiss the messages. CPU samples are saved alongside
+the run and symbolized with its matching ELF.
+
+## 2026-11-23 — TU5, Doc Mitchell vertex geometry
+
+Compared PC Vulkan `tu5-vulkan-rdc-doc-mesh` (frame 6526) and
+Ryujinx Vulkan `tu5-doc-mesh-rdc-retry` (frame 14678) following the
+ultimate-base prompt. The deformation is visible in the first
+513-draw geometry pass. Draws 1557 and 1567 write the protruding
+triangles in Ryujinx. The first 205 unique vertex records across
+the two draws match the equivalent PC draws byte for byte. The
+host formats differ at the packed blend-index attribute (offset
+16 of stride 48). The PC pipeline binds BGRA, while the captured
+Ryujinx pipeline binds RGBA despite the Deko3D descriptor's BGRA
+bit. Artifacts are under the two local run directories, including
+pixel histories and a vertex input comparison.
+
+Built a Switch NRO with an opt-in explicit conversion and ran
+`tu5-doc-bgra-expand` using the same save/profile and input sequence.
+
+The conversion across all BGRA attributes produced a corrupted image
+after the intro. RenderDoc's second capture contained 12 draws and no
+Doc geometry pass. The next build restricts the conversion to
+`BlendIndices` (location 15, index 0 in the paired capture). The replay
+is `tu5-doc-bgra-blend-indices`.
+
+Both automated narrowed trials ended on a pre-tutorial frame that
+never binds blend indices. To test the root cause independently,
+replayed frame 14678 with only the first and third components of
+vertex input 6 exchanged in shader 50699. The jacket and trousers
+render correctly after the swap. The direct replay confirms the
+specific attribute defect in Ryujinx. Validation of the runtime
+workaround still requires reaching the same geometry with the NRO.
+
+Pixel histories of the hands led to Ryujinx event 5483. The matching
+PC event is 1936 (1,429 indices). Both the hand and body vertex
+shaders read the same BGRA blend-index declaration. Replaying the
+two corrected shaders together restores the shape of the hands and
+clothing in the same frame.
+
+The isolated NRO was packaged locally in
+`out/console-kits/FNV-NX-TU5-0.0.5.3-diagnostico-BGRA` with the verified
+game tree, update, six DLC packages and DKSH cache. `renut_bgra.toml`
+enables the opt-in test. The regular console profile retains the
+native BGRA attribute. The build and emulator NRO hashes match.
+
+The final launch with the normal Ryujinx profile and the explicit
+BGRA workaround mounted TU5 and detected the six installed DLCs.
+The terminal image at 402 seconds still showed the post-intro
+screen. A separate Ninja build started before the tutorial could
+be verified. The local Ryujinx process was closed and its exact
+original TOML restored. The platform test and console performance
+measurements remain pending.
+
+### Ryujinx tutorial validation
+
+Observed the malformed model with the local default profile.
+Relaunched the identical NRO with only the BGRA workaround active
+for rendering. New Game loaded after the intro. Both runs opened the
+native Software Keyboard. Confirming the default character name let
+the game complete the transition. In the corrected run, Doc's seated
+scene showed normal sleeves, trousers and hands. Ryujinx continued
+presenting frames slowly. The console kit NRO matches the tested
+binary (SHA-256
+`e993abbed00e7b9aaf7f572781d1177b6c4c6621ef25c7c350a7969a8fcb2d70`).
+The Ryujinx profile retains the validated setting for future starts.
+The hardware-native path and performance measurements await a
+Switch test.
+
+### TU5 title transition, FPS overlay and keyboard
+
+For the same TU5 NRO and Ryujinx profile, toggling only `banjo_show_fps`
+removed the upper-left green rectangle. Pixel history in
+`tu5-dlc-keyboard-rdc/capture_05_frame3644.rdc` traces it to event 39,
+an ImGui quad. The FPS dialog now skips opening an empty window. The
+local Ryujinx profile keeps the FPS overlay disabled and retains the
+BGRA conversion used for Doc Mitchell.
+
+The post-START black interval also reproduced in the isolated PC
+Vulkan build. Frame 3139 in `20261123-pc-dlc-keyboard` contains a
+swapchain clear and a present without any draws. The FNV guest swap
+now submits pending GPU commands without replacing the displayed
+image when the front-buffer texture is unavailable, provided a
+previous front buffer exists and the SDK has no overlay to display.
+
+The late Software Keyboard capture from `tu5-doc-bgra-expand` shows
+the expected blurred room in the bound 640x360 texture. The fragment
+shader at event 54 in frame 16223 samples it using two function-local
+coordinates with no writes. An experimental RenderDoc replay passes
+through the interpolated UV and recovers the room in that draw.
+The final composite still needs verification. The `msaa_level = 1`
+control retains the late background defect and runs at about 1–2 FPS
+in the room, comparable to the default profile in Ryujinx. The
+default setting was restored. Switch performance remains unmeasured.
+
+The Switch build completed and the test profile mounted TU5 and opened
+all six DLCs. In `tu5-present-and-fps-rdc`, frame 3756 shows the START
+prompt and frame 3780 shows the title menu with the image visible.
+The capture requests during the old full-screen black interval waited
+until the next frame was presented. All four final captures contained
+zero pixels in the upper-left green marker.
+
+The isolated PC Vulkan frame 4155 in `20261123-pc-keyboard-late` shows
+the name dialog over the correct room. Event 26 samples the equivalent
+640x360 texture using location 0. The one-frame UV replacement on
+Ryujinx restores the room through event 196, including the game's
+1280x720 back buffer. Its Vulkan present compositor reads a different
+queued back buffer, already populated before the capture. The live
+test of the new NRO still showed a white background while the keyboard
+was open.

@@ -411,12 +411,21 @@ bool DiagTextureImageLocked(PresentImage &out) {
 }
 
 // Records the back-buffer pass and presents. Caller holds s.mutex.
-void PresentLocked(VideoState &s, const PresentImage *image) {
+void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolved = false) {
   // Logs, once, why the GPU stopped if an earlier submission faulted.
   ReportDeviceLost(s.device.get());
   PresentImage diag_image;
   if (image && DiagTextureImageLocked(diag_image))
     image = &diag_image;
+  const bool scan_out = image && image->texture && image->descriptor != kInvalidDescriptor;
+  if (keep_unresolved && !scan_out && s.last_front_buffer && !OverlayDrawer::HasLatest() &&
+      !REXCVAR_GET(fnv_force_present)) {
+    // A Swap without a resolved image must still submit its GPU work. Keep the displayed image
+    // until there is another one to scan out. A resolved black frame still presents normally.
+    if (s.list_open)
+      detail::SubmitAndAdvance(s, nullptr, nullptr);
+    return;
+  }
   ApplyVsync(s);
   if (s.swap_chain->needsResize() || s.resize_requested.exchange(false, std::memory_order_acq_rel))
     RebuildSwapChain(s);
@@ -458,7 +467,6 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
   cmd->barriers(plume::RenderBarrierStage::GRAPHICS,
                 plume::RenderTextureBarrier(back, plume::RenderTextureLayout::COLOR_WRITE));
   cmd->setFramebuffer(back_fb);
-  const bool scan_out = image && image->texture && image->descriptor != kInvalidDescriptor;
   // Letterbox bars (and the whole output when there is no guest image). banjo-nx (2026-10-19, GPU): not when the
   // frame covers the whole output, where the scan-out writes every pixel the clear would.
   bool covers = false;
@@ -603,7 +611,11 @@ void Video::Present(const PresentImage *image) {
       banjo::renderdoc::GameFrame(window);
   }
 #endif
+#if defined(FNV_RENUT_RENDERER)
+  PresentLocked(s, image, true);
+#else
   PresentLocked(s, image);
+#endif
   s.last_guest_present_ms.store(NowMs(), std::memory_order_release);
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)
   {
