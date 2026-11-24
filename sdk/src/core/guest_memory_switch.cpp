@@ -129,11 +129,70 @@ State& S() {
     return s;
 }
 
+// fnv-nx: memory mapping SVCs require a real process handle. A direct NRO launch has no hbloader handle;
+// IPC-copying our own pseudo-handle materializes one without changing the console loader path.
+struct ProcessHandleTransfer {
+  Handle server = INVALID_HANDLE;
+  Handle process = INVALID_HANDLE;
+  Result result = 0;
+};
+
+void ReceiveOwnProcess(void* argument) {
+  auto& transfer = *static_cast<ProcessHandleTransfer*>(argument);
+  memset(armGetTls(), 0, 16);
+  s32 selected = -1;
+  transfer.result = svcReplyAndReceive(&selected, &transfer.server, 1, INVALID_HANDLE, 5'000'000'000ull);
+  if (R_SUCCEEDED(transfer.result))
+    transfer.process = static_cast<u32*>(armGetTls())[3];
+  svcCloseHandle(transfer.server);
+}
+
+Handle MaterializeOwnProcess() {
+  ProcessHandleTransfer transfer;
+  Handle client = INVALID_HANDLE;
+  Result rc = svcCreateSession(&transfer.server, &client, false, 0);
+  if (R_FAILED(rc)) return INVALID_HANDLE;
+  Thread receiver{};
+  rc = threadCreate(&receiver, ReceiveOwnProcess, &transfer, nullptr, 0x4000, 0x2c, -2);
+  if (R_SUCCEEDED(rc)) {
+    rc = threadStart(&receiver);
+    if (R_SUCCEEDED(rc)) {
+      u32 saved[16];
+      memcpy(saved, armGetTls(), sizeof(saved));
+      const u32 request[] = {0, 0x80000000u, 2, CUR_PROCESS_HANDLE};
+      memcpy(armGetTls(), request, sizeof(request));
+      // The receiver closes the session after copying the handle, so the sender normally gets SessionClosed.
+      svcSendSyncRequest(client);
+      memcpy(armGetTls(), saved, sizeof(saved));
+      threadWaitForExit(&receiver);
+    } else {
+      svcCloseHandle(transfer.server);
+    }
+    threadClose(&receiver);
+  } else {
+    svcCloseHandle(transfer.server);
+  }
+  svcCloseHandle(client);
+  if (R_FAILED(rc) || R_FAILED(transfer.result)) return INVALID_HANDLE;
+  u64 own_id = 0, copied_id = 0;
+  Result own_result = svcGetProcessId(&own_id, CUR_PROCESS_HANDLE);
+  Result copy_result = svcGetProcessId(&copied_id, transfer.process);
+  if (R_FAILED(copy_result) || R_FAILED(own_result) || own_id != copied_id) {
+    if (transfer.process != INVALID_HANDLE) svcCloseHandle(transfer.process);
+    return INVALID_HANDLE;
+  }
+  fprintf(stderr, "[guest-memory] acquired own process handle via IPC (pid %llu)\n",
+          static_cast<unsigned long long>(own_id));
+  return transfer.process;
+}
+
 // banjo-nx (2026-10-17): hbloader passes the process handle; an emulator (Ryujinx) runs NROs without a loader, so
 // there is none, and the current-process pseudo-handle stands in for it.
 Handle Proc() {
   const Handle h = envGetOwnProcessHandle();
-  return h != INVALID_HANDLE ? h : CUR_PROCESS_HANDLE;
+  if (h != INVALID_HANDLE) return h;
+  static const Handle self = MaterializeOwnProcess();
+  return self;
 }
 
 /*
@@ -427,6 +486,8 @@ void ReleaseChunk(const Chunk& c) {
 extern "C" {
 
 uint8_t* RexGmInit(size_t size) {
+    // The IPC receiver uses libnx's virtual memory allocator to create its stack.
+    if (Proc() == INVALID_HANDLE) return nullptr;
     State& s = S();
     std::lock_guard<std::mutex> lock(s.mutex);
     if (s.base) return s.base;
