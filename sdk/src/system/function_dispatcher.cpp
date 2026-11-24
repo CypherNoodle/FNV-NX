@@ -14,6 +14,7 @@
  */
 
 #include <rex/assert.h>
+#include <rex/cvar.h>
 #include <rex/dbg.h>
 #include <rex/logging.h>
 #include <rex/perf/counter.h>
@@ -34,10 +35,21 @@ FunctionDispatcher* GetBoundFunctionDispatcher() {
 
 }  // namespace
 
+// fnv-nx: FNV dispatches copied PPC opcodes through bctrl; this CVar gates the no-op workaround.
+REXCVAR_DEFINE_BOOL(fnv_heap_code_noop, false, "fnv", "No-op indirect calls to FNV's copied-code heap region");
+
 static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {
+  // fnv-nx: a bad guest-side indirect call must not abort the process when the mitigation is enabled.
+  if (REXCVAR_GET(fnv_heap_code_noop)) {
+    REXSYS_ERROR("FNV nonfatal invalid call at guest 0x{:08X} (continuing)", ctx.last_indirect_target);
+    return;
+  }
   REX_FATAL("Call to invalid or unregistered function at guest address 0x{:08X}",
             ctx.last_indirect_target);
 }
+
+// fnv-nx: FNV copies code bytes into a runtime callback table and calls a word as a function pointer.
+static void FnvHeapCodeNoop(PPCContext& /*ctx*/, uint8_t* /*base*/) {}
 
 PPCFunc* ResolveIndirectFunction(uint32_t guest_address) {
   FunctionDispatcher* dispatcher = GetBoundFunctionDispatcher();
@@ -47,6 +59,12 @@ PPCFunc* ResolveIndirectFunction(uint32_t guest_address) {
 
   if (PPCFunc* func = dispatcher->GetFunction(guest_address)) {
     return func;
+  }
+
+  // fnv-nx: tolerate calls to unregistered addresses when the copied-code workaround is enabled.
+  if (REXCVAR_GET(fnv_heap_code_noop)) {
+    REXSYS_ERROR("FNV heap-code noop at guest 0x{:08X}", guest_address);
+    return &FnvHeapCodeNoop;
   }
 
   return &InvalidFunctionTrap;
