@@ -107,3 +107,13 @@ These were the remaining FNV-specific pieces from the modified-path audit. Each 
 `tools/fnv_pch_decls.py` was removed after this audit: it only restored declarations for the store-watch and
 skip-dispatch diagnostics that are deliberately left behind. The base's `tools/renut_state_tables.py` reference-address
 flags already cover FNV's evidence, so its count flags were not grafted.
+
+## Post-codegen hot-copy lists
+
+`app/src/cpu/hot/localized.txt` and `localized_bulk.txt` are now comment-only. The target base's lists are Katamari
+profiles; FNV's validated tree had neither file. The first rebased post-codegen pass stopped at
+`sub_82759C98 is not a generated function`: `tools/localize_native.py` requires every hand/list entry to exist in this
+XEX, and that matrix-copy function is Katamari's. Emptying the lists keeps the base's generic localizer and the rest of
+its post-codegen sequence, and matches the validated FNV build (no localized copies). The base's
+`banjo_hand_natives.h` stays unchanged because `hand.txt` is already FNV's empty list: no native call is generated from
+it.
