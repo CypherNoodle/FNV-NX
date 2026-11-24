@@ -90,3 +90,20 @@ Common settings are `banjo_renderer = "renut"`, `renut_gpu_backend = "deko3d"`, 
 `log_level = "info"`, `banjo_cpu_profiler = false` and `banjo_show_fps = false`. The active Ryujinx profile also has
 `fnv_deko3d_expand_bgra_vertices = true` and shorter capture counts; that is a diagnostic profile, not the play profile.
 Reconcile the gamma key and the BGRA key above before making a new package.
+
+## Grafts added after the conflict resolution
+
+These were the remaining FNV-specific pieces from the modified-path audit. Each is one commit in
+`docs/ultimate-rebase-plan.md`'s history and leaves the base's newer general code in place:
+
+| Path | Graft | Why |
+|---|---|---|
+| `sdk/src/system/function_dispatcher.cpp` | `fnv_heap_code_noop` CVar, `FnvHeapCodeNoop`, and guarded invalid indirect targets | FNV copies code words into a guest callback table and calls them through `bctrl`; the old stack/callback dumps stay behind. |
+| `sdk/src/kernel/xboxkrnl/xboxkrnl_io.cpp` | Drop `FILE_NON_DIRECTORY_FILE` only for `d:\` disc checks, plus bounded `.bsa`/`.esm`/`Fallout` open evidence | The VFS reports a directory where the console reports a device, which otherwise shows the dirty-disc error. The open lines are the DLC/TU5 mounting evidence. |
+| `sdk/src/core/guest_memory_switch.cpp` | `MaterializeOwnProcess()` fallback when no hbloader handle exists | A direct NRO launch needs a real process handle for the guest-memory mapping SVCs; the console loader path is unchanged. |
+| `sdk/src/system/xmemory.cpp` | PC-only `0x80000000` and `0x78100000` fixed mappings | FNV reads a string pointer below the XEX image and a CRT-committed range that the SDK leaves free on PC; console memory is already backed there. |
+| `tools/renut_shader_dump.py` | `--data` unaligned shader-container scan | FNV's containers live in `shaderpackage.sdp` and the BSAs, not only in `default.xex`; no game data is added to the tree. |
+
+`tools/fnv_pch_decls.py` was removed after this audit: it only restored declarations for the store-watch and
+skip-dispatch diagnostics that are deliberately left behind. The base's `tools/renut_state_tables.py` reference-address
+flags already cover FNV's evidence, so its count flags were not grafted.
