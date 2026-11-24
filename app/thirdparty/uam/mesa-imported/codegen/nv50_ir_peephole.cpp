@@ -5974,7 +5974,10 @@ Program::optimizePostRA(int level)
 {
    RUN_PASS(2, FlatteningPass, run);
    RUN_PASS(2, PostRaLoadPropagation, run);
-   RUN_PASS(2, PostRADualIssue, run);
+   // The Maxwell emitter disables dual issue. Skip the search for pairs
+   // it cannot use, which stalls on large Fallout pixel shaders.
+   if (getTarget()->getChipset() < NVISA_GM107_CHIPSET)
+      RUN_PASS(2, PostRADualIssue, run);
 
    return true;
 }

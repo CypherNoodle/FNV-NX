@@ -145,6 +145,15 @@ struct TextureFetch {
   void Size(u32 &width, u32 &height, u32 &depth) const;
 };
 
+// Scale normalized host samples back to Xenos integer num_format values.
+// Packed as five bits per output component: width - 1 and the signed bit.
+// The overload takes the swizzle as the host texture view applies it: a
+// single-component host format reads every component from its sole channel,
+// and swap_red_blue exchanges X/Z before the fetch's sign is applied.
+u32 TextureIntegerScaleBits(const TextureFetch &fetch);
+u32 TextureIntegerScaleBits(const TextureFetch &fetch, u32 view_swizzle, bool single_component,
+                            bool swap_red_blue);
+
 // Bits per pixel and block size of a GPU texture format.
 u32 FormatBitsPerPixel(GpuTextureFormat format);
 void FormatBlockSize(GpuTextureFormat format, u32 &block_width, u32 &block_height);

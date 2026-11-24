@@ -958,7 +958,8 @@ namespace plume {
                                     Deko3DVariantRequest *pending = nullptr, bool noCompile = false);
         // Queues the request once (false: a background thread's, and their cap reached). compileMutex not held.
         bool queueAsync(const Deko3DVariantRequest &request, bool background, bool cached = false);
-        bool compile(DkStage stage, const std::string &source, std::vector<uint8_t> &dksh, std::string &log);
+        bool compile(DkStage stage, uint64_t key, const std::string &source,
+                     std::vector<uint8_t> &dksh, std::string &log);
         void finishAsync(CompileJob *job);
         // banjo-nx (2026-10-21): Deko3DRefreshPipeline's work; true while a stage still waits.
         bool refreshPipeline(Deko3DGraphicsPipeline *p, bool &changed);

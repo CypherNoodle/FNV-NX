@@ -13,6 +13,14 @@
 #include "renut_engine/gpu/ultimate.h"
 #include "shader_common.h"
 
+#if defined(FNV_RENUT_RENDERER) && defined(PLUME_DEKO3D)
+#include <rex/cvar.h>
+
+REXCVAR_DEFINE_BOOL(fnv_deko3d_expand_bgra_vertices, false, "FNV/Renut",
+                    "Decode BGRA blend indices explicitly for emulators that ignore Maxwell's BGRA bit")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+#endif
+
 #if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
@@ -600,6 +608,12 @@ HostVertexLayout BuildHostVertexLayout(const GuestVertexElement *elements, u32 c
     DeclType copy_type = host.type;
     host.swap_halves = UnswapHalves(copy_type, info.components);
     host.host_format = PassthroughFormat(copy_type, info);
+#if defined(FNV_RENUT_RENDERER) && defined(PLUME_DEKO3D)
+    // Use the same guest swizzle in the CPU and GPU stream converters.
+    if (host.usage == DeclUsage::BlendIndices && host.host_format == plume::RenderFormat::B8G8R8A8_UNORM &&
+        REXCVAR_GET(fnv_deko3d_expand_bgra_vertices))
+      host.host_format = plume::RenderFormat::UNKNOWN;
+#endif
     if (host.host_format == plume::RenderFormat::UNKNOWN)
       host.swap_halves = false;
     if (host.host_format != plume::RenderFormat::UNKNOWN) {
