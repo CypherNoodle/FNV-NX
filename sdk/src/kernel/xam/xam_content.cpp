@@ -16,6 +16,7 @@
 #include <rex/hook.h>
 #include <rex/types.h>
 #include <rex/string.h>
+#include <rex/string/utf8.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xam/content_device.h>
 #include <rex/system/xenumerator.h>
@@ -33,6 +34,8 @@ u32 XamContentGetLicenseMask_entry(mapped_u32 mask_ptr, mapped_void overlapped_p
   // Each bit in the mask represents a granted license. Available licenses
   // seems to vary from game to game, but most appear to use bit 0 to indicate
   // if the game is purchased or not.
+  REXKRNL_INFO("[content] XamContentGetLicenseMask mask_ptr={:08X} overlapped={:08X} mask={:08X}",
+               mask_ptr.guest_address(), overlapped_ptr.guest_address(), REXCVAR_GET(license_mask));
   *mask_ptr = REXCVAR_GET(license_mask);
 
   if (overlapped_ptr) {
@@ -51,8 +54,12 @@ u32 XamContentResolve_entry(u32 user_index, mapped_void content_data_ptr, mapped
   // Result of buffer_ptr is sent to RtlInitAnsiString.
   // buffer_size is usually 260 (max path).
   // Games expect zero if resolve was successful.
-  assert_always();
-  REXKRNL_WARN("XamContentResolve unimplemented!");
+  REXKRNL_INFO(
+      "[content] XamContentResolve user={} file='{}' display='{}' type={:08X} "
+      "buffer_size={} unk={:08X}/{:08X}/{:08X}",
+      user_index, content_data->file_name(),
+      rex::string::to_utf8(content_data->display_name()),
+      static_cast<uint32_t>(content_data->content_type.get()), buffer_size, unk1, unk2, unk3);
   return X_ERROR_NOT_FOUND;
 }
 
@@ -62,6 +69,10 @@ u32 XamContentCreateEnumerator_entry(u32 user_index, u32 device_id, u32 content_
                                      u32 content_flags, u32 items_per_enumerate,
                                      mapped_u32 buffer_size_ptr, mapped_u32 handle_out) {
   assert_not_null(handle_out);
+  REXKRNL_INFO(
+      "[content] XamContentCreateEnumerator user={} device={} type={:08X} flags={:08X} "
+      "per_enumerate={}",
+      user_index, device_id, content_type, content_flags, items_per_enumerate);
 
   auto device_info = device_id == 0 ? nullptr : GetDummyDeviceInfo(device_id);
   if ((device_id && device_info == nullptr) || !handle_out) {
@@ -277,6 +288,10 @@ u32 XamContentOpenFile_entry(u32 user_index, mapped_string root_name, mapped_str
                              mapped_u32 disposition_ptr, mapped_u32 license_mask_ptr,
                              mapped_void overlapped_ptr) {
   // TODO(gibbed): arguments assumed based on XamContentCreate.
+  REXKRNL_WARN("[content] XamContentOpenFile user={} root='{}' path='{}' flags={:08X} "
+               "overlapped={:08X} -> FILE_NOT_FOUND",
+               user_index, root_name.value(), path.value(), flags,
+               overlapped_ptr.guest_address());
   return X_ERROR_FILE_NOT_FOUND;
 }
 

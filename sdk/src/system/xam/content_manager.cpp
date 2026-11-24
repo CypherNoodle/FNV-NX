@@ -892,7 +892,7 @@ X_RESULT ContentManager::InstallContent(const std::filesystem::path& package_pat
 
   XCONTENT_AGGREGATE_DATA content_data;
   content_data.device_id = static_cast<uint32_t>(DummyDeviceId::HDD);
-  content_data.content_type = XContentType::kMarketplaceContent;
+  content_data.content_type = device->header().metadata.content_type.get();
   content_data.title_id = kernel_state_->title_id();
   content_data.xuid = 0;
   content_data.set_file_name(file_name);

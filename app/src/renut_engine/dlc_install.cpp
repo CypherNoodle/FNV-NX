@@ -31,14 +31,9 @@
 REXCVAR_DEFINE_STRING(renut_dlc_folder, "dlc", "Nuts&Bolts/DLC",
     "Folder of DLC packages (Xbox Live content files) reNut installs when the game starts, relative to "
     "reNut's folder.");
-// katamari-nx (2026-11-01, the user's request): Beautiful Katamari's packs that only unlock presents and cousins the
-// game unlocks by itself, which takes the fun out of unlocking them; off by default (the user, the same day). The
-// stage packs (Shopping Spree, Milky Way Constellations, High-calorie, Dangerous, Mechanical and Perfectly Sized
-// Katamari, The Weaver Girl) are not in it.
-REXCVAR_DEFINE_BOOL(katamari_dlc_unlock_packs, false, "Nuts&Bolts/DLC",
-    "Beautiful Katamari's DLC packs that only unlock presents and cousins (Accessory Sets A-D, Character Sets A-D, "
-    "Special Accessory): false (the default) keeps them from the game, though they stay installed; true shows them "
-    "too. The stage packs are shown either way.");
+REXCVAR_DEFINE_BOOL(fnv_dlc_unlock_packs, false, "fnv/DLC",
+    "FNV packs that would be hidden from the game when false. None of the six supplied add-ons is unlock-only, so the "
+    "hide list is empty and this key currently has no effect.");
 REXCVAR_DECLARE(std::string, dlc_hidden);  // sdk/src/system/xam/content_manager.cpp
 
 namespace renut::dlc {
@@ -47,10 +42,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// The display names of the packs katamari_dlc_unlock_packs = false hides (their package headers' names).
-constexpr std::array<const char *, 9> kKatamariUnlockPacks = {
-    "Accessory Set A", "Accessory Set B", "Accessory Set C", "Accessory Set D", "Character Set A",
-    "Character Set B", "Character Set C", "Character Set D", "Special Accessory"};
+// fnv-nx: the supplied DLC is six add-on packages (Courier's Stash, Gun Runner's Arsenal, Old World Blues,
+// Lonesome Road, Honest Hearts, Dead Money). None is an unlock-only pack that should be hidden from the game, so
+// this list of names to hide is empty. The installer code below is game-agnostic: it installs whatever packages are
+// in the dlc folder and hides only names listed here.
+constexpr std::array<const char *, 0> kFnvUnlockPacks = {};
 
 // An Xbox 360 package's header (big-endian): the magic, then at 0x344 the
 // content type, 0x360 the title ID and 0x411 the display name (UTF-16).
@@ -60,6 +56,7 @@ constexpr size_t kTitleIdOffset = 0x360;
 constexpr size_t kDisplayNameOffset = 0x411;
 constexpr size_t kDisplayNameChars = 64;
 constexpr uint32_t kContentTypeMarketplace = 2;
+constexpr uint32_t kContentTypeTitleUpdate = 0x000B0000;  // XContentType::kInstaller
 // Where an installed package's header goes in the user data folder: the
 // default profile's content, by title and content type.
 constexpr const char kProfileFolder[] = "0000000000000000";
@@ -108,12 +105,14 @@ std::string HexTitle(uint32_t title_id) {
     return s;
 }
 
-// The header the install writes for 'file_name', if the user data folder is known.
-fs::path InstalledHeader(uint32_t title_id, const std::string &file_name) {
+// The header the install writes for 'file_name', if the user data folder is known. FNV's TU5 container is an
+// installer, so its header lives under 000B0000 and not the DLC folder 00000002.
+fs::path InstalledHeader(uint32_t title_id, const std::string &file_name, uint32_t content_type) {
     if (g_user_data_root.empty())
         return {};
-    return g_user_data_root / kProfileFolder / HexTitle(title_id) / "Headers" / kContentTypeFolder /
-           (file_name + ".header");
+    char type_folder[9];
+    std::snprintf(type_folder, sizeof(type_folder), "%08X", content_type);
+    return g_user_data_root / kProfileFolder / HexTitle(title_id) / "Headers" / type_folder / (file_name + ".header");
 }
 
 // rr6-nx (2026-11-18): where an earlier version unpacked 'file_name' (no longer read: the package is).
@@ -143,15 +142,14 @@ void SetUserDataRoot(const fs::path &root) {
 void InstallPackages(rex::Runtime *runtime) {
     if (!runtime || !runtime->kernel_state())
         return;
-    if (!REXCVAR_GET(katamari_dlc_unlock_packs)) {
+    if (!REXCVAR_GET(fnv_dlc_unlock_packs)) {
         std::string &hidden = REXCVAR_GET(dlc_hidden);
-        for (const char *name : kKatamariUnlockPacks) {
+        for (const char *name : kFnvUnlockPacks) {
             if (!hidden.empty())
                 hidden += ';';
             hidden += name;
         }
-        RNUT_INFO("DLC: katamari_dlc_unlock_packs = false: the accessory, character and special accessory packs "
-                  "are kept from the game");
+        RNUT_INFO("DLC: fnv_dlc_unlock_packs = false: no pack names are hidden (no DLC supplied for this port)");
     }
     fs::path folder = rex::to_path(REXCVAR_GET(renut_dlc_folder));
     if (folder.is_relative())
@@ -194,8 +192,8 @@ void InstallPackages(rex::Runtime *runtime) {
                       package.title_id);
             continue;
         }
-        if (package.content_type != kContentTypeMarketplace) {
-            RNUT_WARN("DLC: {} ({}) is not DLC (content type {:X}); left alone", file_name, package.name,
+        if (package.content_type != kContentTypeMarketplace && package.content_type != kContentTypeTitleUpdate) {
+            RNUT_WARN("DLC: {} ({}) is not DLC/TU (content type {:X}); left alone", file_name, package.name,
                       package.content_type);
             continue;
         }
@@ -211,7 +209,7 @@ void InstallPackages(rex::Runtime *runtime) {
         }
         const uintmax_t size = fs::file_size(path, ec);
         const std::string entry = ListEntry(file_name, size);
-        const fs::path header = InstalledHeader(title_id, file_name);
+        const fs::path header = InstalledHeader(title_id, file_name, package.content_type);
         const bool listed = std::find(installed.begin(), installed.end(), entry) != installed.end();
         const bool header_there = !header.empty() && fs::exists(header, ec);
         if (header_there || (header.empty() && listed)) {

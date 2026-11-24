@@ -17,6 +17,14 @@
 
 #include <imgui.h>
 
+#if REX_PLATFORM_WIN32
+#include <windows.h>
+#include <cstring>
+#endif
+
+// fnv-nx diagnostic: let FNV continue past its dirty-disc error to see what the next blocker is.
+REXCVAR_DEFINE_BOOL(fnv_ignore_dirty_disc, false, "fnv", "Do not exit on XamShowDirtyDiscErrorUI (diagnostic)");
+
 REXCVAR_DEFINE_BOOL(headless, false, "Kernel",
                     "Don't display any UI, using defaults for prompts as needed");
 // culdcept-nx (2026-11-19): test routes through a name the game leaves empty.
@@ -739,6 +747,47 @@ u32 XamShowDeviceSelectorUI_entry(u32 user_index, u32 content_type, u32 content_
 void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
   REXKRNL_ERROR("XamShowDirtyDiscErrorUI called! user_index={}", uint32_t(user_index));
   REXKRNL_ERROR("This indicates a disc/file read error - check that all game files exist");
+#if REX_PLATFORM_WIN32
+  {
+    void* frames[32] = {};
+    USHORT n = CaptureStackBackTrace(0, 32, frames, nullptr);
+    for (USHORT i = 0; i < n; ++i) {
+      HMODULE mod = nullptr;
+      char full[MAX_PATH] = {};
+      ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(frames[i]), &mod);
+      if (mod) ::GetModuleFileNameA(mod, full, MAX_PATH);
+      const char* base = std::strrchr(full, '\\');
+      base = base ? base + 1 : full;
+      uintptr_t rva = reinterpret_cast<uintptr_t>(frames[i]) - reinterpret_cast<uintptr_t>(mod);
+      REXKRNL_ERROR("FNV dirty-disc host frame {:02d}: {}+0x{:X}", i, base, rva);
+    }
+  }
+#endif
+  // fnv-nx diagnostic: where in the guest did this come from?
+  if (auto* pctx = rex::runtime::current_ppc_context()) {
+    REXKRNL_ERROR("FNV dirty-disc guest ctx: lr={:08X} ctr={:08X} r3={:08X} r4={:08X} r5={:08X} r11={:08X}",
+                  static_cast<uint32_t>(pctx->lr), pctx->ctr.u32, pctx->r3.u32,
+                  pctx->r4.u32, pctx->r5.u32, pctx->r11.u32);
+    // Walk the guest stack back chain to find who called the error path.
+    // fnv-nx: guest memory is big-endian; read the word byte by byte so this diagnostic also compiles on
+    // 64-bit Switch hosts (TranslateVirtual<uint32_t> would truncate the host pointer there).
+    auto read_guest_u32 = [](uint32_t guest, uint32_t* out) -> bool {
+      auto* mem = REX_KERNEL_MEMORY();
+      if (!mem->LookupHeap(guest)) return false;
+      const uint8_t* p = mem->TranslateVirtual<const uint8_t*>(guest);
+      *out = (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+      return true;
+    };
+    uint32_t sp = pctx->r1.u32;
+    for (int frame = 0; frame < 12 && sp; ++frame) {
+      uint32_t next = 0, saved_lr = 0;
+      if (!read_guest_u32(sp, &next) || !read_guest_u32(sp + 4, &saved_lr)) break;
+      REXKRNL_ERROR("FNV dirty-disc frame {}: sp={:08X} -> next={:08X} lr={:08X}", frame, sp, next, saved_lr);
+      if (next <= sp || next - sp > 0x100000) break;
+      sp = next;
+    }
+  }
 
   const Runtime* emulator = REX_KERNEL_STATE()->emulator();
   ui::ImGuiDrawer* imgui_drawer = emulator->imgui_drawer();
@@ -759,6 +808,10 @@ void XamShowDirtyDiscErrorUI_entry(u32 user_index) {
   }
   // This is death, and should never return.
   // TODO(benvanik): cleaner exit.
+  if (REXCVAR_GET(fnv_ignore_dirty_disc)) {
+    REXKRNL_ERROR("FNV diagnostic: fnv_ignore_dirty_disc set, returning instead of exiting");
+    return;
+  }
   exit(1);
 }
 

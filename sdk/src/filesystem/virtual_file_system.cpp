@@ -15,6 +15,8 @@
 
 #include <rex/filesystem/devices/host_path_entry.h>
 
+#include <algorithm>  // fnv-nx: find_if in RegisterDevice
+
 REXCVAR_DEFINE_BOOL(allow_game_relative_writes, false, "Filesystem",
                     "Not useful to non-developers. Allows code to write to paths "
                     "relative to game://. Used for "
@@ -33,7 +35,13 @@ VirtualFileSystem::~VirtualFileSystem() {
 
 bool VirtualFileSystem::RegisterDevice(std::unique_ptr<Device> device) {
   auto global_lock = global_critical_region_.Acquire();
-  devices_.emplace_back(std::move(device));
+  auto position = devices_.end();
+  if (!device->mount_path().empty()) {
+    // Content packages mount after startup. Keep named devices ahead of the relative-path fallback.
+    position = std::find_if(devices_.begin(), devices_.end(),
+                            [](const auto& mounted) { return mounted->mount_path().empty(); });
+  }
+  devices_.insert(position, std::move(device));
   return true;
 }
 
