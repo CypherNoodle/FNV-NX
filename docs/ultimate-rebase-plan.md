@@ -55,7 +55,7 @@ the apparent FNV "changes" are the old base plus FNV's game layer; the target ba
 | Game layer sources | new `app/src/fnv_keys.cpp`, new `app/src/fnv_loading.cpp`, FNV lines in `app/CMakeLists.txt`, `app/src/renut_app.h` | Keyboard/display-sync stubs, loading-frame publication and the game-root fallback exist for FNV alone. Carry `FNV_RENUT_RENDERER=1` to both `renut` and `banjo_renut_gpu`; a renderer-only define left the FNV draw paths dormant. |
 | Title Update 5 and DLC | FNV lines in `app/src/renut_engine/dlc_install.cpp`, `sdk/src/filesystem/virtual_file_system.cpp`, `sdk/src/kernel/xam/{xam_content,xam_enum,xam_ui}.cpp`, `sdk/src/system/{runtime,content_manager}.cpp`, `tools/package_tu5_console.py` | The validated run needs the six official packages, recursive discovery, the TU5 title frame preservation, licenses and the patched `default.xexp`. The base's generic DLC/VFS work (port 265 in particular) stays; only FNV's discovery and TU5 lines are reapplied. |
 | XDK 11626 renderer findings | FNV lines in `app/src/renut_engine/gpu/{backend,d3d,guest,render}/*`, `app/thirdparty/plume/{plume_deko3d,plume_vulkan}.*`, `app/thirdparty/reblue-XenosRecomp/XenosRecomp/{shader_common.h,shader_recompiler.cpp}`, `app/src/me/banjo_renderdoc.cpp`, `app/thirdparty/uam/mesa-imported/codegen/nv50_ir_peephole.cpp` | Verified device/command-buffer offsets, XDK tiling extents, packed-depth sampling, BGRA vertex attributes, entry-point clearing, gamma ramp at `0x3B70`, presentation/ring-wait hooks and the TU5 shader workload fixes. Base's newer renderer form is the file; these are the only lines copied onto it. |
-| Audit/post-codegen tools | new `tools/fnv_device_offsets.py`, `tools/fnv_merge_overrides.py`, `tools/fnv_pch_decls.py`, `tools/fnv_remap_hooks.py`, FNV passes in `tools/post_codegen.py`, `tools/renut_shader_dump.py`, `tools/renut_state_tables.py`, `tools/store_cards.py`, `sdk/resources/templates/codegen/pch_h.inja` | They reproduce the verified generated tree and evidence. Do not carry old base file bodies; port 224 and later base post-codegen work wins. |
+| Audit/post-codegen tools | new `tools/fnv_device_offsets.py`, `tools/fnv_merge_overrides.py`, `tools/fnv_remap_hooks.py`, FNV's `--data` scan in `tools/renut_shader_dump.py` | They reproduce the verified generated tree and shader evidence. The `fnv_pch_decls.py` pass, the `post_codegen.py` call, the state-table count flags, the store-card watch and the PCH comment are left behind with the diagnostics they served; port 224 and later base post-codegen work wins. |
 | Notes and evidence | new `docs/fnv-notes.md`, `docs/fnv-port-prompt.md`, `docs/fnv-renderer-map.md`, `docs/status.md`, console RC breakdowns, FNV entries appended to `docs/progress-log.md`, gitignored validated runs under `out/tu5-work/out/tu5_runs` | Keeps the decisions, rejected variants and run evidence auditable without copying game data. |
 | Player install contract | `docs/fnv-ultimate-notes.md` (this branch), profiles made by `tools/package_tu5_console.py` | Existing installs use `switch/fnv-nx/renut.nro`, `renut.toml` and the cache beside it; the rebased package must not rename them. See the key table there. |
 
@@ -116,6 +116,21 @@ The target base's tree is the project from now on. Leave behind FNV's older copi
 - Doubtful hook/opcode-only candidates and the disabled widescreen block.
 - Untracked `fnv-nx/tools/*.ps1` user scripts, PC-format saves, generated code, shader dumps and cached NROs.
 - Any off-by-default key that has not passed its own A/B or census.
+
+### Final disposition of unchanged shared paths
+
+After the grafts, these FNV-modified paths remain exactly as the target base has them:
+
+| Paths | Reason |
+|---|---|
+| `app/src/cpu/hot/banjo_hand_natives.h` | FNV's copy only removed hand natives and kept enum values the base already has. |
+| `app/src/renut_engine/gpu/backend/video.h` | The base's `NoteGameGamma(const uint8_t *, bool)` already carries the piecewise flag; the conflict resolution was a no-op. |
+| `app/src/renut_engine/gpu/guest/command_buffers.cpp` | The base's generalized last-chunk `static_assert` supersedes FNV's 32-byte-only form. |
+| `README.md`, `tools/build_host.bat`, `tools/build_pc.bat`, `tools/cfg_host.bat`, `tools/pc_env.bat`, `tools/run_pc.ps1`, `tools/run_ryujinx_rdc.ps1` | Newer base build/host logic and machine-local paths win; the proven user scripts stay untracked. |
+| `sdk/resources/templates/codegen/pch_h.inja`, `tools/post_codegen.py`, `tools/store_cards.py` | They only served the store watch and skip-dispatch diagnostics left behind above. `tools/fnv_pch_decls.py` was removed for the same reason. |
+| `sdk/src/kernel/xboxkrnl/xboxkrnl_memory.cpp`, `sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp` | Low-noise one-shot diagnostics with no game effect; the base's crash and IO reports remain. |
+| `sdk/thirdparty/CMakeLists.txt` | The base carries generated FFmpeg headers; the old configure-time generation and its `.h.in` files stay behind. |
+| `tools/renut_state_tables.py` | The base already has reference render/sampler address flags, with counts matching FNV's evidence. |
 
 ## Player install compatibility
 
