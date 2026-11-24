@@ -9,7 +9,7 @@ untouched. All work is in the isolated `ultimate-rebase-plan` worktree.
 | Item | Value |
 |---|---|
 | Original port | FNV-NX `master` at `41381453daccea52aee07f6d985742edb3e991e5` |
-| Rebase worktree | sibling worktree on branch `ultimate-rebase-plan`, currently at the same commit as `master` |
+| Rebase worktree | sibling worktree on branch `ultimate-rebase-plan`, branched from `master` at `41381453` and containing only planning commits |
 | Local base used by the original port | `dcd7e2907a7ce84d9cfcf28e657d96624aa69d45` (2026-11-03), read-only |
 | Target base | `renut_nx_ultimate_base` `680dee40e2743782f9384b53e0bc052a137c43cc` (2026-11-24), read-only |
 | Behaviour reference | the validated TU5 PC Vulkan build and captures at `master`; there is no shipped release NRO |
@@ -140,8 +140,8 @@ registered function. If a future manifest adds a second XEX/DLL, revisit this de
 
 0. **Inventory (this document).** Done. No code moved.
 1. **Base tree first.** Replace the worktree tree with the upstream base tree, commit it as
-   "Ultimate base at 680dee40", then add `docs/ultimate-sync.md` naming that SHA. Compare the committed `git ls-files`
-   with the base's, including files the base tracks past an ignore rule. Later base ports come in with
+   "Ultimate base at 680dee40", and update `docs/ultimate-sync.md` with the import commit. Compare the committed
+   `git ls-files` with the base's, including files the base tracks past an ignore rule. Later base ports come in with
    `tools/ult_port_sync.py --range 680dee40..<new base commit>`.
 2. **Graft in small commits.** Copy the added FNV-only files; reapply the 72-file FNV delta onto the base files with
    three-way patches, resolving every conflict as "base form + only FNV's verified lines". Remove the Katamari/PGO/dist
