@@ -1,0 +1,92 @@
+# FNV-NX on the ultimate base — install and configuration notes
+
+This page is part of the inventory phase of `docs/ultimate-rebase-plan.md`. It records the player install contract and
+the configuration keys that must keep working when the port moves from the old base copy to
+`renut_nx_ultimate_base` at `680dee40`. No build or run was performed for these notes.
+
+## Install contract
+
+There is no shipped FNV-NX release. The reference is the validated TU5 test install used with the PC Vulkan build and
+the Ryujinx profile:
+
+| Path | Meaning | Rebased build |
+|---|---|---|
+| `sdmc:/switch/fnv-nx/renut.nro` | the running executable | Keep this exact folder and name. Do not adopt the base's Katamari NRO name. |
+| `sdmc:/switch/fnv-nx/renut.toml` | the only toml the NRO reads | Keep this exact name. `renut_play.toml` and `renut_ab.toml` are profiles copied over it, not extra config files read directly. |
+| `sdmc:/switch/fnv-nx/deko3d_shaders.bin` | optional DKSH cache beside the NRO | Keep the name and the cache format produced by the base's current `tools/deko3d_variant_cache.py`. |
+| `sdmc:/switch/fnv-nx/game_root/` | `default.xex` and the patched `default.xexp` | Keep the layout consumed by the current manifest and the TU5 patcher. |
+| `sdmc:/switch/fnv-nx/update/`, `sdmc:/switch/fnv-nx/dlc/` | TU5 and the six official packages | Keep the recursive discovery and title-frame preservation behaviour. |
+
+The base's `dist/switch/katamari-nx`, `katamari.toml` and PGO data are left behind. Base keys from other games keep
+their names; the rebased build does not rename a player's line.
+
+The base's CVar loader logs `Config: unknown cvar '<name>'` for a line that has no registered CVar
+(`sdk/src/core/cvar.cpp`, `FinalizeInit`) and ignores it. A parse error is reported as `CONFIG NOT LOADED: ...` on
+stderr and then in the log (port 193). A line being present in an old toml is therefore not evidence that it changes
+behaviour.
+
+## Key compatibility table
+
+"Base CVar" is the definition at `680dee40`. "Rebased build" says what the grafted tree must do with an old line.
+
+### Shared keys — read by both builds
+
+| Key | Last FNV use | Base CVar / default at `680dee40` | Rebased build |
+|---|---|---|---|
+| `banjo_renderer` | `"renut"` in the console test profiles | `app/src/renut_engine/gpu/banjo_renut_select.cpp`, default `"native"` | Reads it. Keep `"renut"` in FNV profiles. |
+| `renut_gpu_backend` | `"deko3d"` in the Ryujinx profile | `app/src/renut_engine/gpu/backend/backend.cpp`, default `"d3d12"` | Reads it. Keep `"deko3d"` for Switch/Ryujinx; PC chooses its own backend. |
+| `renut_dlc_folder` | absolute path to the local `dlc_clean` folder in the PC launcher profile; default `"dlc"` on Switch | `app/src/renut_engine/dlc_install.cpp`, default `"dlc"` | Reads it. Keep the explicit absolute value **only** in the gitignored PC launcher/profile; player tomls use `"dlc"` or omit it. |
+| `log_level` | `"info"` | `sdk/src/core/logging.cpp`, default `"info"` | Reads it. Keep. |
+| `log_file` | absolute log path in the PC capture profile | `sdk/src/core/logging.cpp`, default `""` | Reads it. PC test profile only; never publish the path. |
+| `log_file_writer` | `false` in the PC capture profile | `sdk/src/core/logging.cpp`, default `true` | Reads it. PC test profile only. |
+| `banjo_cpu_profiler` | `false` in the packaged settings | `app/src/profiler/profiler.cpp`, default `false` | Reads it. Keep `false` in play profiles; enable for a profiling run only. |
+| `banjo_show_fps` | `false` | `app/src/profiler/profiler.cpp`, default `true` | Reads it. Keep `false` for image comparisons. |
+| `nfsmw_captura_cada_s` | `15` / `10` in capture profiles, `0` in play | `app/src/native/nfsmw_nativo_captura.cpp`, default `0` | Reads it. Keep `0` in play/A-B profiles. |
+| `nfsmw_captura_max` | `40` / `30` / `18` in capture profiles | same file, default `20` | Reads it. Test-only. |
+| `banjo_renut_ab_target` | `10` in `renut_ab.toml` | `app/src/renut_engine/gpu/banjo_renut_tuning.cpp`, default `0` | Reads it. A-B profile only. |
+| `banjo_renut_ab_s` | `30` in `renut_ab.toml` | same file, default `4` | Reads it. A-B profile only. |
+| `banjo_renut_game_gamma` | enabled for the accepted PC image step; **not set** in the current TU5 test profile or in `tools/package_tu5_console.py` | `app/src/renut_engine/gpu/backend/present.cpp`, default `false` | Reads it. Decision gate: add an explicit A/B before deciding whether the FNV play profile sets `true`. Do not change the base default silently. |
+| `mnk_mode` | `true` in the PC capture profile | `sdk/src/input/mnk/mnk_input_driver.cpp`, default `false` | Reads it. PC keyboard testing only. |
+| `masseffect_native_flat_identity` | `true` in the PC capture profile | `app/src/me/me_native_system.cpp`, default `false` | Reads it. PC performance/test profile. |
+| `masseffect_native_fast_pair` | `true` | same file, default `false` | Reads it. PC performance/test profile. |
+| `masseffect_native_raw_microcode` | `true` | same file, default `false` | Reads it. PC performance/test profile. |
+| `masseffect_native_pm4_fast` | `true` | same file, default `false` | Reads it. PC performance/test profile. |
+| `masseffect_notify_no_lock` | `true` | `app/src/me/me_ring_wait.cpp`, default `false` | Reads it. PC performance/test profile. |
+| `masseffect_native_diag_reuse` | `false` | `app/src/me/masseffect/masseffect_native_draws.cpp`, default `true` | Reads it. PC test profile only. |
+| `masseffect_nvk_cache_per_stage` | `true` | same file, default `false` | Reads it. PC test profile only. |
+| `masseffect_native_indices_cache` | `true` | same file, default `false` | Reads it. PC test profile only. |
+| `masseffect_native_dedupe_max_fingerprint` | `16384` | same file, default `0` | Reads it. PC test profile only. |
+| `masseffect_native_compare_fast` | `true` | same file, default `false` | Reads it. PC test profile only. |
+| `masseffect_native_fast_copy` | `true` | same file, default `false` | Reads it. PC test profile only. |
+| `masseffect_native_fingerprint_mode` | `1` | same file, default `0` | Reads it. PC test profile only. |
+
+These keys all have the same spelling in the old FNV tree and the target base. A rebased build reads them with no
+translation layer; no compatibility shim is needed.
+
+### FNV-only keys
+
+These do not exist at `680dee40`. They are read only if their FNV source is grafted; otherwise an old line is ignored
+with the base's `Config: unknown cvar` warning.
+
+| Key | Last FNV use | FNV definition | Rebased build |
+|---|---|---|---|
+| `fnv_heap_code_noop` | `true` in console/Ryujinx and PC profiles | `sdk/src/system/function_dispatcher.cpp`, default `false` | Graft and keep `true` in the FNV test play profile; it is the documented mitigation for invalid indirect calls into the copied-code heap region. |
+| `fnv_deko3d_expand_bgra_vertices` | `true` in one Ryujinx BGRA profile; `false` by default | `app/src/renut_engine/gpu/render/vertex_format.cpp`, default `false` | Graft as an opt-in A/B key only. Play profile omits it (native BGRA). No Switch result exists yet. |
+| `fnv_dlc_unlock_packs` | never enabled | `app/src/renut_engine/dlc_install.cpp`, default `false` | Graft only if the hide list gains a real pack; the six supplied packs are not unlock-only, so this key currently has no effect. |
+| `fnv_skip_dispatch`, `fnv_force_present`, `fnv_swap_resolve`, `fnv_log_r11` | diagnostics only, not in player profiles | FNV debug CVars / helpers | Do not ship a profile that sets them. Carry code only where a verified FNV path still needs it. |
+| `fnv_preserve_resolved_depth` | tested and rejected | removed CVar | Not grafted. |
+
+### Profiles written by the current packager
+
+`tools/package_tu5_console.py` currently writes these three files:
+
+| Profile | Keys beyond the common settings |
+|---|---|
+| `renut.toml` | `nfsmw_captura_cada_s = 15`, `nfsmw_captura_max = 40` |
+| `renut_play.toml` | `nfsmw_captura_cada_s = 0` |
+| `renut_ab.toml` | `nfsmw_captura_cada_s = 0`, `banjo_renut_ab_target = 10`, `banjo_renut_ab_s = 30` |
+
+Common settings are `banjo_renderer = "renut"`, `renut_gpu_backend = "deko3d"`, `fnv_heap_code_noop = true`,
+`log_level = "info"`, `banjo_cpu_profiler = false` and `banjo_show_fps = false`. The active Ryujinx profile also has
+`fnv_deko3d_expand_bgra_vertices = true` and shorter capture counts; that is a diagnostic profile, not the play profile.
+Reconcile the gamma key and the BGRA key above before making a new package.
