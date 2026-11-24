@@ -169,3 +169,5 @@ untouched; only the numeric guest addresses and comments move.
 `overrides_tu5_audited.toml` instead of the base-XEX sweeps. The old `config/renut_funcs.toml` and `overrides.toml`
 remain in the tree for the base analysis record; they are no longer codegen inputs. `config/renut_hooks.toml` keeps the
 same three FNV hooks at their TU5 addresses (`822A84D0`, `822A943C`, `8255DC3C`). No generated file was hand-edited.
+
+The first link then named twenty old-XEX `state.cpp` hooks. That file is longer in the base tree, so the equal-line address scan could not derive its map. Its 231 hook lines were matched to the validated TU5 `state.cpp` by the guest function they hook (`SetRenderStateHook<N>`, `GetRenderState_*`, `GetSamplerState_*`, `D3D_SetViewport`); 230 addresses moved to the TU5 entries and one was already correct. Two old addresses happened to be registered as unrelated TU5 functions, so they were retargeted as well rather than left to link and hook the wrong code. All 231 final hook addresses are registered in the regenerated `renut_register.cpp`; the newer base state code around them is unchanged.
