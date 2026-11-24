@@ -12,6 +12,7 @@
 // Disable warnings about unused parameters for kernel functions
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
+#include <atomic>
 #include <cstring>
 
 #include <rex/assert.h>
@@ -64,11 +65,6 @@ u32 NtAllocateVirtualMemory_entry(mapped_u32 base_addr_ptr, mapped_u32 region_si
                                   u32 alloc_type, u32 protect_bits, u32 debug_memory) {
   uint32_t input_base = base_addr_ptr ? static_cast<uint32_t>(*base_addr_ptr) : 0;
   uint32_t input_size = region_size_ptr ? static_cast<uint32_t>(*region_size_ptr) : 0;
-  // fnv-nx diagnostic (kept, low noise): only trace the CRT heap-commit region 0x78100000 that needed pre-mapping.
-  if (input_base >= 0x78000000u && input_base < 0x79000000u) {
-    REXKRNL_IMPORT_TRACE("NtAllocateVirtualMemory", "FNV heap-commit base={:08X} size={:08X}",
-                         input_base, input_size);
-  }
   REXKRNL_IMPORT_TRACE(
       "NtAllocateVirtualMemory", "base={:#x} size={:#x} type={:#x} protect={:#x} debug={}",
       input_base, input_size, (uint32_t)alloc_type, (uint32_t)protect_bits, (uint32_t)debug_memory);
@@ -178,6 +174,12 @@ u32 NtAllocateVirtualMemory_entry(mapped_u32 base_addr_ptr, mapped_u32 region_si
   }
   if (!address) {
     // Failed - assume no memory available.
+    // Port 167 (from fnxf_xiii, its note of 2026-11-07): the first 16 failures logged (a load that never ends: out of
+    // guest memory?).
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 16)
+      REXKRNL_WARN("NtAllocateVirtualMemory failed: base {:#x} size {:#x} page {:#x} type {:#x}", adjusted_base,
+                   adjusted_size, page_size, uint32_t(alloc_type));
     return X_STATUS_NO_MEMORY;
   }
 
@@ -405,6 +407,11 @@ u32 MmAllocatePhysicalMemoryEx_entry(u32 flags, u32 region_size, u32 protect_bit
   if (!heap->AllocRange(heap_min_addr, heap_max_addr, adjusted_size, adjusted_alignment,
                         allocation_type, protect, top_down, &base_address)) {
     // Failed - assume no memory available.
+    // Port 167 (from fnxf_xiii, its note of 2026-11-07): the first 16 failures logged.
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 16)
+      REXKRNL_WARN("MmAllocatePhysicalMemoryEx failed: size {:#x}, range {:#x}-{:#x}, alignment {:#x}", uint32_t(region_size),
+                   heap_min_addr, heap_max_addr, adjusted_alignment);
     return 0;
   }
   REXKRNL_IMPORT_RESULT("MmAllocatePhysicalMemoryEx", "addr={:#x}", base_address);

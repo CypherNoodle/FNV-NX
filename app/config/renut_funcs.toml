@@ -1,27 +1,58 @@
-# fnv-nx: named functions and function boundaries found by this game's codegen analysis.
-# Format and reasoning follow the base's docs/codegen-crash-fixes.md, section 1 ("A function the analysis never
-# found"): a function reached only by a tail jump is invisible to the generator's call walk and must be registered.
-
+# katamari-nx: named functions and function boundaries of Beautiful Katamari (docs/katamari-notes.md, "Code generation").
 [functions]
-# First codegen of FNV (title 425307E0, media 4AC955AA): "Analyze: found 2 errors", both UnresolvedCall:
-#   0x82D1B300 from 0x82D19594: b 0x82D1B300
-#   0x82D1B300 from 0x82D19CA4: b 0x82D1B300
-# tools/ppc_dis.py on out/renut_image.bin shows 0x82D1B300 is a one-instruction tail-branch thunk
-# (`4BFFDDC0  b 0x82D190C0`) sitting after `blr` at 0x82D1B2F4 and a padding word at 0x82D1B304. Both callers do
-# `addi r3,r3,-36 / -32; b 0x82D1B300`: an AddRef through an adjusted `this`, the same shape as the base's
-# 0x825387E8. The target 0x82D190C0 is a real function (mflr prologue, lwarx/stwcx refcount loop), so registering the
-# thunk is the correct fix.
-"0x82D1B300" = { }
+# First codegen (2026-10-30): three "target not in any function", each a function reached only by a tail jump from a
+# thunk, after its neighbour's blr / bctr and padding (tools/ppc_dis.py):
+#   0x825387E8 from 0x82538814 (`addi r3,r3,-4; b 0x825387E8`): `addi r11,r3,4; lwz r10,4(r11); addi r3,r10,1;
+#     stw r3,4(r11); blr` (an AddRef through an adjusted this).
+#   0x8266DEA0 from 0x82270930 (`b 0x8266DEA0`): `mr r11,r4; mr r4,r3; mr r3,r11; lwz r10,0(r11); lwz r11,136(r10);
+#     bctr` (a virtual call through the second argument's vtable, slot 34).
+#   0x82408488 from 0x823DD968 (`addi r3,r11,288; b 0x82408488`): a table lookup that tail-calls sub_824A3650.
+"0x825387E8" = { }
+"0x8266DEA0" = { }
+"0x82408488" = { }
+# Second codegen: three "Unresolved conditional branch". Each target is a `li r3,0; blr` tail that the scanner left
+# outside the function branching to it (0x822AC5C0's function ends at the blr before it; sub_82685530 is a registered
+# start that branches back to 0x82685528, its entry stub's tail). Declared as functions of their own, the branches
+# become conditional tail calls with the same effect (return 0). 0x82685520 (`cmplwi cr6,r4,0; bne cr6,0x82685530`,
+# then the tail) is the entry stub of the function the scanner started at 0x82685530: declared as one function over
+# the whole body (the generator emits no fall-through into a next function, and refuses overlapping declarations).
+"0x822AC5E8" = { end = 0x822AC5F0 }
+"0x82685520" = { end = 0x826855C8 }
 
-# First PC run of the FNV build (out/pc_runs/boot1): "[FATAL] Call to invalid or unregistered function at guest
-# address 0x828F0358" a few seconds into boot, after the game's files started loading. ppc_dis.py shows a real leaf
-# function: lis r11/r10/r9 bases, lfs f0 and f13, stfs f0, blr. It sits immediately after a `bctr` at 0x828F0354,
-# so no direct call reaches it; a scan of out/renut_image.bin finds exactly one 32-bit reference to the address, the
-# data word at 0x820068e4 (a function-pointer table). This is the class-1 shape from codegen-crash-fixes.md, section 1.
-"0x828F0358" = { }
-
-# PC run boot8 (with --gpu_plugin=xenos): "[FATAL] Call to invalid or unregistered function at guest address
-# 0x82DC1948". ppc_dis.py shows a real leaf function (`lwz r11,0(r3)` / `li r8,0` / `lwz r9,0(r4)` / ...), sitting
-# after `li r3,0; b 0x82DC1934` with no direct caller and no 32-bit data reference or lis/addi pair in the image:
-# reached through a vtable or a computed pointer, the class-1 shape. Registered with the same evidence as the others.
-"0x82DC1948" = { }
+# katamari-nx (2026-10-30 evening, the register-diet codegen): split pieces that read non-volatile registers their
+# parent set up (tools/read_before_write.py on code generated WITH non_volatile_as_local, out/audit/gen2; the pieces
+# also listed in overrides.toml carry the mark there). Without it sub_824CF3F8 read a zeroed r31 and handed a wrong
+# frame to its __finally funclet: the boot crash of the first diet build.
+"0x824C97F0" = { share_registers = true }  # reads r30
+"0x824C9B80" = { share_registers = true }  # reads r30
+"0x827F91D4" = { share_registers = true }  # reads r31
+"0x828C74A8" = { share_registers = true }  # reads r24 r26 r27 r29
+"0x828C8DE8" = { share_registers = true }  # reads r30
+"0x828CC530" = { share_registers = true }  # reads r22
+"0x828D0AC8" = { share_registers = true }  # reads r29
+"0x828D27B0" = { share_registers = true }  # reads r30
+"0x828D2B28" = { share_registers = true }  # reads r17
+"0x828D6CA0" = { share_registers = true }  # reads r25
+"0x828D7780" = { share_registers = true }  # reads r15 r17 r27 r28 r29 r30
+"0x828E4F78" = { share_registers = true }  # reads r18 r19 r28
+"0x828ED618" = { share_registers = true }  # reads f26 f27 f28 f29 f30 r14 r22 r23 r26 r31
+"0x82904F58" = { share_registers = true }  # reads r22 r24
+"0x82912CF0" = { share_registers = true }  # reads r30
+"0x82917C90" = { share_registers = true }  # reads r26
+"0x8291A458" = { share_registers = true }  # reads r28 r29
+"0x82927520" = { share_registers = true }  # reads f31 r16 r17 r18 r23 r25 r28 r29
+"0x8292FC58" = { share_registers = true }  # reads r24 r25 r26
+"0x829304B8" = { share_registers = true }  # reads r25 r29
+"0x82939A30" = { share_registers = true }  # reads r28
+"0x8293C418" = { share_registers = true }  # reads r31
+"0x8293D220" = { share_registers = true }  # reads r22
+"0x829462A0" = { share_registers = true }  # reads r28 r30
+"0x829469A8" = { share_registers = true }  # reads r16 r22 r24 r25 r29
+"0x82949378" = { share_registers = true }  # reads r20 r28 r29 r30
+"0x82949DE8" = { share_registers = true }  # reads f31 r22 r23 r24 r25
+"0x82970030" = { share_registers = true }  # reads r28
+"0x829EC658" = { share_registers = true }  # reads v69 v72
+"0x829ECA00" = { share_registers = true }  # reads v69
+"0x829ECCC0" = { share_registers = true }  # reads v69 v72
+"0x829ECF28" = { share_registers = true }  # reads v69
+"0x829EE070" = { share_registers = true }  # reads v64 v65

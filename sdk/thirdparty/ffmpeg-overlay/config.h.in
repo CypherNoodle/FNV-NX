@@ -1,3 +1,0 @@
-#pragma once
-#include "@FFMPEG_PLATFORM_CONFIG@"
-#include "config_masseffect_wmv3.h"

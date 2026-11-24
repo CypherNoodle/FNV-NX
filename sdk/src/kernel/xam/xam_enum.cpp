@@ -60,13 +60,9 @@ uint32_t xeXamEnumerate(uint32_t handle, uint32_t flags, mapped_void buffer_ptr,
     uint32_t item_count;
     X_RESULT result = run(extended_error, item_count);
     *items_returned = result == X_ERROR_SUCCESS ? item_count : 0;
-    REXKRNL_INFO("[content] XamEnumerate handle={:08X} buffer={:08X} size={} -> result={:08X} items={}",
-                 handle, buffer_ptr.guest_address(), buffer_size, uint32_t(result), *items_returned);
     return result;
   } else if (overlapped_ptr) {
     assert_true(!items_returned);
-    REXKRNL_INFO("[content] XamEnumerate handle={:08X} buffer={:08X} size={} overlapped={} (deferred)",
-                 handle, buffer_ptr.guest_address(), buffer_size, overlapped_ptr);
     REX_KERNEL_STATE()->CompleteOverlappedDeferredEx(run, overlapped_ptr);
     return X_ERROR_IO_PENDING;
   } else {

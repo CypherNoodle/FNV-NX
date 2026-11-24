@@ -16,47 +16,12 @@
 #if REX_PLATFORM_MAC
 #include <sys/mman.h>
 #endif
+#include <rex/platform.h>
 #if REX_PLATFORM_WIN32
-#include <windows.h>  // fnv-nx: VirtualQuery in the PC guest crash-context reader
-#include <dbghelp.h>  // fnv-nx: MiniDumpWriteDump for crash analysis
-#include <tlhelp32.h>  // fnv-nx: suspend other threads before dumping
+#include "../core/platform_win.h"  // port 193: VirtualQuery for the guest crash report
 #endif
 
 #include <fmt/format.h>
-
-// fnv-nx temporary diagnostic: log the first writes to the guest word that the FNV CRT reads as a bad string
-// pointer (0x820F2A48, see docs/fnv-notes.md). Called from REX_CARD on every guarded guest store.
-void fnv_log_r11(uint32_t v) {
-  REXSYS_ERROR("FNV fault path: r11 = 0x{:08X}", v);
-}
-
-// fnv-nx diagnostic: skip the bytecode-dispatch subsystem (sub_827C9F88) to see if the game draws without it.
-REXCVAR_DEFINE_BOOL(fnv_skip_dispatch, false, "fnv", "Skip FNV sub_827C9F88 bytecode dispatch");
-bool fnv_should_skip_dispatch() { return REXCVAR_GET(fnv_skip_dispatch); }
-
-void fnv_log_store(uint32_t ea, uint64_t value) {
-  if (ea == 0xD54u || ea == 0xD50u) {
-    REXSYS_ERROR("FNV store: [0x{:08X}] <- 0x{:016X} from {:p}", ea, value, __builtin_return_address(0));
-  }
-}
-
-void fnv_watch_store(uint32_t ea, uint64_t value = 0) {
-  // fnv-nx: watch the runtime callback pointer that gets corrupted to 0x40990008 (guest 0x405317E8) too.
-  if (ea == 0x405317E8u) {
-    REXSYS_ERROR("FNV cb-write: [0x{:08X}] <- 0x{:016X}, caller {:p}", ea, value, __builtin_return_address(0));
-  }
-  // Watch ANY store whose value (host-endian, before bswap) is 0x08009940 (guest 0x40990008).
-  if ((uint32_t)value == 0x08009940u || (uint32_t)value == 0x40990008u) {
-    REXSYS_ERROR("FNV cbval-store: [0x{:08X}] <- 0x{:X}, caller {:p}", ea, (uint32_t)value, __builtin_return_address(0));
-  }
-
-  if (ea != 0xD54u) return;
-  static volatile int count = 0;
-  int n = __sync_fetch_and_add(&count, 1);
-  if (n < 12) {
-    REXSYS_ERROR("FNV watch: write to 0x820F2A48 from host PC {:p}", __builtin_return_address(0));
-  }
-}
 
 #include <rex/assert.h>
 #include <rex/chrono/clock.h>
@@ -81,6 +46,16 @@ REXCVAR_DEFINE_BOOL(protect_on_release, false, "Memory",
                     "Protect released memory to prevent accesses");
 
 REXCVAR_DEFINE_BOOL(scribble_heap, false, "Memory", "Scribble 0xCD into all allocated heap memory");
+
+// blur-nx (2026-11-17, CG-08): the indirect call sites' caches (tools/indirect_calls.py). The section's bounds come from
+// the linker (weak: a build without generated code has no such section); the flag says a word was filled since.
+extern "C" {
+unsigned char g_rex_site_cache_dirty = 0;
+#if defined(__SWITCH__)
+extern uint64_t __start_rex_site_cache[] __attribute__((weak));
+extern uint64_t __stop_rex_site_cache[] __attribute__((weak));
+#endif
+}
 
 namespace rex::memory {
 
@@ -281,23 +256,6 @@ bool Memory::Initialize() {
                               0x10000000, 64 * 1024);
   heaps_.v90000000.Initialize(this, virtual_membase_, memory::HeapType::kGuestXex, 0x90000000,
                               0x10000000, 4096);
-
-#if !REX_PLATFORM_SWITCH
-  // fnv-nx: Fallout: New Vegas follows a string pointer at 0x80600000 during CRT/D3D init (see docs/fnv-notes.md).
-  // That is below the XEX image (loaded at 0x82000000) but inside the Xbox 360's physical-memory range. On console
-  // the range is mapped; the SDK's v80000000 heap has no pages there, so the read faults. Reserve+commit it so reads
-  // return zeroed pages instead. EXPERIMENT: if it boots further, the next step is to mirror the real physical data.
-  heaps_.v80000000.AllocFixed(0x80000000, 0x02000000, 64 * 1024,
-                              memory::kMemoryAllocationReserve | memory::kMemoryAllocationCommit,
-                              memory::kMemoryProtectRead | memory::kMemoryProtectWrite);
-
-  // fnv-nx: FNV's CRT logs "Committing memory on end of heap: 78100000, 0090FFFF" and then passes a string pointer
-  // at 0x78A00000 (inside that range) to a printf, but never calls NtAllocateVirtualMemory for it. On console the
-  // virtual range is backed by physical memory; the SDK leaves it free to catch stray accesses. Reserve+commit it.
-  heaps_.v40000000.AllocFixed(0x78100000, 0x01000000, 64 * 1024,
-                              memory::kMemoryAllocationReserve | memory::kMemoryAllocationCommit,
-                              memory::kMemoryProtectRead | memory::kMemoryProtectWrite);
-#endif
 
   // Prepare physical heaps.
   heaps_.physical.Initialize(this, physical_membase_, memory::HeapType::kGuestPhysical, 0x00000000,
@@ -655,8 +613,26 @@ runtime::MMIORange* Memory::LookupVirtualMappedRange(uint32_t virtual_address) {
   return mmio_handler_->LookupRange(virtual_address);
 }
 
+#if REX_PLATFORM_SWITCH || REX_PLATFORM_WIN32
 #if REX_PLATFORM_SWITCH
 extern "C" void* RexGmShadowFor(uint64_t window_address);
+#else
+// Port 193 (TFU-nx's of 2026-11-11, via S4ep1-nx): the same report on the PC (it was Switch-only). Guest memory is read
+// only where the host page is committed and readable, so the report cannot fault itself.
+static void* RexGmShadowFor(uint64_t window_address) {
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (!VirtualQuery(reinterpret_cast<const void*>(window_address), &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT ||
+      (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE |
+      PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY))) {
+    return nullptr;
+  }
+  // A read of 4 bytes may cross into the next page: check that one too.
+  const uint64_t end = window_address + 3;
+  if ((end & ~uint64_t(0xFFF)) != (window_address & ~uint64_t(0xFFF))) {
+    return RexGmShadowFor(end) ? reinterpret_cast<void*>(window_address) : nullptr;
+  }
+  return reinterpret_cast<void*>(window_address);
+}
 #endif
 
 namespace {
@@ -666,23 +642,12 @@ namespace {
  * The host crash dump only has host registers and host frames. To find where a bad guest pointer
  * came from, the guest registers of the faulting thread, its guest stack back chain (back chain
  * word at 0(r1), saved LR at back_chain - 8) and the memory the registers point to are needed.
- * On Switch guest memory is read through the shadow alias (RexGmShadowFor), which is always mapped.
- * fnv-nx: on PC the guest arena is a reserved host region with pages committed on demand, so check
- * the page state before reading; otherwise the report itself could fault on an uncommitted page.
+ * Guest memory is read through the shadow alias (RexGmShadowFor), which is always mapped, so the
+ * report itself can never fault on a watched or not yet faulted-in page.
  */
 bool ReadGuest32(uint8_t* virtual_membase, uint32_t address, uint32_t* out) {
-#if REX_PLATFORM_SWITCH
   const auto* p = static_cast<const uint8_t*>(
       RexGmShadowFor(reinterpret_cast<uint64_t>(virtual_membase + address)));
-#else
-  const auto* p = static_cast<const uint8_t*>(virtual_membase + address);
-#if REX_PLATFORM_WIN32
-  MEMORY_BASIC_INFORMATION mbi{};
-  if (!VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) {
-    return false;
-  }
-#endif
-#endif
   if (!p) {
     return false;
   }
@@ -755,47 +720,7 @@ void DumpGuestCrashContext(uint8_t* virtual_membase) {
   }
 }
 }  // namespace
-
-// fnv-nx: write a full crash dump so it can be analysed with WinDbg/dbgeng. Loaded dynamically to avoid a
-// build-system change (no dbghelp.lib link needed).
-void fnv_write_crash_dump() {
-#if REX_PLATFORM_WIN32
-  HMODULE dbghelp = LoadLibraryA("dbghelp.dll");
-  if (!dbghelp) { REXSYS_ERROR("FNV dump: LoadLibrary(dbghelp) failed"); return; }
-  using MiniDumpWriteDumpFn = BOOL(*)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE,
-                                      const void*, const void*, const void*);
-  auto p = reinterpret_cast<MiniDumpWriteDumpFn>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
-  if (!p) { REXSYS_ERROR("FNV dump: GetProcAddress(MiniDumpWriteDump) failed"); return; }
-  // Freeze every other thread so the dump captures the crash moment, not the state 12 s later while
-  // MiniDumpWithFullMemory serialises 3.7 GB.
-  DWORD self = GetCurrentThreadId();
-  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-  if (snap != INVALID_HANDLE_VALUE) {
-    THREADENTRY32 te = {}; te.dwSize = sizeof(te);
-    if (Thread32First(snap, &te)) {
-      do {
-        if (te.th32OwnerProcessID == GetCurrentProcessId() && te.th32ThreadID != self) {
-          HANDLE th = OpenThread(THREAD_SUSPEND_RESUME, FALSE, te.th32ThreadID);
-          if (th) { SuspendThread(th); CloseHandle(th); }
-        }
-      } while (Thread32Next(snap, &te));
-    }
-    CloseHandle(snap);
-  }
-  const char* path = "C:\\Users\\veget\\Documents\\Codex\\FNV-NX\\fnv-nx\\out\\fnv_crash.dmp";
-  HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                            FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (file == INVALID_HANDLE_VALUE) { REXSYS_ERROR("FNV dump: CreateFile failed"); return; }
-  // Fast dump: threads + stacks only (completes in the crash instant; a FullMemory dump of 3.7 GB takes
-  // ~12 s by which time the guest thread has already unwound to shutdown).
-  MINIDUMP_TYPE type = static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo |
-                                                  MiniDumpWithProcessThreadData |
-                                                  MiniDumpWithIndirectlyReferencedMemory);
-  BOOL ok = p(GetCurrentProcess(), GetCurrentProcessId(), file, type, nullptr, nullptr, nullptr);
-  CloseHandle(file);
-  REXSYS_ERROR("FNV dump: written to {} (ok={})", path, ok);
 #endif
-}
 
 bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> global_lock_locked_once,
                                      void* host_address, bool is_write) {
@@ -813,54 +738,9 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
         "Unhandled guest access violation: {} of guest 0x{:08X} (host 0x{:016X}) on thread 0x{:X}",
         is_write ? "write" : "read", virtual_address, reinterpret_cast<uintptr_t>(host_address),
         rex::thread::current_thread_id());
+#if REX_PLATFORM_SWITCH || REX_PLATFORM_WIN32  // port 193: the PC too
     DumpGuestCrashContext(virtual_membase_);
-    fnv_write_crash_dump();  // fnv-nx: full dump for WinDbg analysis
-    // fnv-nx diagnostic: is the faulting address actually committed in its heap?
-    {
-      memory::HeapAllocationInfo info = {};
-      bool ok = heap && heap->QueryRegionInfo(virtual_address, &info);
-      REXSYS_ERROR("FNV fault address heap: heap_type={} query={} base={:08X} size={:08X} state={:08X} (commit={})",
-                   ok && heap ? static_cast<int>(heap->heap_type()) : -1, ok, info.base_address,
-                   info.region_size, info.state,
-                   static_cast<int>(memory::kMemoryAllocationCommit));
-      // Map which 0x?0000000 blocks in the virtual range are actually committed.
-      for (uint32_t probe = 0x40000000u; probe < 0x80000000u; probe += 0x01000000u) {
-        memory::HeapAllocationInfo pi = {};
-        BaseHeap* ph = LookupHeap(probe);
-        bool pok = ph && ph->QueryRegionInfo(probe, &pi);
-        if (pok && (pi.state & memory::kMemoryAllocationCommit)) {
-          REXSYS_ERROR("FNV heap block {:08X}: committed base={:08X} size={:08X}", probe,
-                       pi.base_address, pi.region_size);
-        }
-      }
-    }
-    // fnv-nx diagnostic: the CRT reads a bad string pointer from guest 0x820F2A48. Dump that neighbourhood.
-    DumpGuestWords(virtual_membase_, "fnv global 0x820F2A20", 0x820F2A20, 16);
-    DumpGuestWords(virtual_membase_, "fnv low 0xD40", 0xD40, 8);
-    // fnv-nx: host return-address chain, to symbolize with llvm-pdbutil (the guest PPCContext is stale on PC because
-    // the codegen keeps registers in locals). Each entry is a host PC; its module-relative offset names the SDK helper.
-    // __builtin_return_address needs a constant depth, so the levels are unrolled.
-    {
-#if REX_PLATFORM_WIN32
-      void* frames[16] = {};
-      USHORT n = CaptureStackBackTrace(0, 16, frames, nullptr);
-      HMODULE mods[16] = {};
-      for (USHORT i = 0; i < n; ++i) {
-        char name[MAX_PATH] = {};
-        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               reinterpret_cast<LPCSTR>(frames[i]), &mods[i])) {
-          GetModuleFileNameA(mods[i], name, sizeof(name));
-        }
-        REXSYS_ERROR("  host frame {:02} {:p} ({} +0x{:X})", i, frames[i], name,
-                     uint64_t(frames[i]) - uint64_t(reinterpret_cast<uintptr_t>(mods[i])));
-      }
-#else
-      REXSYS_ERROR("Host return chain: {:p} {:p} {:p} {:p} {:p} {:p} {:p} {:p}",
-                   __builtin_return_address(0), __builtin_return_address(1), __builtin_return_address(2),
-                   __builtin_return_address(3), __builtin_return_address(4), __builtin_return_address(5),
-                   __builtin_return_address(6), __builtin_return_address(7));
 #endif
-    }
     return false;
   }
 
@@ -1175,6 +1055,14 @@ bool Memory::SetFunction(uint32_t guest_address, PPCFunc* host_function) {
   }
   auto* slot = TranslateVirtual<PPCFunc**>(table_address);
   *slot = host_function;
+#if defined(__SWITCH__)
+  // blur-nx (2026-11-17, CG-08): the indirect call sites' one-entry caches (tools/indirect_calls.py, section
+  // rex_site_cache) may hold the old function: emptied, when any was filled since the last time.
+  if (__atomic_load_n(&g_rex_site_cache_dirty, __ATOMIC_RELAXED)) {
+    __atomic_store_n(&g_rex_site_cache_dirty, 0, __ATOMIC_RELAXED);
+    for (uint64_t* p = __start_rex_site_cache; p < __stop_rex_site_cache; ++p) __atomic_store_n(p, 0, __ATOMIC_RELAXED);
+  }
+#endif
   return true;
 }
 
@@ -1270,6 +1158,27 @@ uint32_t FromPageAccess(rex::memory::PageAccess protect) {
 BaseHeap::BaseHeap() : membase_(nullptr), heap_base_(0), heap_size_(0), page_size_(0) {}
 
 BaseHeap::~BaseHeap() = default;
+
+std::atomic<uint64_t> g_page_access_generation{1};  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo): xmemory.h
+namespace {
+// sasrt-nx (2026-11-22, the base port of sasrt_rt2_readable_memo): g_page_access_generation raised when an operation
+// that can take read access starts and again when it returns, its page changes made: a readable answer a query found
+// while the operation ran (before its changes, under the heap mutex) carries a value from before the second raise, so
+// it goes with it (raised only at the start, such an answer could carry the new value and outlive the change).
+struct PageAccessChange {
+  bool on;
+  explicit PageAccessChange(bool raise = true) : on(raise) {
+    if (on)
+      g_page_access_generation.fetch_add(1, std::memory_order_acq_rel);
+  }
+  ~PageAccessChange() {
+    if (on)
+      g_page_access_generation.fetch_add(1, std::memory_order_acq_rel);
+  }
+  PageAccessChange(const PageAccessChange &) = delete;
+  PageAccessChange &operator=(const PageAccessChange &) = delete;
+};
+}  // namespace
 
 std::unique_lock<std::recursive_mutex> BaseHeap::AcquireHostPageReconcileLock() const {
   if (page_size_ >= memory_->system_page_size_) {
@@ -1529,6 +1438,7 @@ bool BaseHeap::Save(stream::ByteStream* stream) {
 }
 
 bool BaseHeap::Restore(stream::ByteStream* stream) {
+  const PageAccessChange page_access_change;  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo)
   REXSYS_DEBUG("Heap {:08X}-{:08X}", heap_base_, heap_base_ + (heap_size_ - 1));
 
   const uint32_t host_page_size = memory_->system_page_size_;
@@ -1606,6 +1516,7 @@ bool BaseHeap::Restore(stream::ByteStream* stream) {
 }
 
 void BaseHeap::Reset() {
+  const PageAccessChange page_access_change;  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo)
   // TODO(DrChat): protect pages.
   std::memset(page_table_.data(), 0, sizeof(PageEntry) * page_table_.size());
   // TODO(Triang3l): Remove access callbacks from pages if this is a physical
@@ -1651,6 +1562,9 @@ bool BaseHeap::AllocSystemHeap(uint32_t size, uint32_t alignment, uint32_t alloc
 
 bool BaseHeap::AllocFixed(uint32_t base_address, uint32_t size, uint32_t alignment,
                           uint32_t allocation_type, uint32_t protect) {
+  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo): a commit over pages already committed sets their protection (it
+  // can take read access away): the readable answers go when the new one has no read.
+  const PageAccessChange page_access_change(!(protect & memory::kMemoryProtectRead));
   alignment = rex::round_up(alignment, page_size_);
   if (base_address % alignment != 0) {
     if (base_address % page_size_ != 0) {
@@ -1692,8 +1606,7 @@ bool BaseHeap::AllocFixed(uint32_t base_address, uint32_t size, uint32_t alignme
       // Already reserved.
       REXSYS_ERROR(
           "BaseHeap::AllocFixed attempting to reserve an already reserved "
-          "range base={:08X} size={:08X} page={:08X}",
-          base_address, size, page_number << page_size_shift_);
+          "range");
       return false;
     }
     if ((allocation_type == memory::kMemoryAllocationCommit) &&
@@ -1799,6 +1712,20 @@ bool BaseHeap::AllocRange(uint32_t low_address, uint32_t high_address, uint32_t 
          base_page_number -= page_scan_stride) {
       if (page_table_[base_page_number].state != 0) {
         // Base page not free, skip to next usable page.
+        // mk9-nx (2026-10-26; port 56): past the whole region it belongs to, to the highest base whose range ends below
+        // the region (every base above it has a range that holds the region's first page, so the stride-by-stride scan
+        // ends at the same address): a match load's physical allocations stepped through tens of thousands of used
+        // pages each (the worst load frame 880 -> 350 ms on mk9-nx's console).
+        const PageEntry& used = page_table_[base_page_number];
+        if (used.region_page_count && used.base_address <= base_page_number &&
+            base_page_number < int64_t(used.base_address) + used.region_page_count) {
+          int64_t next = int64_t(used.base_address) - int64_t(page_count);
+          if (next < int64_t(low_page_number)) {
+            break;
+          }
+          next -= next % page_scan_stride;
+          base_page_number = next + page_scan_stride;  // cancel out loop logic
+        }
         continue;
       }
       // Check requested range to ensure free.
@@ -1837,6 +1764,18 @@ bool BaseHeap::AllocRange(uint32_t low_address, uint32_t high_address, uint32_t 
          base_page_number += page_scan_stride) {
       if (page_table_[base_page_number].state != 0) {
         // Base page not free, skip to next usable page.
+        // mk9-nx (2026-10-26; port 56): past the whole region it belongs to (every base inside it is used: the same
+        // result as stepping a stride at a time).
+        const PageEntry& used = page_table_[base_page_number];
+        if (used.region_page_count && uint32_t(used.base_address) <= base_page_number &&
+            base_page_number < uint32_t(used.base_address) + uint32_t(used.region_page_count)) {
+          const uint64_t next = rex::round_up(uint64_t(used.base_address) + used.region_page_count,
+                                              uint64_t(page_scan_stride));
+          if (next > max_base_page_number) {
+            break;
+          }
+          base_page_number = uint32_t(next) - page_scan_stride;  // cancel out loop logic
+        }
         continue;
       }
       // Check requested range to ensure free.
@@ -1915,6 +1854,7 @@ bool BaseHeap::AllocRange(uint32_t low_address, uint32_t high_address, uint32_t 
 }
 
 bool BaseHeap::Decommit(uint32_t address, uint32_t size) {
+  const PageAccessChange page_access_change;  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo)
   uint32_t page_count = get_page_count(size, page_size_, page_size_shift_);
   uint32_t start_page_number = (address - heap_base_) >> page_size_shift_;
   uint32_t end_page_number = start_page_number + page_count - 1;
@@ -1951,6 +1891,7 @@ bool BaseHeap::Decommit(uint32_t address, uint32_t size) {
 }
 
 bool BaseHeap::Release(uint32_t base_address, uint32_t* out_region_size) {
+  const PageAccessChange page_access_change;  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo)
   // Global critical region before heap_mutex_ - see
   // AcquireHostPageReconcileLock for why the order matters.
   auto global_lock = AcquireHostPageReconcileLock();
@@ -2013,6 +1954,7 @@ bool BaseHeap::Release(uint32_t base_address, uint32_t* out_region_size) {
 }
 
 bool BaseHeap::Protect(uint32_t address, uint32_t size, uint32_t protect, uint32_t* old_protect) {
+  const PageAccessChange page_access_change;  // sasrt-nx (2026-11-20, sasrt_rt2_readable_memo)
   if (!size) {
     REXSYS_ERROR("BaseHeap::Protect failed due to zero size");
     return false;

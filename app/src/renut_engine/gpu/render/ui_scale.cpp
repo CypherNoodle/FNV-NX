@@ -24,7 +24,6 @@
 #include "renut_engine/gpu/banjo_renut_tuning.h"
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/render/surfaces.h"
-#include "renut_engine/gpu/render/textures.h"
 
 #include "host_shaders/smaa_vs.spirv.h"
 #include "host_shaders/ui_depth_upscale_ps.spirv.h"
@@ -44,6 +43,8 @@
 #endif
 
 namespace renut::gpu {
+// render/draw.cpp (banjo-nx 2026-11-24): a resolve left in the target's image, settled as at a whole clear.
+void HandOverBeforeWholeWriteLocked(HostSurface *surface);
 namespace {
 
 struct UiScalePass {
@@ -63,14 +64,6 @@ struct UiScalePass {
   bool depth_failed = false;
 };
 UiScalePass g_pass;
-
-// FNV only: a framebuffer over the post-composite depth target, for FnvSceneDepthHandoffLocked.
-struct FnvDepthHandoffPass {
-  const HostSurface *target = nullptr;
-  uint64_t generation = 0;
-  std::unique_ptr<plume::RenderFramebuffer> framebuffer;
-};
-FnvDepthHandoffPass g_fnv_depth_handoff;
 
 plume::RenderPipeline *Pipeline(VideoState &s, plume::RenderFormat format, uint32_t filter) {
   UiScalePass &p = g_pass;
@@ -204,69 +197,10 @@ HostSurface *UiDepthAfterCompositeLocked(HostSurface *depth) {
   cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
   cmd->drawInstanced(3, 1, 0, 0);
   ++ui->writes;
+  ui->write_seq = ++g_surface_write_seq;  // blur-nx (2026-11-18): written whole now (as the colour pass below)
   RedirectDepthToUiLocked();
   banjo::renut_gpu::CountUiDepth(true);
   return ui;
-}
-
-// FNV only: the scene pass leaves its face depth in a 1280x720 resolve. The pass after the composite binds a new
-// 1280x736 depth target, initially 0 (far with FNV's reversed Z), so the hair's 0.0402 passes where the face's 0.0453
-// should have rejected it. Fill the new target from that resolve once, with the same nearest-texel depth shader the UI
-// depth upscale uses. Only the covered viewport is written; the stencil is set to 0. Caller binds its state again.
-bool FnvSceneDepthHandoffLocked(HostTexture *source, HostSurface *target) {
-  VideoState &s = State();
-  if (g_pass.depth_failed || !source || !source->texture || source->slot == kInvalidDescriptor || !target ||
-      !target->depth || !target->texture || !s.command_list)
-    return false;
-  plume::RenderPipeline *pipeline = DepthPipeline(s, target->format);
-  if (!pipeline)
-    return false;
-  if (g_fnv_depth_handoff.target != target || g_fnv_depth_handoff.generation != target->generation ||
-      !g_fnv_depth_handoff.framebuffer) {
-    g_fnv_depth_handoff.framebuffer =
-        s.device->createFramebuffer(plume::RenderFramebufferDesc(nullptr, 0, target->texture.get()));
-    g_fnv_depth_handoff.target = target;
-    g_fnv_depth_handoff.generation = target->generation;
-    if (!g_fnv_depth_handoff.framebuffer)
-      return false;
-  }
-  const uint32_t width = source->alloc_width;
-  const uint32_t height = source->alloc_height;
-  if (!width || !height)
-    return false;
-  plume::RenderCommandList *cmd = s.command_list;
-  plume::RenderTextureBarrier barriers[2];
-  uint32_t count = 0;
-  if (source->layout != plume::RenderTextureLayout::SHADER_READ) {
-    barriers[count++] = plume::RenderTextureBarrier(source->texture.get(), plume::RenderTextureLayout::SHADER_READ);
-    source->layout = plume::RenderTextureLayout::SHADER_READ;
-  }
-  if (target->layout != plume::RenderTextureLayout::DEPTH_WRITE) {
-    barriers[count++] = plume::RenderTextureBarrier(target->texture.get(), plume::RenderTextureLayout::DEPTH_WRITE);
-    target->layout = plume::RenderTextureLayout::DEPTH_WRITE;
-  }
-  if (count)
-    cmd->barriers(plume::RenderBarrierStage::GRAPHICS, nullptr, 0, barriers, count);
-  UtilityPush push{};
-  push.scale[0] = 1.0f / float(width);
-  push.scale[1] = 1.0f / float(height);
-  push.translate[0] = float(width);
-  push.translate[1] = float(height);
-  push.texture_index = source->slot;
-  push.sampler_index = kPointClampSamplerSlot;
-  cmd->setGraphicsPipelineLayout(s.utility_layout.get());
-  cmd->setGraphicsDescriptorSet(s.texture_set.get(), 0);
-  cmd->setGraphicsDescriptorSet(s.sampler_set.get(), 1);
-  cmd->setFramebuffer(g_fnv_depth_handoff.framebuffer.get());
-  if (plume::RenderFormatIsStencil(target->format))
-    cmd->clearDepthStencil(false, true, 0.0f, 0);
-  cmd->setViewports(plume::RenderViewport(0.0f, 0.0f, float(width), float(height)));
-  cmd->setScissors(plume::RenderRect(0, 0, int32_t(width), int32_t(height)));
-  cmd->setPipeline(pipeline);
-  cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
-  cmd->drawInstanced(3, 1, 0, 0);
-  ++target->writes;
-  return true;
 }
 
 bool UiScaleAfterCompositeLocked(HostSurface *surface) {
@@ -287,6 +221,10 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   const uint32_t source_slot = SurfaceSampleSlotLocked(surface);
   if (!ui || source_slot == kInvalidDescriptor)
     return false;
+  // banjo-nx (2026-11-24, banjo_renut_ui_scale_handover): the pass writes every pixel of the UI target, so a resolve
+  // left in its image (the front buffer) takes that image first, as at a whole clear. Before the framebuffer's check:
+  // the target then has another image (and generation).
+  HandOverBeforeWholeWriteLocked(ui);
   UiScalePass &p = g_pass;
   if (p.target != ui || p.target_generation != ui->generation || !p.framebuffer) {
     const plume::RenderTexture *colors[1] = {ui->texture.get()};
@@ -336,6 +274,15 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   cmd->drawInstanced(3, 1, 0, 0);
 
   ++ui->writes;  // banjo_renut_resolve_skip: the target changed
+  // blur-nx (2026-11-18, the band at the top of the race at any internal height but the display's): the pass writes the
+  // whole UI target, so it is written now, after every other view of its EDRAM. Without this its write_seq stayed at the
+  // last frame's HUD, and the HUD's first blended draw (InheritEdramBeforeDrawLocked, blur_renut_edram_inherit) took the
+  // post-processing buffers drawn over the same tiles earlier in the frame (1024x512, 512x256, 320x180 at base 000; at
+  // the console's scale, as the UI target is in handheld mode) over its top rows. On the console the composite is the
+  // newest write there. At the display's height no UI target is used, so 720 showed nothing.
+  ui->write_seq = ++g_surface_write_seq;
+  g_blur_color_write_last = ui->write_seq;
+  ui->blur_inherit_checked = g_blur_color_write_last;
   RedirectToUiSurfaceLocked();
   banjo::renut_gpu::CountUiUpscale(true);
   return true;

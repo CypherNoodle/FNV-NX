@@ -4,7 +4,6 @@
 #include "renut_engine/gpu/render/texture_layout.h"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 
 namespace renut::gpu {
@@ -137,95 +136,6 @@ void TextureFetch::Size(u32 &width, u32 &height, u32 &depth) const {
 
 u32 FormatBitsPerPixel(GpuTextureFormat format) {
   return kBitsPerPixel[u32(format) & 0x3F];
-}
-
-u32 TextureIntegerScaleBits(const TextureFetch &fetch, u32 view_swizzle, bool single_component,
-                            bool swap_red_blue) {
-  struct FormatInfo {
-    u8 component_bits[4]{};
-    bool fixed = false;
-  };
-  static constexpr std::array<FormatInfo, 64> formats = [] {
-    std::array<FormatInfo, 64> f{};
-    auto set = [&](u32 index, u8 r, u8 g, u8 b, u8 a) {
-      f[index] = {{r, g, b, a}, true};
-    };
-    set(2, 8, 0, 0, 0);
-    set(3, 5, 5, 5, 1);
-    set(4, 5, 6, 5, 0);
-    set(5, 5, 5, 6, 0);
-    set(6, 8, 8, 8, 8);
-    set(7, 10, 10, 10, 2);
-    set(8, 8, 0, 0, 0);
-    set(9, 8, 0, 0, 0);
-    set(10, 8, 8, 0, 0);
-    set(13, 16, 16, 0, 0);
-    set(14, 8, 8, 8, 8);
-    set(15, 4, 4, 4, 4);
-    set(16, 11, 11, 10, 0);
-    set(17, 10, 11, 11, 0);
-    set(21, 16, 16, 16, 16);
-    set(24, 16, 0, 0, 0);
-    set(25, 16, 16, 0, 0);
-    set(26, 16, 16, 16, 16);
-    set(49, 8, 8, 0, 0);
-    set(50, 8, 8, 8, 8);
-    set(54, 10, 10, 10, 2);
-    set(55, 11, 11, 10, 0);
-    set(56, 10, 11, 11, 0);
-    set(58, 8, 0, 0, 0);
-    set(59, 8, 0, 0, 0);
-    set(60, 8, 8, 0, 0);
-    set(62, 8, 8, 8, 8);
-    return f;
-  }();
-
-  // num_format 0 is fractional. Float, expanded and other non-fixed formats
-  // remain normalized exactly as in Xenia's FormatInfo table.
-  if ((fetch.dword[3] & 1u) == 0)
-    return 0;
-  const FormatInfo &format = formats[u32(fetch.Format()) & 0x3Fu];
-  if (!format.fixed)
-    return 0;
-
-  // Some one- and two-channel formats let the fetch swizzle select a missing
-  // component. Xenos supplies the last stored component in that case (for
-  // example, a BC4/R8 alpha fetch still samples its sole 8-bit channel).
-  u32 last_stored_component = 0;
-  for (u32 component = 1; component < 4; ++component) {
-    if (format.component_bits[component])
-      last_stored_component = component;
-  }
-
-  u32 packed = 0;
-  for (u32 output = 0; output < 4; ++output) {
-    const u32 source = (view_swizzle >> (output * 3)) & 7u;
-    if (source >= 4)
-      continue;
-    // Match SwizzleMapping(): the host view may read a one-component format in
-    // every component, and stored X/Z may be exchanged. Scaling the raw fetch
-    // swizzle here would scale the wrong channel of an asymmetric format.
-    u32 component = source;
-    if (single_component)
-      component = 0;
-    else if (swap_red_blue && (source == 0 || source == 2))
-      component ^= 2u;
-    u32 width = format.component_bits[std::min(component, last_stored_component)];
-    if (!width && single_component)
-      width = format.component_bits[last_stored_component];
-    const TextureSign sign = fetch.Sign(output);
-    if (!width || width > 16 || sign == TextureSign::Gamma)
-      continue;
-    u32 bits = width - 1;
-    if (sign == TextureSign::Signed)
-      bits |= 1u << 4;
-    packed |= bits << (output * 5);
-  }
-  return packed;
-}
-
-u32 TextureIntegerScaleBits(const TextureFetch &fetch) {
-  return TextureIntegerScaleBits(fetch, fetch.Swizzle(), false, false);
 }
 
 // BlockSizeOfGpuFormat (0x821D70A8).
