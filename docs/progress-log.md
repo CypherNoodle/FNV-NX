@@ -636,3 +636,32 @@ The PC-format `.fos` saves under `Documents/My Games/FalloutNV/Saves`
 are not Xbox 360 TU5 save containers and were not staged into the
 isolated profile. No native Switch validation was performed for this
 final run.
+
+### Rebased TU5 isolated PC Vulkan gameplay validation
+
+After the 231 `state.cpp` hooks were retargeted to registered TU5 guest
+entries, the rebased tree built cleanly. The first run
+`rebase-vulkan-doc2` reached the opening state but exposed an unbounded
+`FNV_TEMP_VK_BIND` diagnostic in a grafted plume file. That trace was
+removed; it was never a verified renderer change. The clean run is
+`out/pc_runs_ultimate/rebase-vulkan-doc3`.
+
+`rebase-vulkan-doc3.log` reports `Renderer: Vulkan on NVIDIA GeForce
+GTX 1660 SUPER`, `XEX patch applied successfully: base version: 0.0.0.3,
+new version: 0.0.5.3`, `DLC: 7 package(s) read in place`, and all 13
+scripted presses (`14:START`, `25:START`, `30:DOWN`, then `A` at 32, 35,
+50, 62, 66, 70, 74, 78, 82 and 90 s). The semicolon-separated script is
+required because the CVar parser treats commas as separators. The log
+opens all six DLC `.esm` files and their `.bsa` archives. It contains no
+`FATAL`, no `No function registered`, and stderr contains no
+`FNV_TEMP` lines.
+
+The late captures are stable from 105 s through 165 s. Against the
+validated `tu5-vulkan-doc-final5` frames, the closest match is
+`captura_016_0161s`: mean absolute RGB differences are 8.02/255 at
+105-165 s, with 5.47/255 at 90 s. This confirms the same opening Doc
+Mitchell house/gameplay state under the rebased TU5 image. The captures
+are not byte-identical to the reference run because the new timeline
+samples a different animation moment; no pixel-identical claim is made
+for this scripted gameplay comparison. No native Switch test was
+performed.
