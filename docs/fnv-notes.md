@@ -265,3 +265,26 @@ with the emulator UI before evaluating the tutorial. The normal
 local Ryujinx launcher now loads the enabled setting. The Switch
 kit keeps native BGRA as its default and offers `renut_bgra.toml`
 for a comparison on the physical console.
+
+### TU5 keyboard backdrop in Ryujinx
+
+The name-entry backdrop is correct in the isolated PC Vulkan build but
+flat in Ryujinx's Vulkan backend. The relevant pair is VS
+`B666E5B7DB29B531` and PS `86FCF0630EEC2F0E`. Disabling vertex-output
+pruning still exported locations 0–25 without giving the fragment
+program an input. The cached Maxwell programs in
+`2a106a9fd33c8a46` and `50a4d6b2bba7874e` match the programs dumped
+from Ryujinx byte for byte; both declare the interpolated input and
+contain the two IPA reads.
+
+Changing the input map from perspective (`0x0a`) to screen-linear
+(`0x0f`) was confirmed in a later Maxwell dump. Ryujinx still produced
+the same Vulkan SPIR-V byte for byte, with no varying input, and the
+background remained flat. The fault is therefore not the guest
+shader's interpolation mode, nor missing VS outputs, nor a bad DKSH
+cache entry. The isolated PC Vulkan renderer does not go through
+Ryujinx's Maxwell decoder and displays the room correctly. No native
+Switch result exists for this scene. A workaround would need to avoid
+the decoder path that drops the varying, or be fixed in Ryujinx; see
+[progress log](progress-log.md#tu5-keyboard-maxwell-dump) for the
+captures and run identifiers.
