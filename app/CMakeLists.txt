@@ -194,17 +194,16 @@ endif()
 
 
 
-# katamari-nx (2026-10-30): banjo-nx's app without the files written for N&B's addresses (its cheats and mid-asm
-# hooks, title update and DLC, the D3D hook layer of banjo-nx's PM4 renderer, its XAudio and hand-written natives, the
-# shader harvest): src/katamari_keys.cpp defines the keys of those files that the kept ones still read.
+# FNV links the shared app infrastructure and its own hooks.
 # renut-ultimate (2026-11-20, port 193): the game's name in the build stamp (src/build_stamp.cpp) and the NRO's title. A
 # port sets its own here.
-set(RENUT_GAME_NAME "Beautiful Katamari")
+set(RENUT_GAME_NAME "Fallout: New Vegas")
 
 set(RENUT_SOURCES
     src/main.cpp
     src/build_stamp.cpp  # port 193: the build stamp, the first line of every log (cmake/build_stamp.cmake)
-    src/katamari_keys.cpp
+    src/fnv_keys.cpp
+    src/fnv_loading.cpp
     src/game_menu.cpp  # blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R on the Switch, F8 on the PC)
     src/blur_small_alloc.cpp  # blur-nx (2026-11-17, #220; port 151): small C++ allocations per thread (Switch; 32 MB)
     # katamari-nx (2026-10-31): DLC packages in the "dlc" folder next to the NRO installed at start (reNut upstream's).
@@ -234,8 +233,6 @@ set(RENUT_SOURCES
     src/cpu/banjo_forms_selfcheck.cpp
     # blur-nx (2026-11-11, port 90): timings of a few processor forms at boot (blur_microbench, off).
     src/cpu/blur_microbench.cpp
-    # katamari-nx (2026-11-01): diagnostic of the game state's stage fields (katamari_diag_game_state, off).
-    src/cpu/katamari_stage_diag.cpp
     # renut-ultimate (2026-11-23): the movies (data/movie/*.wmv) by FFmpeg's WMV3 decoder, or nxvideo (NVDEC) when the
     # installer re-encoded them to H.265: vivapinata-nx's / banjo-nx's / culdcept-nx's hook at Katamari's addresses.
     src/cpu/katamari_wmv_ffmpeg.cpp
@@ -317,6 +314,10 @@ endif()
 option(BANJO_RENUT_RENDERER "Build Renut's native renderer in (banjo_renderer = renut)" ON)
 if(BANJO_RENUT_RENDERER)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/banjo_renut_gpu.cmake")
+    # fnv-nx: app/src/fnv_keys.cpp defines display_sync stubs only when the renderer is not built. The renderer's own
+    # sources live in the banjo_renut_gpu object library, so the FNV-only render paths need the define there too.
+    target_compile_definitions(renut PRIVATE FNV_RENUT_RENDERER=1)
+    target_compile_definitions(banjo_renut_gpu PRIVATE FNV_RENUT_RENDERER=1)
 endif()
 
 # The SDK compiles its own targets with these (sdk/CMakeLists.txt) but they did not reach the app's: without them GCC
@@ -329,6 +330,18 @@ foreach(_banjo_target renut renut_recomp)
         target_compile_options(${_banjo_target} PRIVATE -ffp-contract=off -fno-strict-aliasing)
     endif()
 endforeach()
+
+# fnv-nx: PC boot11 reported r1 mirror callee values differing from the caller's by exactly 0x100000000 (the guest
+# arena base), followed by an unhandled guest access violation. REX_R1_LOCAL_OFF keeps r1 in ctx (the original code)
+# instead of the local mirror that r1_local.py adds. On until a console profile justifies re-enabling the mirror.
+option(FNV_R1_LOCAL_OFF "Keep r1 in ctx instead of the local mirror" OFF)
+if(FNV_R1_LOCAL_OFF)
+    foreach(_banjo_target renut renut_recomp)
+        if(TARGET ${_banjo_target})
+            target_compile_definitions(${_banjo_target} PRIVATE REX_R1_LOCAL_OFF REX_STORE_CARDS_OFF=1)
+        endif()
+    endforeach()
+endif()
 
 # banjo-nx (masseffect-nx ships these, futari-nx measured them): the generated game code without errno bookkeeping in
 # math functions (sqrt and friends become one instruction instead of a possible libm call) and without assuming a
