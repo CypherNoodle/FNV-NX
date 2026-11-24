@@ -606,7 +606,7 @@ struct DrawRecord {
 // out; the window search drops the ones skipped when a later one matches.
 
 // Index/vertex count the ring carries for `prims` primitives of a Xenos primitive type
-// (sub_821F7618 takes a primitive count and multiplies it, mullw at +175).
+// (sub_821F75C8 takes a primitive count and multiplies it, mullw at +175).
 uint32_t CountForPrimitives(uint32_t type, uint32_t prims) {
   switch (type) {
     case 1: return prims;             // point list
@@ -981,7 +981,7 @@ std::atomic<uint64_t> g_native_records{0}, g_native_fallbacks{0}, g_native_check
 // is parsed as before. Single producer at a time (a kick: Direct3D's device is used by one thread at a time), single
 // consumer (the decoder, or the ring thread).
 //
-// Direct3D also copies packets of its own into the primary ring between kicks (sub_8263FD60: the tile select of the
+// Direct3D also copies packets of its own into the primary ring between kicks (sub_82648FC8: the tile select of the
 // next segment, 2-3 a frame), which the next kick's write pointer submits. Their hook queues them as record operations
 // (decoded there, by value: the ring's words are final once written), applied where they are in the ring.
 namespace submit {
@@ -1228,7 +1228,7 @@ const masseffect::native::ShaderEntry* ByCode(const std::vector<uint32_t>& micro
   return entry;
 }
 std::atomic<const masseffect::native::ShadersNative*> g_library{nullptr};
-// Vertex shaders seen only after Direct3D patched their microcode (sub_821FE318) are found by the
+// Vertex shaders seen only after Direct3D patched their microcode (sub_821FE250) are found by the
 // virtual part of their container (header, constant table, vertex elements); hashes shared by more
 // than one library entry are left out.
 std::unordered_map<uint64_t, const masseffect::native::ShaderEntry*> g_vs_by_virtual;
@@ -2621,7 +2621,7 @@ class NativeGraphicsSystem final : public rex::system::IGraphicsSystem {
         }
         WriteMemory(address, ((initiator >> 31) & 0x1) ? counter_.load(std::memory_order_relaxed)
                                                        : value);
-        // The D3D fence word the game's wait loop compares (sub_821FB848 / sub_821FEBE0): wake it now, not
+        // The D3D fence word the game's wait loop compares (sub_821FB720 / sub_821FEB18): wake it now, not
         // at the end of the ring segment.
         NotifyRingProgress();
         break;
@@ -6761,7 +6761,7 @@ void KickEnd() {
   if (submit::t_pending) submit::t_pending->on = false;
 }
 
-// sub_8263FD60 (r3 the device, r4 the words, r5 how many), before the original: its words as operations, queued at
+// sub_82648FC8 (r3 the device, r4 the words, r5 how many), before the original: its words as operations, queued at
 // the ring position they will have (the next kick's write pointer submits them; the decoder does not reach them
 // before). Words that are not whole packets of the record's kinds stay in the ring to be parsed.
 void RingWords(const uint8_t* base, uint32_t device, uint32_t words, uint32_t count) {

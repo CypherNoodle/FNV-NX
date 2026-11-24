@@ -773,7 +773,7 @@ void QueueCapture(DrawCapture *capture) {
 // ---------------------------------------------------------------------------
 // banjo-nx (2026-11-23, the Nutty Acres GPU work): banjo_renut_tile_twin_merge (render/draw.cpp says what is drawn)
 // ---------------------------------------------------------------------------
-// On the game thread: a tessellated draw predicated to one tile that is not the last (N&B's sea, sub_82386BF8: the
+// On the game thread: a tessellated draw predicated to one tile that is not the last (N&B's sea, sub_82389128: the
 // upper tile's draw) is held back instead of queued. The next draw, when it is the same call for another single tile
 // of the same device, goes with it as one item; anything else first queues the held one alone: another draw (here,
 // under the chain's lock, before it is queued), any other queue or wait (render_thread's before-push hook), so the

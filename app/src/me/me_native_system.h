@@ -14,7 +14,7 @@ bool Enabled();
 
 std::unique_ptr<rex::system::IGraphicsSystem> CreateGraphicsSystem();
 
-// Called on the game thread when Direct3D binds a shader object (sub_8222F850), before it patches the
+// Called on the game thread when Direct3D binds a shader object (sub_8222FB38), before it patches the
 // vertex shader: records which library entry the microcode at that physical address belongs to, so the
 // ring can identify IM_LOADs by address No-op without the native system.
 void NoteShaderObject(const uint8_t* base, uint32_t object, bool vertex);
@@ -69,14 +69,14 @@ void NoteSegmentSwitch(const uint8_t* base, uint32_t device, uint32_t depth, uin
 // address) pairs, r5 how many), around the original. KickBegin returns true when KickEnd must be called.
 bool KickBegin(const uint8_t* base, uint32_t device, uint32_t list, uint32_t count);
 void KickEnd();
-// sub_8263FD60 (r3 the device, r4 the words it copies into the primary ring, r5 how many), before the original.
+// sub_82648FC8 (r3 the device, r4 the words it copies into the primary ring, r5 how many), before the original.
 void RingWords(const uint8_t* base, uint32_t device, uint32_t words, uint32_t count);
 
 // Called by the ring thread after it writes the read pointer back: wakes the game's D3D GPU wait
-// (src/native/me_ring_wait.cpp, sub_821FEBE0).
+// (src/native/me_ring_wait.cpp, sub_821FEB18).
 void NotifyRingProgress();
 
-// banjo-nx: one iteration of the game's D3D wait for ring space (Optimization_Hook, sub_8225D370): sleeps until the
+// banjo-nx: one iteration of the game's D3D wait for ring space (Optimization_Hook, sub_8225CAA8): sleeps until the
 // ring thread makes progress the game has not seen yet, or masseffect_wait_ring_max_us (src/me/me_ring_wait.cpp).
 void WaitRingProgress();
 

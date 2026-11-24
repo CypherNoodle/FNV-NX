@@ -150,3 +150,22 @@ The first link then failed only on `sub_825944E8`, `sub_825945C0`, `sub_82594880
 this XEX and the validated FNV tree had no movie hook. That source and its app-level FFmpeg link block were removed from
 `app/CMakeLists.txt`; the SDK keeps its own FFmpeg libraries for XMA audio. This is a game-specific removal, not a
 change to the shared movie hook source.
+
+## TU5 patched-XEX codegen identity
+
+The first rebased PC run failed at `XThread::Execute - No function registered at 82C66740` because the generated tree
+came from the unpatched base XEX (`0.0.0.3`, `code=...82FD4950`, image `...83190000`). The validated FNV run generated
+from ReXGlue's patched XEX (`default.xexp`, `0.0.5.3`, `code=...82FE1350`, image `...831B0000`): the patch shifts
+guest functions by up to `0xDD50`, so base-address hooks name symbols the TU5 generator never emits.
+
+The FNV-specific fix is one reason: make the rebase generate the same TU5 identity as the validated build. A hard link
+to the validated `default.xexp` sits beside `app/assets/default.xex` (ignored game data, no copy); codegen therefore
+sees version `0.0.5.3` and the TU5 function table. The 664 base→TU5 address pairs were derived mechanically from the
+validated tree's own 62 equal-length FNV files, with zero ambiguous destinations, and applied once to the rebase's
+tracked FNV address-bearing files (1,414 occurrences). The unchanged base/VFS/renderer code around those addresses is
+untouched; only the numeric guest addresses and comments move.
+
+`app/renut_config.toml` now includes the validated TU5-only `config/renut_funcs_tu5.toml` and
+`overrides_tu5_audited.toml` instead of the base-XEX sweeps. The old `config/renut_funcs.toml` and `overrides.toml`
+remain in the tree for the base analysis record; they are no longer codegen inputs. `config/renut_hooks.toml` keeps the
+same three FNV hooks at their TU5 addresses (`822A84D0`, `822A943C`, `8255DC3C`). No generated file was hand-edited.

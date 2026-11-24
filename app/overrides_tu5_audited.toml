@@ -1,0 +1,165 @@
+# TU5 audit: only retain sweep entries registered by unassisted TU5 analysis, plus the verified 0x82DD0558 tail.
+# fnv-nx: functions found by the pointer/gap scans (tools/pointer_fixpoint.py, tools/gap_sweep.py). The evidence for
+# each entry is written next to it by those tools. The first three, found by hand from PC boot FATALs, are in
+# config/renut_funcs.toml instead.
+
+[functions]
+
+# Observed indirect target in doc5. The TU5 leaf has two local list walks,
+# returns with blr at 0x82DCE1D0/0x82DCE1E4, and ends before the next prologue.
+"0x82DCE160" = { }
+
+# Code pointers into unclaimed gaps, stored in data (vtables, callback tables) or built in code (lis/addi:
+# callbacks passed at run time), accepted by tools/pointer_fixpoint.py pass 1: the scratch listing fits
+# in the gap (or continues only into a registered function it branches to: "then the registered tail"),
+# ends in a terminator and reads no register that is undefined at a function entry. The comment says
+# where the pointer is stored ("pointer at") or built ("built at", inside the code range).
+"0x82251EC0" = { }  # 71 instructions, built at 0x82251EB0
+"0x8281FDA8" = { }  # TU5 remap of base 0x82814F90: exact 4-instruction thunk (lwz r11,0(r3); lwz r10,76(r11); mtctr r10; bctr), built at 0x82818714 (+2 more)
+"0x82878D08" = { }  # 2 instructions, pointer at 0x820A90C0  # TU5 remap from 0x8286CCC8 (same/exact_run)
+"0x829EE350" = { }  # 6 instructions, built at 0x829EF65C  # TU5 remap from 0x829E1C28 (same/exact_run)
+"0x82A8F760" = { }  # 10 instructions, built at 0x82A8F994  # TU5 remap from 0x82A83238 (same/exact_run)
+"0x82A8F7B0" = { }  # 6 instructions, built at 0x82A8F9A4  # TU5 remap from 0x82A83288 (same/exact_run)
+"0x82A8F7C8" = { }  # 6 instructions, built at 0x82A8F9AC  # TU5 remap from 0x82A832A0 (same/exact_run)
+"0x82A8F7E0" = { }  # 6 instructions, built at 0x82A8F954  # TU5 remap from 0x82A832B8 (same/exact_run)
+"0x82A8F7F8" = { }  # 6 instructions, built at 0x82A8F94C  # TU5 remap from 0x82A832D0 (same/exact_run)
+"0x82A8F810" = { }  # 6 instructions, built at 0x82A8F950  # TU5 remap from 0x82A832E8 (same/exact_run)
+"0x82CA7E70" = { }  # 4 instructions, pointer at 0x820FB150 (+2 more)
+"0x82CB4AE0" = { }  # 8 instructions, pointer at 0x820FB354 (+1 more)  # TU5 remap from 0x82CA8460 (same/exact_run)
+"0x82D248B8" = { }  # 2 instructions, pointer at 0x8212018C
+"0x82D25508" = { }  # 2 instructions, pointer at 0x82120254
+"0x82D281C8" = { }  # 11 in the gap, then the registered tail sub_82D1BDB4, pointer at 0x8211F9B4  # TU5 remap from 0x82D1BD88 (shape/exact_run)
+"0x82D2AEA0" = { }  # 2 instructions, pointer at 0x8211FA5C (+4 more)
+"0x82D2AEC8" = { }  # 2 instructions, pointer at 0x8211FA4C (+4 more)
+"0x82D2AED0" = { }  # 2 instructions, pointer at 0x8211FA6C (+4 more)
+"0x82D314E8" = { }  # 2 instructions, pointer at 0x8211FA8C (+4 more)
+"0x82D45FB8" = { }  # 6 instructions, pointer at 0x82120D9C  # TU5 remap from 0x82D39950 (same/exact_run)
+"0x82D46BF0" = { }  # 2 instructions, pointer at 0x82121790
+"0x82D59B78" = { }  # 2 instructions, pointer at 0x82125F54 (+1 more)
+"0x82D985C8" = { }  # 1 instructions, built at 0x82D84D00 (+1 more)  # TU5 remap from 0x82D8BF18 (shape/exact_run)
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 1): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+"0x82262318" = { }  # 6 instructions, gap sweep
+"0x82262438" = { }  # 6 instructions, gap sweep
+"0x82262660" = { }  # 6 instructions, gap sweep
+"0x82262A68" = { }  # 6 instructions, gap sweep
+"0x82262A98" = { }  # 6 instructions, gap sweep
+"0x82262AC8" = { }  # 6 instructions, gap sweep
+"0x824E9188" = { }  # 1 instructions, gap sweep
+"0x8262D4F8" = { }  # 1 instructions, gap sweep
+"0x827AE168" = { }  # 10 instructions, gap sweep
+"0x8295F9C8" = { }  # 2 instructions, gap sweep
+"0x82AC1530" = { }  # 8 instructions, gap sweep
+"0x82AC1588" = { }  # 5 instructions, gap sweep
+"0x82B10358" = { }  # 1 instructions, gap sweep
+"0x82DD0558" = { }  # 1 instructions, gap sweep  # TU5 remap from 0x82DC3D40 (same/exact_body)
+"0x82FBB2E8" = { }  # 1 instructions, gap sweep
+"0x82FC9850" = { }  # 1 instructions, gap sweep
+"0x82FCA178" = { }  # 1 instructions, gap sweep
+"0x82FCAA00" = { }  # 1 instructions, gap sweep
+"0x82FCAE20" = { }  # 1 instructions, gap sweep
+"0x82FCB270" = { }  # 1 instructions, gap sweep
+"0x82FCBD00" = { }  # 1 instructions, gap sweep
+"0x82FCC2A0" = { }  # 1 instructions, gap sweep
+"0x82FCDA70" = { }  # 1 instructions, gap sweep
+"0x82FCDA78" = { }  # 1 instructions, gap sweep
+"0x82FCDBD8" = { }  # 1 instructions, gap sweep
+"0x82FCDCA0" = { }  # 1 instructions, gap sweep
+"0x82FCDEC8" = { }  # 1 instructions, gap sweep
+"0x82FCE4F8" = { }  # 1 instructions, gap sweep
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 2): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+"0x8296C238" = { }  # 5 instructions, gap sweep
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 3): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 4): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 5): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 6): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 7): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 8): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 9): the scratch listing fits in the gap (or continues only into a registered tail it branches
+# to), ends in a terminator, reads no register that is undefined at a function entry. First case:
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
+
+# fnv-nx: split pieces / funclets that read a non-volatile register their parent set up. Without share_registers
+# the register-diet codegen keeps them in zeroed locals and the guest reads garbage (read_before_write.py).
+
+"0x822164D8" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x822E45D8" = { share_registers = true }  # reads f25 f26 before writing it (split piece)
+"0x82347568" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x82382AA4" = { share_registers = true }  # reads r24 before writing it (split piece)
+"0x82433218" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x8244EF80" = { share_registers = true }  # reads f28 before writing it (split piece)
+"0x824974A0" = { share_registers = true }  # reads f29 f31 before writing it (split piece)
+"0x82549260" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x8255E430" = { share_registers = true }  # reads f30 f31 before writing it (split piece)
+"0x825A9338" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x82633130" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x826449A8" = { share_registers = true }  # reads f27 f28 before writing it (split piece)
+"0x826D2780" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x826D60E8" = { share_registers = true }  # reads f25 f26 f27 before writing it (split piece)
+"0x826DF928" = { share_registers = true }  # reads f25 f28 before writing it (split piece)
+"0x826EA540" = { share_registers = true }  # reads v127 before writing it (split piece)
+"0x828031B0" = { share_registers = true }  # reads f28 before writing it (split piece)
+"0x82891680" = { share_registers = true }  # reads f26 before writing it (split piece)
+"0x828DCA80" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x828F3ECC" = { share_registers = true }  # reads r15 r31 before writing it (split piece)
+"0x829BD670" = { share_registers = true }  # reads v26 before writing it (split piece)
+"0x829BF6B8" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x829D5598" = { share_registers = true }  # reads f25 before writing it (split piece)
+"0x82A16310" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x82A6DFE8" = { share_registers = true }  # reads v125 before writing it (split piece)
+"0x82A88E38" = { share_registers = true }  # reads r18 r20 r21 r22 r24 r25 r26 r27 r28 r29 before writing it (split piece)
+"0x82ABBAE0" = { share_registers = true }  # reads f22 before writing it (split piece)
+"0x82B01B80" = { share_registers = true }  # reads v92 before writing it (split piece)
+"0x82B01DB8" = { share_registers = true }  # reads v92 before writing it (split piece)
+"0x82B2CD98" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x82BF0728" = { share_registers = true }  # reads f15 f16 before writing it (split piece)
+"0x82BF12E8" = { share_registers = true }  # reads f14 f15 before writing it (split piece)
+"0x82C53B50" = { share_registers = true }  # reads cr1 cr2 cr3 cr4 cr5 cr6 cr7 v100 v101 v102 v103 v104 v105 v106 v107 v108 v109 v110 v111 v112 v113 v114 v115 v116 v117 v118 v119 v120 v121 v122 v123 v124 v125 v126 v127 v64 v65 v66 v67 v68 v69 v70 v71 v72 v73 v74 v75 v76 v77 v78 v79 v80 v81 v82 v83 v84 v85 v86 v87 v88 v89 v90 v91 v92 v93 v94 v95 v96 v97 v98 v99 before writing it (split piece)
+"0x82C6AFBC" = { share_registers = true }  # reads r31 before writing it (split piece)  # TU5 remap from 0x82C5E874 (same/exact_body)
+"0x82C7B0C8" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82D61690" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82D63F58" = { share_registers = true }  # reads f24 f26 before writing it (split piece)
+"0x82D6EF50" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x82D95F38" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82DAAD10" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82DACBE0" = { share_registers = true }  # reads r30 before writing it (split piece)
+"0x82DAF140" = { share_registers = true }  # reads r30 before writing it (split piece)
+"0x82DB0C48" = { share_registers = true }  # reads r24 before writing it (split piece)
+"0x82DC0778" = { share_registers = true }  # reads r18 before writing it (split piece)
+"0x82DC9688" = { share_registers = true }  # reads f26 f27 f28 f29 f30 r14 r20 r23 r24 r26 before writing it (split piece)
+"0x82DE97D8" = { share_registers = true }  # reads r22 r27 before writing it (split piece)
+"0x82DF94E8" = { share_registers = true }  # reads r25 r27 r30 before writing it (split piece)
+"0x82E125B0" = { share_registers = true }  # reads r15 r18 r30 r31 before writing it (split piece)
+"0x82E1DCA0" = { share_registers = true }  # reads r24 r25 r26 before writing it (split piece)
+"0x82E28D70" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82E2C308" = { share_registers = true }  # reads r31 before writing it (split piece)
+"0x82E2D1D8" = { share_registers = true }  # reads r22 before writing it (split piece)
+"0x82E2D808" = { share_registers = true }  # reads r15 r16 r17 r18 r23 r24 r25 r27 r28 before writing it (split piece)
+"0x82E37030" = { share_registers = true }  # reads r23 r24 r25 r27 r29 before writing it (split piece)
+"0x82E3AC38" = { share_registers = true }  # reads r20 r22 r23 r24 r26 r29 r30 r31 before writing it (split piece)
+"0x82E620E8" = { share_registers = true }  # reads r26 before writing it (split piece)
+"0x82E84B00" = { share_registers = true }  # reads r22 r23 r24 r25 before writing it (split piece)

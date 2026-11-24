@@ -1,11 +1,11 @@
 // banjo-nx (2026-10-29): reNut upstream's thread slot fix (0a00f06, src/renut_engine/game/thread_slots.cpp; GPL-3.0), for
-// title update 3. sub_8220F350 is left out of the bulk localized copies (app/src/cpu/hot/localized_bulk.txt).
+// title update 3. sub_8220F608 is left out of the bulk localized copies (app/src/cpu/hot/localized_bulk.txt).
 /**
  * @file    game/thread_slots.cpp
  * @brief   N&B's thread slots, given back when their threads have exited.
  *
- * N&B keeps a table of the threads it has seen (sub_8220F350; filled in by
- * sub_823ADCB8): 27 entries of {handle, thread ID, slot} at 0x82E0BAD0, the
+ * N&B keeps a table of the threads it has seen (sub_8220F608; filled in by
+ * sub_823B0768): 27 entries of {handle, thread ID, slot} at 0x82E18178, the
  * first 6 its own threads', the other 21 given to any other thread the first
  * time it asks for its slot. Its allocator picks the thread's heap by that slot
  * (meInternalAlloc_82332A08: dword_82E0AE70[slot]). Nothing gives an entry
@@ -28,17 +28,17 @@
 
 #include "renut_engine/renut_logging.h"
 
-REX_EXTERN(__imp__sub_8220F350);  // a thread's slot, by thread ID
+REX_EXTERN(__imp__sub_8220F608);  // a thread's slot, by thread ID
 
 namespace {
 
-constexpr uint32_t kTableVa = 0x82E0BAD0;
+constexpr uint32_t kTableVa = 0x82E18178;
 constexpr uint32_t kEntrySize = 12;
 constexpr uint32_t kEntryHandleOffset = 0;
 constexpr uint32_t kEntryThreadIdOffset = 4;
 constexpr uint32_t kEntryCount = 27;
 constexpr uint32_t kFirstSharedEntry = 6;
-constexpr uint32_t kNoSlot = 27;  // what sub_8220F350 returns with the table full
+constexpr uint32_t kNoSlot = 27;  // what sub_8220F608 returns with the table full
 constexpr uint32_t kFreeThreadId = 0xFFFFFFFF;
 
 uint32_t Load32(const uint8_t *base, uint32_t va) {
@@ -69,11 +69,11 @@ uint32_t FreeExitedThreads(uint8_t *base) {
 
 } // namespace
 
-// int sub_8220F350(DWORD thread_id): the thread's slot, an entry taken for it
+// int sub_8220F608(DWORD thread_id): the thread's slot, an entry taken for it
 // the first time.
-REX_HOOK_RAW(sub_8220F350) {
+REX_HOOK_RAW(sub_8220F608) {
   const uint32_t thread_id = ctx.r3.u32;
-  __imp__sub_8220F350(ctx, base);
+  __imp__sub_8220F608(ctx, base);
   if (ctx.r3.u32 != kNoSlot)
     return;
   const uint32_t freed = FreeExitedThreads(base);
@@ -82,5 +82,5 @@ REX_HOOK_RAW(sub_8220F350) {
   if (!freed)
     return;
   ctx.r3.u64 = thread_id;
-  __imp__sub_8220F350(ctx, base);
+  __imp__sub_8220F608(ctx, base);
 }

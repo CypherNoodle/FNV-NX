@@ -1,15 +1,15 @@
 # Fallout 425307E0 / 4AC955AA loading worker and dispatcher lifecycle.
 [[midasm_hook]]
-address = 0x822A8280
+address = 0x822A84D0
 name = "fnvPublishLoadingDispatcher"
 registers = ["r3"]
 after_instruction = true
 
 [[midasm_hook]]
-address = 0x822A91E8
+address = 0x822A943C
 name = "fnvUnpublishLoadingDispatcher"
 
 [[midasm_hook]]
-address = 0x82557794
+address = 0x8255DC3C
 name = "fnvDeferLoadingFrame"
-jump_address_on_true = 0x82557798
+jump_address_on_true = 0x8255DC40

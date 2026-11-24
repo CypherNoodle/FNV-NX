@@ -4,24 +4,24 @@
 
 [functions]
 # First codegen of FNV (title 425307E0, media 4AC955AA): "Analyze: found 2 errors", both UnresolvedCall:
-#   0x82D1B300 from 0x82D19594: b 0x82D1B300
+#   0x82D1B300 from 0x82D259E4: b 0x82D1B300
 #   0x82D1B300 from 0x82D19CA4: b 0x82D1B300
 # tools/ppc_dis.py on out/renut_image.bin shows 0x82D1B300 is a one-instruction tail-branch thunk
-# (`4BFFDDC0  b 0x82D190C0`) sitting after `blr` at 0x82D1B2F4 and a padding word at 0x82D1B304. Both callers do
+# (`4BFFDDC0  b 0x82D25510`) sitting after `blr` at 0x82D2773C and a padding word at 0x82D1B304. Both callers do
 # `addi r3,r3,-36 / -32; b 0x82D1B300`: an AddRef through an adjusted `this`, the same shape as the base's
-# 0x825387E8. The target 0x82D190C0 is a real function (mflr prologue, lwarx/stwcx refcount loop), so registering the
+# 0x8253DFB8. The target 0x82D25510 is a real function (mflr prologue, lwarx/stwcx refcount loop), so registering the
 # thunk is the correct fix.
 "0x82D1B300" = { }
 
 # First PC run of the FNV build (out/pc_runs/boot1): "[FATAL] Call to invalid or unregistered function at guest
-# address 0x828F0358" a few seconds into boot, after the game's files started loading. ppc_dis.py shows a real leaf
+# address 0x828FC878" a few seconds into boot, after the game's files started loading. ppc_dis.py shows a real leaf
 # function: lis r11/r10/r9 bases, lfs f0 and f13, stfs f0, blr. It sits immediately after a `bctr` at 0x828F0354,
 # so no direct call reaches it; a scan of out/renut_image.bin finds exactly one 32-bit reference to the address, the
 # data word at 0x820068e4 (a function-pointer table). This is the class-1 shape from codegen-crash-fixes.md, section 1.
-"0x828F0358" = { }
+"0x828FC878" = { }
 
 # PC run boot8 (with --gpu_plugin=xenos): "[FATAL] Call to invalid or unregistered function at guest address
 # 0x82DC1948". ppc_dis.py shows a real leaf function (`lwz r11,0(r3)` / `li r8,0` / `lwz r9,0(r4)` / ...), sitting
-# after `li r3,0; b 0x82DC1934` with no direct caller and no 32-bit data reference or lis/addi pair in the image:
+# after `li r3,0; b 0x82DCE14C` with no direct caller and no 32-bit data reference or lis/addi pair in the image:
 # reached through a vtable or a computed pointer, the class-1 shape. Registered with the same evidence as the others.
 "0x82DC1948" = { }

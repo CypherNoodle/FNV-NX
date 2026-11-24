@@ -58,7 +58,7 @@ struct TextureFetchConstant {
 static_assert(sizeof(TextureFetchConstant) == 24);
 
 // A texture header holds the CPU addresses of its base and mip data; the
-// GPU address is what D3DDevice_SetTexture (0x821FE558) writes into the
+// GPU address is what D3DDevice_SetTexture (0x821FE490) writes into the
 // device's fetch constant: the low 29 bits, plus 4 KB for the 0xE0000000
 // (4 KB page) physical view, which starts at physical 0x1000.
 constexpr u32 CpuToGpuAddress(u32 cpu_address) {
@@ -266,14 +266,14 @@ static_assert(offsetof(Device, m_MaxAnisotropy) == 0x2A70);
 static_assert(offsetof(Device, m_ZFilter) == 0x2A8A);
 
 // CDevice-private fields Direct3D_CreateDevice initialises (byte offsets into
-// the allocation, from its decompilation at 0x82634990).
+// the allocation, from its decompilation at 0x8263DB70).
 constexpr u32 kDeviceOffsetCreationThreadId = 10888;  // GetCurrentThreadId()
 constexpr u32 kDeviceOffsetIsTitleProcess = 10892;    // KeGetCurrentProcessType() == 2
 constexpr u32 kDeviceOffsetBehaviorFlags = 22264;     // Direct3D_CreateDevice arg 4 (katamari-nx: 23980->22264)
 
 // Bound objects and viewport state in Fallout's XDK 2.0.11626 CDevice.
 // The guest entry points that establish these offsets are recorded in docs/fnv-renderer-map.md.
-constexpr u32 kDeviceOffsetVertexDeclaration = 0x2ED8;  // SetFVF at 0x827934C0.
+constexpr u32 kDeviceOffsetVertexDeclaration = 0x2ED8;  // SetFVF at 0x8279DE80.
 constexpr u32 kDeviceOffsetFvfDeclaration = 0x3050;
 constexpr u32 kDeviceOffsetFvf = 0x3140;
 constexpr u32 kDeviceOffsetIndexBuffer = 0x3144;
@@ -296,17 +296,17 @@ constexpr u32 kDeviceOffsetMinTessellationLevel = 0x2980;
 // (D3DDevice_SetPredication 0x821C9240 and SetCommandBufferPredication).
 // Bits 2i and 2i+1 run the commands in tile i's pass of predicated tiling (Z
 // and render).
-constexpr u32 kDeviceOffsetPredication = 0x3254;  // sub_82205050
+constexpr u32 kDeviceOffsetPredication = 0x3254;  // sub_82204F10
 // D3DCommandBuffer being recorded (BeginCommandBuffer sets, End clears).
-constexpr u32 kDeviceOffsetCommandBuffer = 0x35A0;  // FNV XDK 11626: 0x8220B05C, 0x8220B184, 0x8279EE50.
+constexpr u32 kDeviceOffsetCommandBuffer = 0x35A0;  // FNV XDK 11626: 0x8220AFBC, 0x8220B0E4, 0x827A9810.
 // The leading part of the device through the predication fields; a copy stands in for the
 // device when a recorded command buffer is replayed.
 constexpr u32 kDeviceSnapshotSize = 0x3260;
 static_assert(kDeviceOffsetVertexShader + 4 <= kDeviceSnapshotSize);
 static_assert(kDeviceOffsetPredication + 4 <= kDeviceSnapshotSize);
 // m_pRing the inline end of BeginVertices / BeginIndexedVertices restores.
-constexpr u32 kDeviceOffsetVerticesRingEnd = 0x3554;  // FNV EndVertices at 0x82D14858.
-// Swap bookkeeping (FNV D3DDevice_Swap at 0x82200478).
+constexpr u32 kDeviceOffsetVerticesRingEnd = 0x3554;  // FNV EndVertices at 0x82D20E88.
+// Swap bookkeeping (FNV D3DDevice_Swap at 0x822003A8).
 constexpr u32 kDeviceOffsetSwapCount = 0x4188;
 constexpr u32 kDeviceOffsetFenceTag = 0x2A9C;         // current fence tag
 constexpr u32 kDeviceOffsetSwapFenceTag = 0x2AB0;     // fence tag at the last Swap
@@ -328,7 +328,7 @@ constexpr u32 IndexBufferEndian(u32 common) {
   return (common >> 29) & 3;
 }
 
-// D3DSURFACE after its Resource header (SetSurfaceHeader 0x8263E60C).
+// D3DSURFACE after its Resource header (SetSurfaceHeader 0x82647884).
 struct SurfaceDesc {
   be_u32 SurfaceInfo;  // +0x18 RB_SURFACE_INFO: pitch 0-13, msaa 16-17
   be_u32 ColorInfo;    // +0x1C RB_COLOR_INFO / RB_DEPTH_INFO: EDRAM base, format at 16

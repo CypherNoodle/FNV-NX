@@ -294,7 +294,7 @@ constexpr u32 kVertexShaderF =
 constexpr u32 kPixelShaderF =
     u32(offsetof(d3d::Device, m_Constants) + offsetof(d3d::Constants, PixelShaderF));
 // One m_Pending bit per 4 float constants, most significant bit first
-// (SetPending_AluConstants 0x821FC1C8).
+// (SetPending_AluConstants 0x821FC0A0).
 constexpr u32 kConstantGroupBytes = 4 * 16;
 
 // What an op keeps of the device (see Op::state). The draw, clear and resolve

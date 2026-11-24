@@ -2,19 +2,19 @@
 // pool, made reachable by the PC/Switch timing.
 //
 // THE GAME
-//   Two global pools, [0x82E198D4] and [0x82E198D8], are created lazily and reset by:
-//     sub_82333388(which)  getter: if pool0 == 0, sub_823333F0(0x100000, 1); return pool[which]
-//     sub_823333F0(size,n) reset: destroy pool0 (sub_82333668 frees every block with
+//   Two global pools, [0x82E25FEC] and [0x82E25FF0], are created lazily and reset by:
+//     sub_82334FE8(which)  getter: if pool0 == 0, sub_82335050(0x100000, 1); return pool[which]
+//     sub_82335050(size,n) reset: destroy pool0 (sub_823352C8 frees every block with
 //                          meInternalFree), store 0; destroy pool1, store 0; create both again.
-//   The main thread resets them on display/movie transitions (sub_82392B60, sub_82392E80,
-//   sub_8239C318, sub_82289C30). The loader thread (F8000048: sub_822F6988 ... sub_829FF5B0 ->
-//   sub_82299800) calls the getter. Nothing makes the two exclusive.
+//   The main thread resets them on display/movie transitions (sub_82395218, sub_82395538,
+//   sub_8239EB38, sub_822892A8). The loader thread (F8000048: sub_822F7198 ... sub_82A0BAC0 ->
+//   sub_822986B0) calls the getter. Nothing makes the two exclusive.
 //
 // WHAT HAPPENS (traced: tools in banjo-nx-cpu/app-diag/src/cpu/banjo_heap_diag.cpp)
-//   main:   reset ENTER (pools 40B97000 40B99CD0) - destroys pool0 - [0x82E198D4] = 0 - destroying pool1...
+//   main:   reset ENTER (pools 40B97000 40B99CD0) - destroys pool0 - [0x82E25FEC] = 0 - destroying pool1...
 //   loader: getter sees pool0 == 0 -> reset ENTER -> pool0 == 0, skip -> pool1 != 0 -> destroys pool1 too
 //   Every block of pool1 is freed twice. The second meInternalFree cannot place the pointer
-//   (RtlSizeHeap -> -1 on all heaps), its heap lookup sub_8220F0B0 returns -1, it reads the heap
+//   (RtlSizeHeap -> -1 on all heaps), its heap lookup sub_8220F368 returns -1, it reads the heap
 //   handle through the empty entry -1 (r31 = 0): "read of guest 0x00000024". Logged twice:
 //   "ALREADY FREED (#224288 of 224290) by 82333698 thread 6 (main)" then the loader's free.
 //   When the timing is a little different the race does not crash but leaks a pool (both threads
@@ -35,12 +35,12 @@
 #include <mutex>
 
 // banjo-nx (2026-10-29): off by default on title update 3. The update guards these pools with a lock of its own
-// (0x82E198E4: the getter and the reset take it; reNut upstream's game/level_pools.cpp), which fixes this race; this
+// (0x82E25FFC: the getter and the reset take it; reNut upstream's game/level_pools.cpp), which fixes this race; this
 // host mutex taken around the reset, which then takes the game's lock, would be the other order of a thread that holds
 // the game's lock and calls the getter (a deadlock). Kept for A/B on the base.
 REXCVAR_DEFINE_BOOL(banjo_pool_lock, false, "Banjo/Fixes",
-                    "Serialize the game's resource-pool reset (sub_823333F0) and its lazy getter "
-                    "(sub_82333388): fixes the startup crash 'read of guest 0x24' (double free)")
+                    "Serialize the game's resource-pool reset (sub_82335050) and its lazy getter "
+                    "(sub_82334FE8): fixes the startup crash 'read of guest 0x24' (double free)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace {
@@ -50,20 +50,20 @@ std::recursive_mutex& PoolMutex() {
 }
 }  // namespace
 
-REX_EXTERN(__imp__sub_823333F0);
-REX_HOOK_RAW(sub_823333F0) {
+REX_EXTERN(__imp__sub_82335050);
+REX_HOOK_RAW(sub_82335050) {
   if (!REXCVAR_GET(banjo_pool_lock)) {
-    __imp__sub_823333F0(ctx, base);
+    __imp__sub_82335050(ctx, base);
     return;
   }
   std::lock_guard<std::recursive_mutex> lock(PoolMutex());
-  __imp__sub_823333F0(ctx, base);
+  __imp__sub_82335050(ctx, base);
 }
 
-REX_EXTERN(__imp__sub_82333388);
-REX_HOOK_RAW(sub_82333388) {
+REX_EXTERN(__imp__sub_82334FE8);
+REX_HOOK_RAW(sub_82334FE8) {
   if (!REXCVAR_GET(banjo_pool_lock)) {
-    __imp__sub_82333388(ctx, base);
+    __imp__sub_82334FE8(ctx, base);
     return;
   }
   std::unique_lock<std::recursive_mutex> lock(PoolMutex(), std::try_to_lock);
@@ -74,5 +74,5 @@ REX_HOOK_RAW(sub_82333388) {
                 uint32_t(ctx.lr));
     lock.lock();
   }
-  __imp__sub_82333388(ctx, base);
+  __imp__sub_82334FE8(ctx, base);
 }

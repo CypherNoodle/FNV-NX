@@ -111,7 +111,7 @@ u32 D3DDevice_GetDepthStencilSurface_hook(u32 device) {
 }
 
 // D3DVertexBuffer *GetStreamSource(D3DDevice*, UINT StreamNumber,
-//     UINT *pOffsetInBytes, UINT *pStride) [0x82636E40]: the offset is the
+//     UINT *pOffsetInBytes, UINT *pStride) [0x82640020]: the offset is the
 // stream's fetch constant address less the buffer's.
 u32 D3DDevice_GetStreamSource_hook(u32 device, u32 stream, mapped_u32 offset, mapped_u32 stride) {
   const native::Device d = native::DeviceAt(device);
@@ -224,14 +224,14 @@ void D3DDevice_EndIndexedVertices_hook(u32 device) {
 }
 
 // void D3DDevice_SetTexture(D3DDevice*, DWORD Sampler, D3DBaseTexture*,
-//     UINT64 PendingMask3) [0x821FE558]; the mask is the sampler's fetch
+//     UINT64 PendingMask3) [0x821FE490]; the mask is the sampler's fetch
 // constant bit, which the port derives from Sampler.
 void D3DDevice_SetTexture_hook(u32 device, u32 sampler, u32 texture) {
   native::SetTexture(native::DeviceAt(device), sampler, texture);
 }
 
 // void D3DDevice_SetStreamSource(D3DDevice*, UINT StreamNumber, D3DVertexBuffer*,
-//     UINT OffsetInBytes, UINT Stride, UINT64 PendingMask3) [0x821F9438]
+//     UINT OffsetInBytes, UINT Stride, UINT64 PendingMask3) [0x821F9550]
 void D3DDevice_SetStreamSource_hook(u32 device, u32 stream, u32 vertex_buffer, u32 offset,
                                     u32 stride) {
   native::SetStreamSource(native::DeviceAt(device), stream, vertex_buffer, offset, stride);
@@ -247,7 +247,7 @@ void D3DDevice_SetVertexDeclaration_hook(u32 device, u32 declaration) {
   native::SetVertexDeclaration(native::DeviceAt(device), declaration);
 }
 
-// void D3DDevice_SetViewport(D3DDevice*, const D3DVIEWPORT9*) [0x821F2090]
+// void D3DDevice_SetViewport(D3DDevice*, const D3DVIEWPORT9*) [0x821F2048]
 void D3DDevice_SetViewport_hook(u32 device, u32 viewport) {
   static const bool vplog = REXCVAR_GET(katamari_diag_viewport_log_s) > 0;
   const auto *v = vplog ? GuestPtr<const be_u32>(viewport) : nullptr;
@@ -262,7 +262,7 @@ void D3DDevice_SetViewport_hook(u32 device, u32 viewport) {
 }
 
 // void D3D::SetViewport(D3DDevice*, float X, float Y, float Width, float Height,
-//     float MinZ, float MaxZ) [0x821F2110]
+//     float MinZ, float MaxZ) [0x821F2130]
 void D3D_SetViewport_hook(u32 device, float x, float y, float width, float height, float min_z,
                           float max_z) {
   static const bool vplog = REXCVAR_GET(katamari_diag_viewport_log_s) > 0;
@@ -275,7 +275,7 @@ void D3D_SetViewport_hook(u32 device, float x, float y, float width, float heigh
   native::SetViewport(native::DeviceAt(device), x, y, width, height, min_z, max_z);
 }
 
-// void D3DDevice_SetScissorRect(D3DDevice*, const RECT*) [0x821F2368]
+// void D3DDevice_SetScissorRect(D3DDevice*, const RECT*) [0x821F2378]
 void D3DDevice_SetScissorRect_hook(u32 device, mapped_u32 rect) {
   if (!rect)
     return;
@@ -292,34 +292,34 @@ void D3DDevice_SetScissorRect_hook(u32 device, mapped_u32 rect) {
     ViewportLogAfter("SetScissorRect", device);
 }
 
-// void D3D::SetSurfaceClip(CDevice*, int, int, int, int) [0x821F2460]: the
+// void D3D::SetSurfaceClip(CDevice*, int, int, int, int) [0x821F2470]: the
 // window scissor and per-tile clip packets, nothing else.
 void D3D_SetSurfaceClip_hook(u32 /*device*/, u32, u32, u32, u32) {}
 
-// void D3DDevice_SetRenderTarget(D3DDevice*, DWORD Index, D3DSurface*) [0x82248BD0]
+// void D3DDevice_SetRenderTarget(D3DDevice*, DWORD Index, D3DSurface*) [0x82249298]
 void D3DDevice_SetRenderTarget_hook(u32 device, u32 index, u32 surface) {
   NoteSurfaceHeader(surface);  // blur-nx (2026-11-10, port 76; its key 215: blur_renut_stack_surface_headers)
   native::SetRenderTarget(native::DeviceAt(device), index, surface);
 }
 
-// void D3DDevice_SetDepthStencilSurface(D3DDevice*, D3DSurface*) [0x82248FB0]
+// void D3DDevice_SetDepthStencilSurface(D3DDevice*, D3DSurface*) [0x82249678]
 void D3DDevice_SetDepthStencilSurface_hook(u32 device, u32 surface) {
   NoteSurfaceHeader(surface);  // blur-nx (2026-11-10, port 76; its key 215: blur_renut_stack_surface_headers)
   native::SetDepthStencilSurface(native::DeviceAt(device), surface);
 }
 
-// void D3D::SetSurfaceInfo(CDevice*, D3DSurface*) [0x82248F20]
+// void D3D::SetSurfaceInfo(CDevice*, D3DSurface*) [0x822495E8]
 void D3D_SetSurfaceInfo_hook(u32 device, u32 surface) {
   native::SetSurfaceInfo(native::DeviceAt(device), surface);
 }
 
-// void D3DDevice_SetPredication(D3DDevice*, DWORD PredicationMask) [0x821F9A48]
+// void D3DDevice_SetPredication(D3DDevice*, DWORD PredicationMask) [0x821F9B60]
 void D3DDevice_SetPredication_hook(u32 device, u32 mask) {
   native::SetPredication(native::DeviceAt(device), mask);
 }
 
 // void D3DDevice_SetCommandBufferPredication(D3DDevice*, DWORD TilePredication,
-//     DWORD RunPredication) [0x826411C0]
+//     DWORD RunPredication) [0x8264A430]
 void D3DDevice_SetCommandBufferPredication_hook(u32 device, u32 tile_predication,
                                                 u32 run_predication) {
   native::SetCommandBufferPredication(native::DeviceAt(device), tile_predication,
@@ -333,18 +333,18 @@ void D3DDevice_SetShaderGPRAllocation_hook(u32 device, u32 flags, u32 vertex_cou
   native::SetShaderGPRAllocation(native::DeviceAt(device), flags, vertex_count, pixel_count);
 }
 
-// void D3D::CleanupGprAllocationSetup(CDevice*) [0x82637208]
+// void D3D::CleanupGprAllocationSetup(CDevice*) [0x826403E8]
 void D3D_CleanupGprAllocationSetup_hook(u32 device) {
   native::CleanupGprAllocationSetup(native::DeviceAt(device));
 }
 
 // void D3DDevice_SetScreenExtentQueryMode(D3DDevice*, D3DSCREENEXTENTQUERYMODE)
-// [0x826414C0]
+// [0x8264A74C]
 void D3DDevice_SetScreenExtentQueryMode_hook(u32 device, u32 mode) {
   native::SetScreenExtentQueryMode(native::DeviceAt(device), mode);
 }
 
-// void D3DDevice_UnsetAll(D3DDevice*) [0x82634C10]
+// void D3DDevice_UnsetAll(D3DDevice*) [0x8263DDF0]
 void D3DDevice_UnsetAll_hook(u32 device) {
   native::UnsetAll(native::DeviceAt(device));
 }
@@ -354,12 +354,12 @@ void D3D_ResetAllState_hook(u32 device, u32 /*skip_packets*/) {
   native::ResetAllState(native::DeviceAt(device));
 }
 
-// void D3D::InvalidateConstants(D3DDevice*) [0x82634B90]
+// void D3D::InvalidateConstants(D3DDevice*) [0x8263DD70]
 void D3D_InvalidateConstants_hook(u32 device) {
   native::InvalidateConstants(native::DeviceAt(device));
 }
 
-// void D3DDevice_BlockUntilIdle(D3DDevice*) [0x82640010] (IDA: the second
+// void D3DDevice_BlockUntilIdle(D3DDevice*) [0x8264927C] (IDA: the second
 // D3D::InvalidateConstants): waits for the device's current fence (N&B calls
 // it before releasing a device).
 void D3DDevice_BlockUntilIdle_hook(u32 device) {
@@ -446,57 +446,57 @@ bool AnswerOcclusionQuery(u32 query) {
   BANJO_RENUT_HOOK(subroutine, renut_query_get_data_##subroutine)
 
 // Render states, by their index in N&B's table (off_82E506F0).
-BANJO_RENUT_HOOK(sub_8220F508, SetRenderStateHook<10>);  // D3DDevice_SetRenderState_ZEnable  // katamari-nx: N&B sub_82635740, render state 10 setter (state tables, this game index 10)
+BANJO_RENUT_HOOK(sub_8220F508, SetRenderStateHook<10>);  // D3DDevice_SetRenderState_ZEnable  // katamari-nx: N&B sub_8263E920, render state 10 setter (state tables, this game index 10)
 BANJO_RENUT_HOOK(sub_82239A40, SetRenderStateHook<11>);  // D3DDevice_SetRenderState_ZFunc  // katamari-nx: N&B sub_821CB040, render state 11 setter (state tables, this game index 11)
-BANJO_RENUT_HOOK(sub_8222C980, SetRenderStateHook<12>);  // D3DDevice_SetRenderState_ZWriteEnable  // katamari-nx: N&B sub_82635780, render state 12 setter (state tables, this game index 12)
-BANJO_RENUT_HOOK(sub_82798A78, SetRenderStateHook<13>);  // D3DDevice_SetRenderState_FillMode  // katamari-nx: N&B sub_8225D148, render state 13 setter (state tables, this game index 13)
-BANJO_RENUT_HOOK(sub_8221B820, SetRenderStateHook<14>);  // D3DDevice_SetRenderState_CullMode  // katamari-nx: N&B sub_8225D168, render state 14 setter (state tables, this game index 14)
-BANJO_RENUT_HOOK(sub_822301A8, SetRenderStateHook<15>);  // D3DDevice_SetRenderState_AlphaBlendEnable  // katamari-nx: N&B sub_821F9748, render state 15 setter (state tables, this game index 15)
-BANJO_RENUT_HOOK(sub_82798DC8, SetRenderStateHook<16>);  // D3DDevice_SetRenderState_SeparateAlphaBlendEnable  // katamari-nx: N&B sub_821F96C0, render state 16 setter (state tables, this game index 16)
-BANJO_RENUT_HOOK(sub_82798E98, SetRenderStateHook<17>);  // D3DDevice_SetRenderState_BlendFactor  // katamari-nx: N&B sub_8223D118, render state 17 setter (state tables, this game index 17)
-BANJO_RENUT_HOOK(sub_82798B58, SetRenderStateHook<18>);  // D3DDevice_SetRenderState_SrcBlend  // katamari-nx: N&B sub_821FF1D0, render state 18 setter (state tables, this game index 18)
-BANJO_RENUT_HOOK(sub_82798BE8, SetRenderStateHook<19>);  // D3DDevice_SetRenderState_DestBlend  // katamari-nx: N&B sub_821FF8D8, render state 19 setter (state tables, this game index 19)
-BANJO_RENUT_HOOK(sub_82798AC8, SetRenderStateHook<20>);  // D3DDevice_SetRenderState_BlendOp  // katamari-nx: N&B sub_821F54F0, render state 20 setter (state tables, this game index 20)
-BANJO_RENUT_HOOK(sub_82798CE8, SetRenderStateHook<21>);  // D3DDevice_SetRenderState_SrcBlendAlpha  // katamari-nx: N&B sub_82235CD8, render state 21 setter (state tables, this game index 21)
+BANJO_RENUT_HOOK(sub_8222C980, SetRenderStateHook<12>);  // D3DDevice_SetRenderState_ZWriteEnable  // katamari-nx: N&B sub_8263E960, render state 12 setter (state tables, this game index 12)
+BANJO_RENUT_HOOK(sub_82798A78, SetRenderStateHook<13>);  // D3DDevice_SetRenderState_FillMode  // katamari-nx: N&B sub_8225C880, render state 13 setter (state tables, this game index 13)
+BANJO_RENUT_HOOK(sub_8221B820, SetRenderStateHook<14>);  // D3DDevice_SetRenderState_CullMode  // katamari-nx: N&B sub_8225C8A0, render state 14 setter (state tables, this game index 14)
+BANJO_RENUT_HOOK(sub_822301A8, SetRenderStateHook<15>);  // D3DDevice_SetRenderState_AlphaBlendEnable  // katamari-nx: N&B sub_821F9860, render state 15 setter (state tables, this game index 15)
+BANJO_RENUT_HOOK(sub_82798DC8, SetRenderStateHook<16>);  // D3DDevice_SetRenderState_SeparateAlphaBlendEnable  // katamari-nx: N&B sub_821F97D8, render state 16 setter (state tables, this game index 16)
+BANJO_RENUT_HOOK(sub_82798E98, SetRenderStateHook<17>);  // D3DDevice_SetRenderState_BlendFactor  // katamari-nx: N&B sub_8223D558, render state 17 setter (state tables, this game index 17)
+BANJO_RENUT_HOOK(sub_82798B58, SetRenderStateHook<18>);  // D3DDevice_SetRenderState_SrcBlend  // katamari-nx: N&B sub_821FF108, render state 18 setter (state tables, this game index 18)
+BANJO_RENUT_HOOK(sub_82798BE8, SetRenderStateHook<19>);  // D3DDevice_SetRenderState_DestBlend  // katamari-nx: N&B sub_821FF810, render state 19 setter (state tables, this game index 19)
+BANJO_RENUT_HOOK(sub_82798AC8, SetRenderStateHook<20>);  // D3DDevice_SetRenderState_BlendOp  // katamari-nx: N&B sub_821F5458, render state 20 setter (state tables, this game index 20)
+BANJO_RENUT_HOOK(sub_82798CE8, SetRenderStateHook<21>);  // D3DDevice_SetRenderState_SrcBlendAlpha  // katamari-nx: N&B sub_82236038, render state 21 setter (state tables, this game index 21)
 BANJO_RENUT_HOOK(sub_82798D58, SetRenderStateHook<22>);  // D3DDevice_SetRenderState_DestBlendAlpha  // katamari-nx: N&B sub_821EFB00, render state 22 setter (state tables, this game index 22)
 BANJO_RENUT_HOOK(sub_82798C78, SetRenderStateHook<23>);  // D3DDevice_SetRenderState_BlendOpAlpha  // katamari-nx: N&B sub_821EE830, render state 23 setter (state tables, this game index 23)
-BANJO_RENUT_HOOK(sub_8221B8E0, SetRenderStateHook<24>);  // D3DDevice_SetRenderState_AlphaTestEnable  // katamari-nx: N&B sub_82635498, render state 24 setter (state tables, this game index 24)
-BANJO_RENUT_HOOK(sub_82227458, SetRenderStateHook<25>);  // D3DDevice_SetRenderState_AlphaRef  // katamari-nx: N&B sub_82635550, render state 25 setter (state tables, this game index 25)
-BANJO_RENUT_HOOK(sub_82227390, SetRenderStateHook<26>);  // D3DDevice_SetRenderState_AlphaFunc  // katamari-nx: N&B sub_826355B8, render state 26 setter (state tables, this game index 26)
-BANJO_RENUT_HOOK(sub_82239A68, SetRenderStateHook<27>);  // D3DDevice_SetRenderState_StencilEnable  // katamari-nx: N&B sub_826357C0, render state 27 setter (state tables, this game index 27)
-BANJO_RENUT_HOOK(sub_827990A0, SetRenderStateHook<28>);  // D3DDevice_SetRenderState_TwoSidedStencilMode  // katamari-nx: N&B sub_82635800, render state 28 setter (state tables, this game index 28)
-BANJO_RENUT_HOOK(sub_821FE038, SetRenderStateHook<29>);  // D3DDevice_SetRenderState_StencilFail  // katamari-nx: N&B sub_82635868, render state 29 setter (state tables, this game index 29)
+BANJO_RENUT_HOOK(sub_8221B8E0, SetRenderStateHook<24>);  // D3DDevice_SetRenderState_AlphaTestEnable  // katamari-nx: N&B sub_8263E678, render state 24 setter (state tables, this game index 24)
+BANJO_RENUT_HOOK(sub_82227458, SetRenderStateHook<25>);  // D3DDevice_SetRenderState_AlphaRef  // katamari-nx: N&B sub_8263E730, render state 25 setter (state tables, this game index 25)
+BANJO_RENUT_HOOK(sub_82227390, SetRenderStateHook<26>);  // D3DDevice_SetRenderState_AlphaFunc  // katamari-nx: N&B sub_8263E798, render state 26 setter (state tables, this game index 26)
+BANJO_RENUT_HOOK(sub_82239A68, SetRenderStateHook<27>);  // D3DDevice_SetRenderState_StencilEnable  // katamari-nx: N&B sub_8263E9A0, render state 27 setter (state tables, this game index 27)
+BANJO_RENUT_HOOK(sub_827990A0, SetRenderStateHook<28>);  // D3DDevice_SetRenderState_TwoSidedStencilMode  // katamari-nx: N&B sub_8263E9E0, render state 28 setter (state tables, this game index 28)
+BANJO_RENUT_HOOK(sub_821FE038, SetRenderStateHook<29>);  // D3DDevice_SetRenderState_StencilFail  // katamari-nx: N&B sub_8263EA48, render state 29 setter (state tables, this game index 29)
 BANJO_RENUT_HOOK(sub_821FE158, SetRenderStateHook<30>);  // D3DDevice_SetRenderState_StencilZFail  // katamari-nx: N&B sub_826358A0, render state 30 setter (state tables, this game index 30)
 BANJO_RENUT_HOOK(sub_821FE060, SetRenderStateHook<31>);  // D3DDevice_SetRenderState_StencilPass  // katamari-nx: N&B sub_826358D8, render state 31 setter (state tables, this game index 31)
 BANJO_RENUT_HOOK(sub_822391B8, SetRenderStateHook<32>);  // D3DDevice_SetRenderState_StencilFunc  // katamari-nx: N&B sub_82635838, render state 32 setter (state tables, this game index 32)
-BANJO_RENUT_HOOK(sub_822391D8, SetRenderStateHook<33>);  // D3DDevice_SetRenderState_StencilRef  // katamari-nx: N&B sub_826359D8, render state 33 setter (state tables, this game index 33)
-BANJO_RENUT_HOOK(sub_822392C0, SetRenderStateHook<34>);  // D3DDevice_SetRenderState_StencilMask  // katamari-nx: N&B sub_826359F8, render state 34 setter (state tables, this game index 34)
-BANJO_RENUT_HOOK(sub_821FCC78, SetRenderStateHook<35>);  // D3DDevice_SetRenderState_StencilWriteMask  // katamari-nx: N&B sub_82635A18, render state 35 setter (state tables, this game index 35)
+BANJO_RENUT_HOOK(sub_822391D8, SetRenderStateHook<33>);  // D3DDevice_SetRenderState_StencilRef  // katamari-nx: N&B sub_8263EBB8, render state 33 setter (state tables, this game index 33)
+BANJO_RENUT_HOOK(sub_822392C0, SetRenderStateHook<34>);  // D3DDevice_SetRenderState_StencilMask  // katamari-nx: N&B sub_8263EBD8, render state 34 setter (state tables, this game index 34)
+BANJO_RENUT_HOOK(sub_821FCC78, SetRenderStateHook<35>);  // D3DDevice_SetRenderState_StencilWriteMask  // katamari-nx: N&B sub_8263EBF8, render state 35 setter (state tables, this game index 35)
 BANJO_RENUT_HOOK(sub_82799148, SetRenderStateHook<36>);  // D3DDevice_SetRenderState_CCWStencilFail  // katamari-nx: N&B sub_82635938, render state 36 setter (state tables, this game index 36)
 BANJO_RENUT_HOOK(sub_82799180, SetRenderStateHook<37>);  // D3DDevice_SetRenderState_CCWStencilZFail  // katamari-nx: N&B sub_82635970, render state 37 setter (state tables, this game index 37)
 BANJO_RENUT_HOOK(sub_827991B8, SetRenderStateHook<38>);  // D3DDevice_SetRenderState_CCWStencilPass  // katamari-nx: N&B sub_826359A8, render state 38 setter (state tables, this game index 38)
 BANJO_RENUT_HOOK(sub_82799118, SetRenderStateHook<39>);  // D3DDevice_SetRenderState_CCWStencilFunc  // katamari-nx: N&B sub_82635908, render state 39 setter (state tables, this game index 39)
-BANJO_RENUT_HOOK(sub_82799200, SetRenderStateHook<40>);  // D3DDevice_SetRenderState_CCWStencilRef  // katamari-nx: N&B sub_82635A38, render state 40 setter (state tables, this game index 40)
-BANJO_RENUT_HOOK(sub_82799220, SetRenderStateHook<41>);  // D3DDevice_SetRenderState_CCWStencilMask  // katamari-nx: N&B sub_82635A58, render state 41 setter (state tables, this game index 41)
-BANJO_RENUT_HOOK(sub_82799240, SetRenderStateHook<42>);  // D3DDevice_SetRenderState_CCWStencilWriteMask  // katamari-nx: N&B sub_82635A78, render state 42 setter (state tables, this game index 42)
-BANJO_RENUT_HOOK(sub_82239E68, SetRenderStateHook<43>);  // D3DDevice_SetRenderState_ClipPlaneEnable  // katamari-nx: N&B sub_8225D188, render state 43 setter (state tables, this game index 43)
-BANJO_RENUT_HOOK(sub_827993D0, SetRenderStateHook<44>);  // D3DDevice_SetRenderState_PointSize  // katamari-nx: N&B sub_82635CC0, render state 44 setter (state tables, this game index 44)
-BANJO_RENUT_HOOK(sub_82799428, SetRenderStateHook<45>);  // D3DDevice_SetRenderState_PointSizeMin  // katamari-nx: N&B sub_82635D20, render state 45 setter (state tables, this game index 45)
-BANJO_RENUT_HOOK(sub_827993C0, SetRenderStateHook<46>);  // D3DDevice_SetRenderState_PointSpriteEnable  // katamari-nx: N&B sub_82635CB0, render state 46 setter (state tables, this game index 46)
-BANJO_RENUT_HOOK(sub_82799478, SetRenderStateHook<47>);  // D3DDevice_SetRenderState_PointSizeMax  // katamari-nx: N&B sub_822371C0, render state 47 setter (state tables, this game index 47)
-BANJO_RENUT_HOOK(sub_82799350, SetRenderStateHook<48>);  // D3DDevice_SetRenderState_MultiSampleAntiAlias  // katamari-nx: N&B sub_82635B98, render state 48 setter (state tables, this game index 48)
-BANJO_RENUT_HOOK(sub_82799380, SetRenderStateHook<49>);  // D3DDevice_SetRenderState_MultiSampleMask  // katamari-nx: N&B sub_82635BC8, render state 49 setter (state tables, this game index 49)
-BANJO_RENUT_HOOK(sub_8279A658, SetRenderStateHook<50>);  // D3DDevice_SetRenderState_ScissorTestEnable  // katamari-nx: N&B sub_82635AA8, render state 50 setter (state tables, this game index 50)
-BANJO_RENUT_HOOK(sub_82799278, SetRenderStateHook<51>);  // D3DDevice_SetRenderState_SlopeScaleDepthBias  // katamari-nx: N&B sub_82635AC0, render state 51 setter (state tables, this game index 51)
+BANJO_RENUT_HOOK(sub_82799200, SetRenderStateHook<40>);  // D3DDevice_SetRenderState_CCWStencilRef  // katamari-nx: N&B sub_8263EC18, render state 40 setter (state tables, this game index 40)
+BANJO_RENUT_HOOK(sub_82799220, SetRenderStateHook<41>);  // D3DDevice_SetRenderState_CCWStencilMask  // katamari-nx: N&B sub_8263EC38, render state 41 setter (state tables, this game index 41)
+BANJO_RENUT_HOOK(sub_82799240, SetRenderStateHook<42>);  // D3DDevice_SetRenderState_CCWStencilWriteMask  // katamari-nx: N&B sub_8263EC58, render state 42 setter (state tables, this game index 42)
+BANJO_RENUT_HOOK(sub_82239E68, SetRenderStateHook<43>);  // D3DDevice_SetRenderState_ClipPlaneEnable  // katamari-nx: N&B sub_8225C8C0, render state 43 setter (state tables, this game index 43)
+BANJO_RENUT_HOOK(sub_827993D0, SetRenderStateHook<44>);  // D3DDevice_SetRenderState_PointSize  // katamari-nx: N&B sub_8263EEA0, render state 44 setter (state tables, this game index 44)
+BANJO_RENUT_HOOK(sub_82799428, SetRenderStateHook<45>);  // D3DDevice_SetRenderState_PointSizeMin  // katamari-nx: N&B sub_8263EF00, render state 45 setter (state tables, this game index 45)
+BANJO_RENUT_HOOK(sub_827993C0, SetRenderStateHook<46>);  // D3DDevice_SetRenderState_PointSpriteEnable  // katamari-nx: N&B sub_8263EE90, render state 46 setter (state tables, this game index 46)
+BANJO_RENUT_HOOK(sub_82799478, SetRenderStateHook<47>);  // D3DDevice_SetRenderState_PointSizeMax  // katamari-nx: N&B sub_82237520, render state 47 setter (state tables, this game index 47)
+BANJO_RENUT_HOOK(sub_82799350, SetRenderStateHook<48>);  // D3DDevice_SetRenderState_MultiSampleAntiAlias  // katamari-nx: N&B sub_8263ED78, render state 48 setter (state tables, this game index 48)
+BANJO_RENUT_HOOK(sub_82799380, SetRenderStateHook<49>);  // D3DDevice_SetRenderState_MultiSampleMask  // katamari-nx: N&B sub_8263EDA8, render state 49 setter (state tables, this game index 49)
+BANJO_RENUT_HOOK(sub_8279A658, SetRenderStateHook<50>);  // D3DDevice_SetRenderState_ScissorTestEnable  // katamari-nx: N&B sub_8263EC88, render state 50 setter (state tables, this game index 50)
+BANJO_RENUT_HOOK(sub_82799278, SetRenderStateHook<51>);  // D3DDevice_SetRenderState_SlopeScaleDepthBias  // katamari-nx: N&B sub_8263ECA0, render state 51 setter (state tables, this game index 51)
 BANJO_RENUT_HOOK(sub_82207448, SetRenderStateHook<52>);  // D3DDevice_SetRenderState_DepthBias  // katamari-nx: N&B sub_821CAFA8, render state 52 setter (state tables, this game index 52)
 BANJO_RENUT_HOOK(sub_82230638, SetRenderStateHook<53>);  // D3DDevice_SetRenderState_ColorWriteEnable  // katamari-nx: N&B sub_821CAF70, render state 53 setter (state tables, this game index 53)
-BANJO_RENUT_HOOK(sub_82246DB8, SetRenderStateHook<54>);  // D3DDevice_SetRenderState_ColorWriteEnable1  // katamari-nx: N&B sub_82635BF0, render state 54 setter (state tables, this game index 54)
-BANJO_RENUT_HOOK(sub_82246EB0, SetRenderStateHook<55>);  // D3DDevice_SetRenderState_ColorWriteEnable2  // katamari-nx: N&B sub_82635C30, render state 55 setter (state tables, this game index 55)
-BANJO_RENUT_HOOK(sub_82246E78, SetRenderStateHook<56>);  // D3DDevice_SetRenderState_ColorWriteEnable3  // katamari-nx: N&B sub_82635C70, render state 56 setter (state tables, this game index 56)
-BANJO_RENUT_HOOK(sub_82799908, SetRenderStateHook<57>);  // D3DDevice_SetRenderState_TessellationMode  // katamari-nx: N&B sub_826363C8, render state 57 setter (state tables, this game index 57)
-BANJO_RENUT_HOOK(sub_82799898, SetRenderStateHook<58>);  // D3DDevice_SetRenderState_MinTessellationLevel  // katamari-nx: N&B sub_82636358, render state 58 setter (state tables, this game index 58)
-BANJO_RENUT_HOOK(sub_827998D0, SetRenderStateHook<59>);  // D3DDevice_SetRenderState_MaxTessellationLevel  // katamari-nx: N&B sub_82636390, render state 59 setter (state tables, this game index 59)
-BANJO_RENUT_HOOK(sub_827994C8, SetRenderStateHook<60>);  // D3DDevice_SetRenderState_Wrap0  // katamari-nx: N&B sub_82635D88, render state 60 setter (state tables, this game index 60)
+BANJO_RENUT_HOOK(sub_82246DB8, SetRenderStateHook<54>);  // D3DDevice_SetRenderState_ColorWriteEnable1  // katamari-nx: N&B sub_8263EDD0, render state 54 setter (state tables, this game index 54)
+BANJO_RENUT_HOOK(sub_82246EB0, SetRenderStateHook<55>);  // D3DDevice_SetRenderState_ColorWriteEnable2  // katamari-nx: N&B sub_8263EE10, render state 55 setter (state tables, this game index 55)
+BANJO_RENUT_HOOK(sub_82246E78, SetRenderStateHook<56>);  // D3DDevice_SetRenderState_ColorWriteEnable3  // katamari-nx: N&B sub_8263EE50, render state 56 setter (state tables, this game index 56)
+BANJO_RENUT_HOOK(sub_82799908, SetRenderStateHook<57>);  // D3DDevice_SetRenderState_TessellationMode  // katamari-nx: N&B sub_8263F5A8, render state 57 setter (state tables, this game index 57)
+BANJO_RENUT_HOOK(sub_82799898, SetRenderStateHook<58>);  // D3DDevice_SetRenderState_MinTessellationLevel  // katamari-nx: N&B sub_8263F538, render state 58 setter (state tables, this game index 58)
+BANJO_RENUT_HOOK(sub_827998D0, SetRenderStateHook<59>);  // D3DDevice_SetRenderState_MaxTessellationLevel  // katamari-nx: N&B sub_8263F570, render state 59 setter (state tables, this game index 59)
+BANJO_RENUT_HOOK(sub_827994C8, SetRenderStateHook<60>);  // D3DDevice_SetRenderState_Wrap0  // katamari-nx: N&B sub_8263EF68, render state 60 setter (state tables, this game index 60)
 BANJO_RENUT_HOOK(sub_827994E8, SetRenderStateHook<61>);  // D3DDevice_SetRenderState_Wrap1  // katamari-nx: N&B sub_82635DA8, render state 61 setter (state tables, this game index 61)
 BANJO_RENUT_HOOK(sub_82799510, SetRenderStateHook<62>);  // D3DDevice_SetRenderState_Wrap2  // katamari-nx: N&B sub_82635DD0, render state 62 setter (state tables, this game index 62)
 BANJO_RENUT_HOOK(sub_82799538, SetRenderStateHook<63>);  // D3DDevice_SetRenderState_Wrap3  // katamari-nx: N&B sub_82635DF8, render state 63 setter (state tables, this game index 63)
@@ -513,79 +513,79 @@ BANJO_RENUT_HOOK(sub_827996B8, SetRenderStateHook<73>);  // D3DDevice_SetRenderS
 BANJO_RENUT_HOOK(sub_827996E0, SetRenderStateHook<74>);  // D3DDevice_SetRenderState_Wrap14  // katamari-nx: N&B sub_82635FA0, render state 74 setter (state tables, this game index 74)
 BANJO_RENUT_HOOK(sub_82799708, SetRenderStateHook<75>);  // D3DDevice_SetRenderState_Wrap15  // katamari-nx: N&B sub_82635FC8, render state 75 setter (state tables, this game index 75)
 BANJO_RENUT_HOOK(sub_82799828, SetRenderStateHook<76>);  // D3DDevice_SetRenderState_ViewportEnable  // katamari-nx: N&B sub_821D53E8, render state 76 setter (state tables, this game index 76)
-BANJO_RENUT_HOOK(sub_8221B980, SetRenderStateHook<77>);  // D3DDevice_SetRenderState_HighPrecisionBlendEnable  // katamari-nx: N&B sub_826360F8, render state 77 setter (state tables, this game index 77)
+BANJO_RENUT_HOOK(sub_8221B980, SetRenderStateHook<77>);  // D3DDevice_SetRenderState_HighPrecisionBlendEnable  // katamari-nx: N&B sub_8263F2D8, render state 77 setter (state tables, this game index 77)
 BANJO_RENUT_HOOK(sub_82236AA8, SetRenderStateHook<78>);  // D3DDevice_SetRenderState_HighPrecisionBlendEnable1  // katamari-nx: N&B sub_82636190, render state 78 setter (state tables, this game index 78)
 BANJO_RENUT_HOOK(sub_8220C960, SetRenderStateHook<79>);  // D3DDevice_SetRenderState_HighPrecisionBlendEnable2  // katamari-nx: N&B sub_82636228, render state 79 setter (state tables, this game index 79)
 BANJO_RENUT_HOOK(sub_82236A18, SetRenderStateHook<80>);  // D3DDevice_SetRenderState_HighPrecisionBlendEnable3  // katamari-nx: N&B sub_826362C0, render state 80 setter (state tables, this game index 80)
-BANJO_RENUT_HOOK(sub_82799940, SetRenderStateHook<81>);  // D3DDevice_SetRenderState_HalfPixelOffset  // katamari-nx: N&B sub_82636400, render state 81 setter (state tables, this game index 81)
-BANJO_RENUT_HOOK(sub_82799978, SetRenderStateHook<82>);  // D3DDevice_SetRenderState_PrimitiveResetEnable  // katamari-nx: N&B sub_82636438, render state 82 setter (state tables, this game index 82)
-BANJO_RENUT_HOOK(sub_827999A8, SetRenderStateHook<83>);  // D3DDevice_SetRenderState_PrimitiveResetIndex  // katamari-nx: N&B sub_82636468, render state 83 setter (state tables, this game index 83)
-BANJO_RENUT_HOOK(sub_827999D0, SetRenderStateHook<84>);  // D3DDevice_SetRenderState_AlphaToMaskEnable  // katamari-nx: N&B sub_82636490, render state 84 setter (state tables, this game index 84)
-BANJO_RENUT_HOOK(sub_82799A00, SetRenderStateHook<85>);  // D3DDevice_SetRenderState_AlphaToMaskOffsets  // katamari-nx: N&B sub_826364C0, render state 85 setter (state tables, this game index 85)
-BANJO_RENUT_HOOK(sub_82799A28, SetRenderStateHook<86>);  // D3DDevice_SetRenderState_GuardBand_X  // katamari-nx: N&B sub_826364E8, render state 86 setter (state tables, this game index 86)
-BANJO_RENUT_HOOK(sub_82799A58, SetRenderStateHook<87>);  // D3DDevice_SetRenderState_GuardBand_Y  // katamari-nx: N&B sub_82636518, render state 87 setter (state tables, this game index 87)
-BANJO_RENUT_HOOK(sub_82799A88, SetRenderStateHook<88>);  // D3DDevice_SetRenderState_DiscardBand_X  // katamari-nx: N&B sub_82636548, render state 88 setter (state tables, this game index 88)
-BANJO_RENUT_HOOK(sub_82799AB0, SetRenderStateHook<89>);  // D3DDevice_SetRenderState_DiscardBand_Y  // katamari-nx: N&B sub_82636570, render state 89 setter (state tables, this game index 89)
-BANJO_RENUT_HOOK(sub_82799B20, SetRenderStateHook<90>);  // D3DDevice_SetRenderState_HiStencilEnable  // katamari-nx: N&B sub_826365E0, render state 90 setter (state tables, this game index 90)
-BANJO_RENUT_HOOK(sub_82799B50, SetRenderStateHook<91>);  // D3DDevice_SetRenderState_HiStencilWriteEnable  // katamari-nx: N&B sub_82636610, render state 91 setter (state tables, this game index 91)
-BANJO_RENUT_HOOK(sub_82799B80, SetRenderStateHook<92>);  // D3DDevice_SetRenderState_HiStencilFunc  // katamari-nx: N&B sub_82636640, render state 92 setter (state tables, this game index 92)
-BANJO_RENUT_HOOK(sub_82799BB0, SetRenderStateHook<93>);  // D3DDevice_SetRenderState_HiStencilRef  // katamari-nx: N&B sub_82636670, render state 93 setter (state tables, this game index 93)
-BANJO_RENUT_HOOK(sub_82799BD0, SetRenderStateHook<94>);  // D3DDevice_SetRenderState_PresentInterval  // katamari-nx: N&B sub_82636690, render state 94 setter (state tables, this game index 94)
-BANJO_RENUT_HOOK(sub_82799BE0, SetRenderStateHook<95>);  // D3DDevice_SetRenderState_PresentImmediateThreshold  // katamari-nx: N&B sub_826366A0, render state 95 setter (state tables, this game index 95)
-BANJO_RENUT_HOOK(sub_82799AE0, SetRenderStateHook<96>);  // D3DDevice_SetRenderState_HiZEnable  // katamari-nx: N&B sub_826365A0, render state 96 setter (state tables, this game index 96)
-BANJO_RENUT_HOOK(sub_821F5848, SetRenderStateHook<97>);  // D3DDevice_SetRenderState_HiZWriteEnable  // katamari-nx: N&B sub_82257938, render state 97 setter (state tables, this game index 97)
-BANJO_RENUT_HOOK(sub_82798F98, SetRenderStateHook<98>);  // D3DDevice_SetRenderState_LastPixel  // katamari-nx: N&B sub_82635660, render state 98 setter (state tables, this game index 98)
-BANJO_RENUT_HOOK(sub_82798FD0, SetRenderStateHook<99>);  // D3DDevice_SetRenderState_LineWidth  // katamari-nx: N&B sub_82635698, render state 99 setter (state tables, this game index 99)
-BANJO_RENUT_HOOK(sub_82799040, SetRenderStateHook<100>);  // D3DDevice_SetRenderState_Buffer2Frames  // katamari-nx: N&B sub_82635710, render state 100 setter (state tables, this game index 100)
+BANJO_RENUT_HOOK(sub_82799940, SetRenderStateHook<81>);  // D3DDevice_SetRenderState_HalfPixelOffset  // katamari-nx: N&B sub_8263F5E0, render state 81 setter (state tables, this game index 81)
+BANJO_RENUT_HOOK(sub_82799978, SetRenderStateHook<82>);  // D3DDevice_SetRenderState_PrimitiveResetEnable  // katamari-nx: N&B sub_8263F618, render state 82 setter (state tables, this game index 82)
+BANJO_RENUT_HOOK(sub_827999A8, SetRenderStateHook<83>);  // D3DDevice_SetRenderState_PrimitiveResetIndex  // katamari-nx: N&B sub_8263F648, render state 83 setter (state tables, this game index 83)
+BANJO_RENUT_HOOK(sub_827999D0, SetRenderStateHook<84>);  // D3DDevice_SetRenderState_AlphaToMaskEnable  // katamari-nx: N&B sub_8263F670, render state 84 setter (state tables, this game index 84)
+BANJO_RENUT_HOOK(sub_82799A00, SetRenderStateHook<85>);  // D3DDevice_SetRenderState_AlphaToMaskOffsets  // katamari-nx: N&B sub_8263F6A0, render state 85 setter (state tables, this game index 85)
+BANJO_RENUT_HOOK(sub_82799A28, SetRenderStateHook<86>);  // D3DDevice_SetRenderState_GuardBand_X  // katamari-nx: N&B sub_8263F6C8, render state 86 setter (state tables, this game index 86)
+BANJO_RENUT_HOOK(sub_82799A58, SetRenderStateHook<87>);  // D3DDevice_SetRenderState_GuardBand_Y  // katamari-nx: N&B sub_8263F6F8, render state 87 setter (state tables, this game index 87)
+BANJO_RENUT_HOOK(sub_82799A88, SetRenderStateHook<88>);  // D3DDevice_SetRenderState_DiscardBand_X  // katamari-nx: N&B sub_8263F728, render state 88 setter (state tables, this game index 88)
+BANJO_RENUT_HOOK(sub_82799AB0, SetRenderStateHook<89>);  // D3DDevice_SetRenderState_DiscardBand_Y  // katamari-nx: N&B sub_8263F750, render state 89 setter (state tables, this game index 89)
+BANJO_RENUT_HOOK(sub_82799B20, SetRenderStateHook<90>);  // D3DDevice_SetRenderState_HiStencilEnable  // katamari-nx: N&B sub_8263F7C0, render state 90 setter (state tables, this game index 90)
+BANJO_RENUT_HOOK(sub_82799B50, SetRenderStateHook<91>);  // D3DDevice_SetRenderState_HiStencilWriteEnable  // katamari-nx: N&B sub_8263F7F0, render state 91 setter (state tables, this game index 91)
+BANJO_RENUT_HOOK(sub_82799B80, SetRenderStateHook<92>);  // D3DDevice_SetRenderState_HiStencilFunc  // katamari-nx: N&B sub_8263F820, render state 92 setter (state tables, this game index 92)
+BANJO_RENUT_HOOK(sub_82799BB0, SetRenderStateHook<93>);  // D3DDevice_SetRenderState_HiStencilRef  // katamari-nx: N&B sub_8263F850, render state 93 setter (state tables, this game index 93)
+BANJO_RENUT_HOOK(sub_82799BD0, SetRenderStateHook<94>);  // D3DDevice_SetRenderState_PresentInterval  // katamari-nx: N&B sub_8263F870, render state 94 setter (state tables, this game index 94)
+BANJO_RENUT_HOOK(sub_82799BE0, SetRenderStateHook<95>);  // D3DDevice_SetRenderState_PresentImmediateThreshold  // katamari-nx: N&B sub_8263F880, render state 95 setter (state tables, this game index 95)
+BANJO_RENUT_HOOK(sub_82799AE0, SetRenderStateHook<96>);  // D3DDevice_SetRenderState_HiZEnable  // katamari-nx: N&B sub_8263F780, render state 96 setter (state tables, this game index 96)
+BANJO_RENUT_HOOK(sub_821F5848, SetRenderStateHook<97>);  // D3DDevice_SetRenderState_HiZWriteEnable  // katamari-nx: N&B sub_82257070, render state 97 setter (state tables, this game index 97)
+BANJO_RENUT_HOOK(sub_82798F98, SetRenderStateHook<98>);  // D3DDevice_SetRenderState_LastPixel  // katamari-nx: N&B sub_8263E840, render state 98 setter (state tables, this game index 98)
+BANJO_RENUT_HOOK(sub_82798FD0, SetRenderStateHook<99>);  // D3DDevice_SetRenderState_LineWidth  // katamari-nx: N&B sub_8263E878, render state 99 setter (state tables, this game index 99)
+BANJO_RENUT_HOOK(sub_82799040, SetRenderStateHook<100>);  // D3DDevice_SetRenderState_Buffer2Frames  // katamari-nx: N&B sub_8263E8F0, render state 100 setter (state tables, this game index 100)
 
 // Sampler states, by their index in N&B's table (off_82E50BD0).
-BANJO_RENUT_HOOK(sub_8279A180, SetSamplerStateHook<0>);  // D3DDevice_SetSamplerState_AddressU  // katamari-nx: N&B sub_8224B2C0, sampler state 0 setter (state tables, this game index 0)
+BANJO_RENUT_HOOK(sub_8279A180, SetSamplerStateHook<0>);  // D3DDevice_SetSamplerState_AddressU  // katamari-nx: N&B sub_8224B988, sampler state 0 setter (state tables, this game index 0)
 BANJO_RENUT_HOOK(sub_8279A1D0, SetSamplerStateHook<1>);  // D3DDevice_SetSamplerState_AddressV  // katamari-nx: N&B sub_821DB8C8, sampler state 1 setter (state tables, this game index 1)
-BANJO_RENUT_HOOK(sub_8279A220, SetSamplerStateHook<2>);  // D3DDevice_SetSamplerState_AddressW  // katamari-nx: N&B sub_82636C30, sampler state 2 setter (state tables, this game index 2)
-BANJO_RENUT_HOOK(sub_8279A110, SetSamplerStateHook<3>);  // D3DDevice_SetSamplerState_BorderColor  // katamari-nx: N&B sub_82636B90, sampler state 3 setter (state tables, this game index 3)
-BANJO_RENUT_HOOK(sub_822201E0, SetSamplerStateHook<4>);  // D3DDevice_SetSamplerState_MagFilter  // katamari-nx: N&B sub_821FE308, sampler state 4 setter (state tables, this game index 4)
-BANJO_RENUT_HOOK(sub_822202A8, SetSamplerStateHook<5>);  // D3DDevice_SetSamplerState_MinFilter  // katamari-nx: N&B sub_821FE3D0, sampler state 5 setter (state tables, this game index 5)
-BANJO_RENUT_HOOK(sub_82799DB8, SetSamplerStateHook<6>);  // D3DDevice_SetSamplerState_MipFilter  // katamari-nx: N&B sub_8225D108, sampler state 6 setter (state tables, this game index 6)
-BANJO_RENUT_HOOK(sub_82799F70, SetSamplerStateHook<7>);  // D3DDevice_SetSamplerState_MipMapLodBias  // katamari-nx: N&B sub_82636A58, sampler state 7 setter (state tables, this game index 7)
-BANJO_RENUT_HOOK(sub_8279A010, SetSamplerStateHook<8>);  // D3DDevice_SetSamplerState_MaxMipLevel  // katamari-nx: N&B sub_821FE6D8, sampler state 8 setter (state tables, this game index 8)
-BANJO_RENUT_HOOK(sub_822207F0, SetSamplerStateHook<9>);  // D3DDevice_SetSamplerState_MaxAnisotropy  // katamari-nx: N&B sub_82636938, sampler state 9 setter (state tables, this game index 9)
-BANJO_RENUT_HOOK(sub_82799D18, SetSamplerStateHook<10>);  // D3DDevice_SetSamplerState_MagFilterZ  // katamari-nx: N&B sub_826367D8, sampler state 10 setter (state tables, this game index 10)
-BANJO_RENUT_HOOK(sub_82799C38, SetSamplerStateHook<11>);  // D3DDevice_SetSamplerState_MinFilterZ  // katamari-nx: N&B sub_826366F8, sampler state 11 setter (state tables, this game index 11)
-BANJO_RENUT_HOOK(sub_82799E10, SetSamplerStateHook<12>);  // D3DDevice_SetSamplerState_SeparateZFilterEnable  // katamari-nx: N&B sub_82636890, sampler state 12 setter (state tables, this game index 12)
-BANJO_RENUT_HOOK(sub_8279A090, SetSamplerStateHook<13>);  // D3DDevice_SetSamplerState_MinMipLevel  // katamari-nx: N&B sub_82636B10, sampler state 13 setter (state tables, this game index 13)
-BANJO_RENUT_HOOK(sub_8279A270, SetSamplerStateHook<14>);  // D3DDevice_SetSamplerState_TrilinearThreshold  // katamari-nx: N&B sub_82636C80, sampler state 14 setter (state tables, this game index 14)
-BANJO_RENUT_HOOK(sub_82799EC8, SetSamplerStateHook<15>);  // D3DDevice_SetSamplerState_AnisotropyBias  // katamari-nx: N&B sub_826369B0, sampler state 15 setter (state tables, this game index 15)
-BANJO_RENUT_HOOK(sub_8279A2C8, SetSamplerStateHook<16>);  // D3DDevice_SetSamplerState_HGradientExpBias  // katamari-nx: N&B sub_82636CD8, sampler state 16 setter (state tables, this game index 16)
-BANJO_RENUT_HOOK(sub_8279A320, SetSamplerStateHook<17>);  // D3DDevice_SetSamplerState_VGradientExpBias  // katamari-nx: N&B sub_82636D30, sampler state 17 setter (state tables, this game index 17)
-BANJO_RENUT_HOOK(sub_8279A378, SetSamplerStateHook<18>);  // D3DDevice_SetSamplerState_WhiteBorderColorW  // katamari-nx: N&B sub_82636D88, sampler state 18 setter (state tables, this game index 18)
-BANJO_RENUT_HOOK(sub_8279A3D0, SetSamplerStateHook<19>);  // D3DDevice_SetSamplerState_PointBorderEnable  // katamari-nx: N&B sub_82636DE0, sampler state 19 setter (state tables, this game index 19)
+BANJO_RENUT_HOOK(sub_8279A220, SetSamplerStateHook<2>);  // D3DDevice_SetSamplerState_AddressW  // katamari-nx: N&B sub_8263FE10, sampler state 2 setter (state tables, this game index 2)
+BANJO_RENUT_HOOK(sub_8279A110, SetSamplerStateHook<3>);  // D3DDevice_SetSamplerState_BorderColor  // katamari-nx: N&B sub_8263FD70, sampler state 3 setter (state tables, this game index 3)
+BANJO_RENUT_HOOK(sub_822201E0, SetSamplerStateHook<4>);  // D3DDevice_SetSamplerState_MagFilter  // katamari-nx: N&B sub_821FE240, sampler state 4 setter (state tables, this game index 4)
+BANJO_RENUT_HOOK(sub_822202A8, SetSamplerStateHook<5>);  // D3DDevice_SetSamplerState_MinFilter  // katamari-nx: N&B sub_821FE308, sampler state 5 setter (state tables, this game index 5)
+BANJO_RENUT_HOOK(sub_82799DB8, SetSamplerStateHook<6>);  // D3DDevice_SetSamplerState_MipFilter  // katamari-nx: N&B sub_8225C840, sampler state 6 setter (state tables, this game index 6)
+BANJO_RENUT_HOOK(sub_82799F70, SetSamplerStateHook<7>);  // D3DDevice_SetSamplerState_MipMapLodBias  // katamari-nx: N&B sub_8263FC38, sampler state 7 setter (state tables, this game index 7)
+BANJO_RENUT_HOOK(sub_8279A010, SetSamplerStateHook<8>);  // D3DDevice_SetSamplerState_MaxMipLevel  // katamari-nx: N&B sub_821FE610, sampler state 8 setter (state tables, this game index 8)
+BANJO_RENUT_HOOK(sub_822207F0, SetSamplerStateHook<9>);  // D3DDevice_SetSamplerState_MaxAnisotropy  // katamari-nx: N&B sub_8263FB18, sampler state 9 setter (state tables, this game index 9)
+BANJO_RENUT_HOOK(sub_82799D18, SetSamplerStateHook<10>);  // D3DDevice_SetSamplerState_MagFilterZ  // katamari-nx: N&B sub_8263F9B8, sampler state 10 setter (state tables, this game index 10)
+BANJO_RENUT_HOOK(sub_82799C38, SetSamplerStateHook<11>);  // D3DDevice_SetSamplerState_MinFilterZ  // katamari-nx: N&B sub_8263F8D8, sampler state 11 setter (state tables, this game index 11)
+BANJO_RENUT_HOOK(sub_82799E10, SetSamplerStateHook<12>);  // D3DDevice_SetSamplerState_SeparateZFilterEnable  // katamari-nx: N&B sub_8263FA70, sampler state 12 setter (state tables, this game index 12)
+BANJO_RENUT_HOOK(sub_8279A090, SetSamplerStateHook<13>);  // D3DDevice_SetSamplerState_MinMipLevel  // katamari-nx: N&B sub_8263FCF0, sampler state 13 setter (state tables, this game index 13)
+BANJO_RENUT_HOOK(sub_8279A270, SetSamplerStateHook<14>);  // D3DDevice_SetSamplerState_TrilinearThreshold  // katamari-nx: N&B sub_8263FE60, sampler state 14 setter (state tables, this game index 14)
+BANJO_RENUT_HOOK(sub_82799EC8, SetSamplerStateHook<15>);  // D3DDevice_SetSamplerState_AnisotropyBias  // katamari-nx: N&B sub_8263FB90, sampler state 15 setter (state tables, this game index 15)
+BANJO_RENUT_HOOK(sub_8279A2C8, SetSamplerStateHook<16>);  // D3DDevice_SetSamplerState_HGradientExpBias  // katamari-nx: N&B sub_8263FEB8, sampler state 16 setter (state tables, this game index 16)
+BANJO_RENUT_HOOK(sub_8279A320, SetSamplerStateHook<17>);  // D3DDevice_SetSamplerState_VGradientExpBias  // katamari-nx: N&B sub_8263FF10, sampler state 17 setter (state tables, this game index 17)
+BANJO_RENUT_HOOK(sub_8279A378, SetSamplerStateHook<18>);  // D3DDevice_SetSamplerState_WhiteBorderColorW  // katamari-nx: N&B sub_8263FF68, sampler state 18 setter (state tables, this game index 18)
+BANJO_RENUT_HOOK(sub_8279A3D0, SetSamplerStateHook<19>);  // D3DDevice_SetSamplerState_PointBorderEnable  // katamari-nx: N&B sub_8263FFC0, sampler state 19 setter (state tables, this game index 19)
 
-BANJO_RENUT_HOOK(sub_82220660, D3DDevice_SetTexture_hook);  // D3DDevice_SetTexture  // katamari-nx: N&B sub_821FE558, signature 0.82 (next 0.39)
+BANJO_RENUT_HOOK(sub_82220660, D3DDevice_SetTexture_hook);  // D3DDevice_SetTexture  // katamari-nx: N&B sub_821FE490, signature 0.82 (next 0.39)
 BANJO_RENUT_UNHOOKED_HOOK(sub_824A3D40, D3DDevice_SetTexture_hook);  // D3DDevice_SetTexture_Inline  // katamari-nx: N&B sub_82BF2578, signature 1.00 (next 0.71)
-BANJO_RENUT_HOOK(sub_822222A8, D3DDevice_SetStreamSource_hook);  // D3DDevice_SetStreamSource  // katamari-nx: N&B sub_821F9438, signature 0.83 (next 0.38)
+BANJO_RENUT_HOOK(sub_822222A8, D3DDevice_SetStreamSource_hook);  // D3DDevice_SetStreamSource  // katamari-nx: N&B sub_821F9550, signature 0.83 (next 0.38)
 BANJO_RENUT_HOOK(sub_82222600, D3DDevice_SetIndices_hook);  // D3DDevice_SetIndices  // katamari-nx: N&B sub_821DE438, signature 0.76 (next 0.34)
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D4B48, D3DDevice_SetVertexDeclaration_hook);  // D3DDevice_SetVertexDeclaration  // katamari-nx: N&B sub_821D5060, D3DDevice_SetVertexDeclaration: 5 instructions, VertexDeclaration +11812 (N&B +11824); sig 0.67/0.43
-BANJO_RENUT_HOOK(sub_82215AB0, D3DDevice_SetViewport_hook);  // D3DDevice_SetViewport  // katamari-nx: N&B sub_821F2090, D3DDevice_SetViewport: sig 0.63/0.30
-BANJO_RENUT_HOOK(sub_82215858, D3D_SetViewport_hook);  // D3D_SetViewport  // katamari-nx: N&B sub_821F2110, D3D_SetViewport: sig 0.64/0.27
-BANJO_RENUT_HOOK(sub_82215760, D3DDevice_SetScissorRect_hook);  // D3DDevice_SetScissorRect  // katamari-nx: N&B sub_821F2368, D3DDevice_SetScissorRect: Present's tail calls it; sig 0.49/0.24
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DB8C8, D3D_SetSurfaceClip_hook);  // D3D_SetSurfaceClip  // katamari-nx: N&B sub_821F2460, signature 0.83 (next 0.37)
-BANJO_RENUT_HOOK(sub_82230670, D3DDevice_SetRenderTarget_hook);  // D3DDevice_SetRenderTarget  // katamari-nx: N&B sub_82248BD0, D3DDevice_SetRenderTarget: InitializePresentationParameters calls it after CreateSurface, as N&B's; sig 0.62/0.31
-BANJO_RENUT_HOOK(sub_82232240, D3DDevice_SetDepthStencilSurface_hook);  // D3DDevice_SetDepthStencilSurface  // katamari-nx: N&B sub_82248FB0, D3DDevice_SetDepthStencilSurface: likewise after the depth surface; sig 0.71/0.30
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DE7D0, D3D_SetSurfaceInfo_hook);  // D3D_SetSurfaceInfo  // katamari-nx: N&B sub_82248F20, D3D_SetSurfaceInfo: sig 0.57/0.19; full viewport 0x820FAEB4
-BANJO_RENUT_HOOK(sub_82205050, D3DDevice_SetPredication_hook);  // D3DDevice_SetPredication  // katamari-nx: N&B sub_821F9A48, D3DDevice_SetPredication: sig 0.69 (SetCommandBufferPredication's best is the same function at 0.63: XDK 2.0.5632 has one)
-BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_826411C0, D3DDevice_SetCommandBufferPredication_hook);  // D3DDevice_SetCommandBufferPredication  // katamari-nx: not hooked (D3DDevice_SetCommandBufferPredication: see SetPredication)
+BANJO_RENUT_HOOK(sub_82215AB0, D3DDevice_SetViewport_hook);  // D3DDevice_SetViewport  // katamari-nx: N&B sub_821F2048, D3DDevice_SetViewport: sig 0.63/0.30
+BANJO_RENUT_HOOK(sub_82215858, D3D_SetViewport_hook);  // D3D_SetViewport  // katamari-nx: N&B sub_821F2130, D3D_SetViewport: sig 0.64/0.27
+BANJO_RENUT_HOOK(sub_82215760, D3DDevice_SetScissorRect_hook);  // D3DDevice_SetScissorRect  // katamari-nx: N&B sub_821F2378, D3DDevice_SetScissorRect: Present's tail calls it; sig 0.49/0.24
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DB8C8, D3D_SetSurfaceClip_hook);  // D3D_SetSurfaceClip  // katamari-nx: N&B sub_821F2470, signature 0.83 (next 0.37)
+BANJO_RENUT_HOOK(sub_82230670, D3DDevice_SetRenderTarget_hook);  // D3DDevice_SetRenderTarget  // katamari-nx: N&B sub_82249298, D3DDevice_SetRenderTarget: InitializePresentationParameters calls it after CreateSurface, as N&B's; sig 0.62/0.31
+BANJO_RENUT_HOOK(sub_82232240, D3DDevice_SetDepthStencilSurface_hook);  // D3DDevice_SetDepthStencilSurface  // katamari-nx: N&B sub_82249678, D3DDevice_SetDepthStencilSurface: likewise after the depth surface; sig 0.71/0.30
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DE7D0, D3D_SetSurfaceInfo_hook);  // D3D_SetSurfaceInfo  // katamari-nx: N&B sub_822495E8, D3D_SetSurfaceInfo: sig 0.57/0.19; full viewport 0x820FAEB4
+BANJO_RENUT_HOOK(sub_82204F10, D3DDevice_SetPredication_hook);  // D3DDevice_SetPredication  // katamari-nx: N&B sub_821F9B60, D3DDevice_SetPredication: sig 0.69 (SetCommandBufferPredication's best is the same function at 0.63: XDK 2.0.5632 has one)
+BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_8264A430, D3DDevice_SetCommandBufferPredication_hook);  // D3DDevice_SetCommandBufferPredication  // katamari-nx: not hooked (D3DDevice_SetCommandBufferPredication: see SetPredication)
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D4CD8, D3DDevice_SetShaderGPRAllocation_hook);  // D3DDevice_SetShaderGPRAllocation  // katamari-nx: N&B sub_821EFD38, signature 0.78 (next 0.30)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D3FE0, D3D_CleanupGprAllocationSetup_hook);  // D3D_CleanupGprAllocationSetup  // katamari-nx: N&B sub_82637208, signature 0.98 (next 0.13)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E67C8, D3DDevice_SetScreenExtentQueryMode_hook);  // D3DDevice_SetScreenExtentQueryMode  // katamari-nx: N&B sub_826414C0, signature 1.00 (next 0.75)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824D0488, D3DDevice_UnsetAll_hook);  // D3DDevice_UnsetAll  // katamari-nx: N&B sub_82634C10, signature 0.81 (next 0.34)
-BANJO_RENUT_UNHOOKED_HOOK(sub_824DE3C0, D3D_ResetAllState_hook);  // D3D_ResetAllState  // katamari-nx: N&B sub_82255C98, D3D_ResetAllState: sig 0.73/0.33; the device init sub_824E18D0 calls it last
-BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_82634B90, D3D_InvalidateConstants_hook);  // D3D_InvalidateConstants  // katamari-nx: not hooked (D3D_InvalidateConstants: ambiguous (0.65 / 0.61))
-BANJO_RENUT_UNHOOKED_HOOK(sub_824E0518, D3DDevice_BlockUntilIdle_hook);  // D3DDevice_BlockUntilIdle  // katamari-nx: N&B sub_82640010, signature 0.87 (next 0.63)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D3FE0, D3D_CleanupGprAllocationSetup_hook);  // D3D_CleanupGprAllocationSetup  // katamari-nx: N&B sub_826403E8, signature 0.98 (next 0.13)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824E67C8, D3DDevice_SetScreenExtentQueryMode_hook);  // D3DDevice_SetScreenExtentQueryMode  // katamari-nx: N&B sub_8264A74C, signature 1.00 (next 0.75)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D0488, D3DDevice_UnsetAll_hook);  // D3DDevice_UnsetAll  // katamari-nx: N&B sub_8263DDF0, signature 0.81 (next 0.34)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824DE3C0, D3D_ResetAllState_hook);  // D3D_ResetAllState  // katamari-nx: N&B sub_82255C98, D3D_ResetAllState: sig 0.73/0.33; the device init sub_824E5B10 calls it last
+BANJO_RENUT_UNHOOKED_HOOK_SHARED(sub_8263DD70, D3D_InvalidateConstants_hook);  // D3D_InvalidateConstants  // katamari-nx: not hooked (D3D_InvalidateConstants: ambiguous (0.65 / 0.61))
+BANJO_RENUT_UNHOOKED_HOOK(sub_824E0518, D3DDevice_BlockUntilIdle_hook);  // D3DDevice_BlockUntilIdle  // katamari-nx: N&B sub_8264927C, signature 0.87 (next 0.63)
 // Through a thunk (j_D3DDevice_SetRenderTarget 0x82636EC8).
 BANJO_RENUT_UNHOOKED_HOOK(sub_82636EC8, D3DDevice_SetRenderTarget_hook);  // D3DDevice_SetRenderTarget_Thunk  // katamari-nx: not hooked (signature too weak or ambiguous (sub_8257F318 1.00, next 1.00))
 BANJO_RENUT_UNHOOKED_HOOK(sub_82636ED0, D3DDevice_GetRenderTarget_hook);  // D3DDevice_GetRenderTarget  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824B12B8 0.63, next 0.63))
 BANJO_RENUT_UNHOOKED_HOOK(sub_82636F10, D3DDevice_GetDepthStencilSurface_hook);  // D3DDevice_GetDepthStencilSurface  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824B12B8 0.69, next 0.69))
-BANJO_RENUT_UNHOOKED_HOOK(sub_82636E40, D3DDevice_GetStreamSource_hook);  // D3DDevice_GetStreamSource  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824DE100 0.56, next 0.42))
+BANJO_RENUT_UNHOOKED_HOOK(sub_82640020, D3DDevice_GetStreamSource_hook);  // D3DDevice_GetStreamSource  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824DE100 0.56, next 0.42))
 BANJO_RENUT_UNHOOKED_HOOK(sub_82244B18, D3DDevice_GetViewport_hook);  // D3DDevice_GetViewport  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824DC1A0 0.20, next 0.11))
 BANJO_RENUT_UNHOOKED_HOOK(sub_826370E8, D3DDevice_SetClipPlane_hook);  // D3DDevice_SetClipPlane  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824D5048 0.34, next 0.33))
 BANJO_RENUT_UNHOOKED_HOOK(sub_82637138, D3DDevice_SetVertexFetchConstant_hook);  // D3DDevice_SetVertexFetchConstant  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824DE100 0.38, next 0.29))
@@ -600,10 +600,10 @@ BANJO_RENUT_HOOK(sub_82799070, GetRenderStateHook<10>);  // D3DDevice_GetRenderS
 BANJO_RENUT_HOOK(sub_82799088, GetRenderStateHook<11>);  // D3DDevice_GetRenderState_ZFunc  // katamari-nx: N&B sub_826357B0, render state 11 getter (state tables, this game index 11)
 BANJO_RENUT_HOOK(sub_82799078, GetRenderStateHook<12>);  // D3DDevice_GetRenderState_ZWriteEnable  // katamari-nx: N&B sub_826357A0, render state 12 getter (state tables, this game index 12)
 BANJO_RENUT_HOOK(sub_82798A98, GetRenderStateHook<13>);  // D3DDevice_GetRenderState_FillMode  // katamari-nx: N&B sub_82635488, render state 13 getter (state tables, this game index 13)
-BANJO_RENUT_HOOK(sub_82798A68, GetRenderStateHook<14>);  // D3DDevice_GetRenderState_CullMode  // katamari-nx: N&B sub_82635478, render state 14 getter (state tables, this game index 14)
+BANJO_RENUT_HOOK(sub_82798A68, GetRenderStateHook<14>);  // D3DDevice_GetRenderState_CullMode  // katamari-nx: N&B sub_8263E658, render state 14 getter (state tables, this game index 14)
 BANJO_RENUT_HOOK(sub_82798AB8, GetRenderStateHook<15>);  // D3DDevice_GetRenderState_AlphaBlendEnable  // katamari-nx: N&B sub_826354D0, render state 15 getter (state tables, this game index 15)
 BANJO_RENUT_HOOK(sub_82798E50, GetRenderStateHook<16>);  // D3DDevice_GetRenderState_SeparateAlphaBlendEnable  // katamari-nx: N&B sub_82635540, render state 16 getter (state tables, this game index 16)
-BANJO_RENUT_HOOK(sub_82798F28, GetRenderStateHook<17>);  // D3DDevice_GetRenderState_BlendFactor  // katamari-nx: N&B sub_826355E8, render state 17 getter (state tables, this game index 17)
+BANJO_RENUT_HOOK(sub_82798F28, GetRenderStateHook<17>);  // D3DDevice_GetRenderState_BlendFactor  // katamari-nx: N&B sub_8263E7C8, render state 17 getter (state tables, this game index 17)
 BANJO_RENUT_HOOK(sub_82798BD8, GetRenderStateHook<18>);  // D3DDevice_GetRenderState_SrcBlend  // katamari-nx: N&B sub_826354F0, render state 18 getter (state tables, this game index 18)
 BANJO_RENUT_HOOK(sub_82798C68, GetRenderStateHook<19>);  // D3DDevice_GetRenderState_DestBlend  // katamari-nx: N&B sub_82635500, render state 19 getter (state tables, this game index 19)
 BANJO_RENUT_HOOK(sub_82798B48, GetRenderStateHook<20>);  // D3DDevice_GetRenderState_BlendOp  // katamari-nx: N&B sub_826354E0, render state 20 getter (state tables, this game index 20)
@@ -611,7 +611,7 @@ BANJO_RENUT_HOOK(sub_82798D48, GetRenderStateHook<21>);  // D3DDevice_GetRenderS
 BANJO_RENUT_HOOK(sub_82798DB8, GetRenderStateHook<22>);  // D3DDevice_GetRenderState_DestBlendAlpha  // katamari-nx: N&B sub_82635530, render state 22 getter (state tables, this game index 22)
 BANJO_RENUT_HOOK(sub_82798CD8, GetRenderStateHook<23>);  // D3DDevice_GetRenderState_BlendOpAlpha  // katamari-nx: N&B sub_82635510, render state 23 getter (state tables, this game index 23)
 BANJO_RENUT_HOOK(sub_82798AA8, GetRenderStateHook<24>);  // D3DDevice_GetRenderState_AlphaTestEnable  // katamari-nx: N&B sub_826354C0, render state 24 getter (state tables, this game index 24)
-BANJO_RENUT_HOOK(sub_82798E60, GetRenderStateHook<25>);  // D3DDevice_GetRenderState_AlphaRef  // katamari-nx: N&B sub_82635588, render state 25 getter (state tables, this game index 25)
+BANJO_RENUT_HOOK(sub_82798E60, GetRenderStateHook<25>);  // D3DDevice_GetRenderState_AlphaRef  // katamari-nx: N&B sub_8263E768, render state 25 getter (state tables, this game index 25)
 BANJO_RENUT_HOOK(sub_82798E88, GetRenderStateHook<26>);  // D3DDevice_GetRenderState_AlphaFunc  // katamari-nx: N&B sub_826355D8, render state 26 getter (state tables, this game index 26)
 BANJO_RENUT_HOOK(sub_82799098, GetRenderStateHook<27>);  // D3DDevice_GetRenderState_StencilEnable  // katamari-nx: N&B sub_826357F8, render state 27 getter (state tables, this game index 27)
 BANJO_RENUT_HOOK(sub_827990C8, GetRenderStateHook<28>);  // D3DDevice_GetRenderState_TwoSidedStencilMode  // katamari-nx: N&B sub_82635828, render state 28 getter (state tables, this game index 28)
@@ -685,7 +685,7 @@ BANJO_RENUT_HOOK(sub_82799BF0, GetRenderStateHook<95>);  // D3DDevice_GetRenderS
 BANJO_RENUT_HOOK(sub_82799B00, GetRenderStateHook<96>);  // D3DDevice_GetRenderState_HiZEnable  // katamari-nx: N&B sub_826365C0, render state 96 getter (state tables, this game index 96)
 BANJO_RENUT_HOOK(sub_82799B10, GetRenderStateHook<97>);  // D3DDevice_GetRenderState_HiZWriteEnable  // katamari-nx: N&B sub_826365D0, render state 97 getter (state tables, this game index 97)
 BANJO_RENUT_HOOK(sub_82798FC0, GetRenderStateHook<98>);  // D3DDevice_GetRenderState_LastPixel  // katamari-nx: N&B sub_82635688, render state 98 getter (state tables, this game index 98)
-BANJO_RENUT_HOOK(sub_82799010, GetRenderStateHook<99>);  // D3DDevice_GetRenderState_LineWidth  // katamari-nx: N&B sub_826356D8, render state 99 getter (state tables, this game index 99)
+BANJO_RENUT_HOOK(sub_82799010, GetRenderStateHook<99>);  // D3DDevice_GetRenderState_LineWidth  // katamari-nx: N&B sub_8263E8B8, render state 99 getter (state tables, this game index 99)
 BANJO_RENUT_HOOK(sub_82799060, GetRenderStateHook<100>);  // D3DDevice_GetRenderState_Buffer2Frames  // katamari-nx: N&B sub_82635730, render state 100 getter (state tables, this game index 100)
 
 // Sampler state getters (off_82E50BD0, field 0).
@@ -704,7 +704,7 @@ BANJO_RENUT_HOOK(sub_82799CD0, GetSamplerStateHook<11>);  // D3DDevice_GetSample
 BANJO_RENUT_HOOK(sub_82799EA8, GetSamplerStateHook<12>);  // D3DDevice_GetSamplerState_SeparateZFilterEnable  // katamari-nx: N&B sub_82636928, sampler state 12 getter (state tables, this game index 12)
 BANJO_RENUT_HOOK(sub_8279A100, GetSamplerStateHook<13>);  // D3DDevice_GetSamplerState_MinMipLevel  // katamari-nx: N&B sub_82636B80, sampler state 13 getter (state tables, this game index 13)
 BANJO_RENUT_HOOK(sub_8279A2B0, GetSamplerStateHook<14>);  // D3DDevice_GetSamplerState_TrilinearThreshold  // katamari-nx: N&B sub_82636CC0, sampler state 14 getter (state tables, this game index 14)
-BANJO_RENUT_HOOK(sub_82799F28, GetSamplerStateHook<15>);  // D3DDevice_GetSamplerState_AnisotropyBias  // katamari-nx: N&B sub_82636A10, sampler state 15 getter (state tables, this game index 15)
+BANJO_RENUT_HOOK(sub_82799F28, GetSamplerStateHook<15>);  // D3DDevice_GetSamplerState_AnisotropyBias  // katamari-nx: N&B sub_8263FBF0, sampler state 15 getter (state tables, this game index 15)
 BANJO_RENUT_HOOK(sub_8279A308, GetSamplerStateHook<16>);  // D3DDevice_GetSamplerState_HGradientExpBias  // katamari-nx: N&B sub_82636D18, sampler state 16 getter (state tables, this game index 16)
 BANJO_RENUT_HOOK(sub_8279A360, GetSamplerStateHook<17>);  // D3DDevice_GetSamplerState_VGradientExpBias  // katamari-nx: N&B sub_82636D70, sampler state 17 getter (state tables, this game index 17)
 BANJO_RENUT_HOOK(sub_8279A3B8, GetSamplerStateHook<18>);  // D3DDevice_GetSamplerState_WhiteBorderColorW  // katamari-nx: N&B sub_82636DC8, sampler state 18 getter (state tables, this game index 18)

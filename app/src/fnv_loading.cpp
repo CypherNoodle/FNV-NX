@@ -16,6 +16,6 @@ void fnvUnpublishLoadingDispatcher() {
 
 bool fnvDeferLoadingFrame() {
   // The worker retries on its next 50 ms tick. Without a dispatcher the
-  // draw would enqueue through a null object at 0x825E2780.
+  // draw would enqueue through a null object at 0x825E9E00.
   return !loading_dispatcher_ready.load(std::memory_order_acquire);
 }

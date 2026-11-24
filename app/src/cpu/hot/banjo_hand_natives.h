@@ -87,9 +87,9 @@ enum : uint32_t {
   kTransform = 18,
   kIntegrate = 19,
   kSine = 20,
-  kXformChain = 21,  // katamari-nx (2026-11-01, rc10): sub_82277E70
-  kBoxTest = 22,     // sub_82265C08
-  kXlateMul = 23,    // sub_8223A970
+  kXformChain = 21,  // katamari-nx (2026-11-01, rc10): sub_82277448
+  kBoxTest = 22,     // sub_82265278
+  kXlateMul = 23,    // sub_8223ADB0
   kNatives = 24
 };
 extern uint8_t g_state[kNatives];
@@ -388,11 +388,11 @@ template <class S>
 
 // Direct3D's state flush, the two functions that turn dirty bits into PM4 packets in the command buffer (called by
 // the flush of every draw, once per dirty block of state):
-//   sub_821FBC70: r3 = device, r4 = 64 dirty bits (bit 63 first), r5 = register number of the first bit, r6 = the
+//   sub_821FBB48: r3 = device, r4 = 64 dirty bits (bit 63 first), r5 = register number of the first bit, r6 = the
 //                 shadow words (word i belongs to bit i). For every run of set bits: a type-0 header
 //                 ((length - 1) << 16 | register) and the run's words, appended after the write pointer at device + 48
 //                 (which names the last word written); the new pointer is stored at the end.
-//   sub_821FC1C8: the same for the float constants, one bit per block of four vectors (16 registers, 64 bytes): the
+//   sub_821FC0A0: the same for the float constants, one bit per block of four vectors (16 registers, 64 bytes): the
 //                 run is first padded with type-2 packets (0x80000000) so that its vectors land 16-aligned (the
 //                 original stores them with stvx), then header ((16 * blocks - 1) << 16 | register) and the blocks.
 // Facts used:
@@ -481,7 +481,7 @@ template <class S, uint32_t kUnit, uint32_t kFrame>
     bit += zeros;
     const uint32_t length = ~m ? uint32_t(__builtin_clzll(~m)) : 64u;
     const uint32_t words = length * kWordsPerBit, bytes = words * 4u;
-    // (sub_821FBC70's test, wp + 4 * length < limit, and sub_821FC1C8's, wp + 4 * (16 * blocks + 3) < limit, hold
+    // (sub_821FBB48's test, wp + 4 * length < limit, and sub_821FC0A0's, wp + 4 * (16 * blocks + 3) < limit, hold
     // for every run: decided above.)
     uint32_t pads = 0;
     if (kUnit == 64) {
@@ -516,21 +516,21 @@ template <class S, uint32_t kUnit, uint32_t kFrame>
 
 }  // namespace flush
 
-namespace n_821FBC70 {
+namespace n_821FBB48 {
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   return flush::Runs<S, 4, 144>(ctx, base, s);
 }
-}  // namespace n_821FBC70
+}  // namespace n_821FBB48
 
-namespace n_821FC1C8 {
+namespace n_821FC0A0 {
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   return flush::Runs<S, 64, 176>(ctx, base, s);
 }
-}  // namespace n_821FC1C8
+}  // namespace n_821FC0A0
 
-// XAudio's per-voice state-variable filter, sub_82B6B258 (banjo-nx 2026-10-23, the user's request: hand-optimise the
+// XAudio's per-voice state-variable filter, sub_82B77A20 (banjo-nx 2026-10-23, the user's request: hand-optimise the
 // audio thread; the hottest guest function of that thread, a fifth of it in the console's city profile).
 //   r3 = the filter, r4 = the voice's frame buffer. It calls XAudioFrameBuffer::GetProcessingData (0x8264E7B0), which
 //   copies the buffer's words +12, +16, +20 to its stack frame (+80): byte +81 is the channel count, +88 the samples
@@ -698,12 +698,12 @@ template <class S>
 
 }  // namespace audio_filter
 
-namespace n_82B6B258 {
+namespace n_82B77A20 {
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   return audio_filter::Run(ctx, base, s);
 }
-}  // namespace n_82B6B258
+}  // namespace n_82B77A20
 
 // XAudio's ramped channel mix, rex_XAudioMixFrameBufferChannel (banjo-nx 2026-10-23, batch 6, the user's request: the
 // audio mixer further): the loop of XAUDIO::CRouterEffect::Process, a sixth of the audio thread in the console's city
@@ -850,7 +850,7 @@ namespace katamari {
   simde_mm_store_si128(reinterpret_cast<simde__m128i*>(r.u8), v);
 }
 
-// The 4x4 multiply of sub_827598C0 / sub_82759780 (the same 76 instructions, the first operand's address in r3 or
+// The 4x4 multiply of sub_827641A8 / sub_82759780 (the same 76 instructions, the first operand's address in r3 or
 // r5): rows a0..a3 of the first matrix (transposed in registers by vmrghw / vmrglw), rows b0..b3 of the second,
 // sixteen vmsum4fp128 (simde_mm_dp_ps, mask 0xFF, as the generated code computes them) and the result's rows stored to
 // r3. All eight loads come before the first store, as in the original (in-place calls are fine). Every register the
@@ -937,14 +937,14 @@ template <class S>
 
 }  // namespace katamari
 
-// sub_82759C98 - a 4x4 float matrix copy: r3 = destination, r4 = source; sixteen lfs f0 / stfs f0 pairs, word by
+// sub_82764580 - a 4x4 float matrix copy: r3 = destination, r4 = source; sixteen lfs f0 / stfs f0 pairs, word by
 // word upward (the hottest guest function of the PC profile: 5.2 % of every busy sample, called for each matrix the
 // game copies). Here: the 64 bytes as they are (a word copy upward is memmove's result for dst <= src). No register
 // is written: with non_argument_as_local (2026-10-30 evening) f0 is a local of the generated function; the flush mode
 // is not touched (the processed original's lfs /
 // stfs pairs are mode-free since the post-codegen passes: the PC guard found the first version switching it). Declined: a destination ahead of an overlapping source (the
 // original then copies words it already wrote), a signalling NaN among the words (the generated widening quiets it).
-namespace n_82759C98 {
+namespace n_82764580 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
@@ -963,17 +963,17 @@ template <class S>
   return true;
 }
 
-}  // namespace n_82759C98
+}  // namespace n_82764580
 
-// sub_827598C0 - 4x4 matrix multiply in place: r3 = r3 x r4 (first operand at r3). katamari::MatMul above.
-namespace n_827598C0 {
+// sub_827641A8 - 4x4 matrix multiply in place: r3 = r3 x r4 (first operand at r3). katamari::MatMul above.
+namespace n_827641A8 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
   return katamari::MatMul(ctx, base, s, ctx.r3.u32, kMatMul);
 }
 
-}  // namespace n_827598C0
+}  // namespace n_827641A8
 
 // sub_82759780 - the same multiply with three operands: r3 = r5 x r4. katamari::MatMul above.
 namespace n_82759780 {
@@ -985,13 +985,13 @@ template <class S>
 
 }  // namespace n_82759780
 
-// sub_82759D20 - a translation matrix: r3 = identity with the last row (x, y, z, 1) from the three floats at r4. The
+// sub_82764608 - a translation matrix: r3 = identity with the last row (x, y, z, 1) from the three floats at r4. The
 // original loads 1.0 and 0.0 from the image's constants (0x82000B38 / 0x82000B34: read here too, not assumed) and
 // stores through f13 / f0, so f13 = the one at its end (f0 and r11 are locals of the generated function since the
 // register-diet codegen of 2026-10-30 evening).
 // Declined: a signalling NaN among the five words, a destination that overlaps the three source floats (the original
 // interleaves those loads with its stores).
-namespace n_82759D20 {
+namespace n_82764608 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
@@ -1020,7 +1020,7 @@ template <class S>
   return true;
 }
 
-}  // namespace n_82759D20
+}  // namespace n_82764608
 
 // sub_827E7A40 - Beautiful Katamari's XDK C runtime memset: the same 40 instructions as banjo-nx's sub_82C116F0
 // (compared word for word, 2026-10-30), so the same native (n_82C116F0 above) under the banjo_hand_memset key.
@@ -1053,10 +1053,10 @@ template <class S>
 
 }  // namespace n_827E6F50
 
-// sub_827595D0 - the identity matrix: r3 = 16 words, 1.0 on the diagonal and 0.0 elsewhere, from the image's constants
+// sub_82763F10 - the identity matrix: r3 = 16 words, 1.0 on the diagonal and 0.0 elsewhere, from the image's constants
 // (0x82000B38 / 0x82000B34, the translation builder's). f13 = 1.0 at its end (f0 and r11 are locals of the generated
 // function since 2026-10-30 evening); no flush-mode switch in the processed original. Declined: a destination over the two constants.
-namespace n_827595D0 {
+namespace n_82763F10 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
@@ -1077,9 +1077,9 @@ template <class S>
   return true;
 }
 
-}  // namespace n_827595D0
+}  // namespace n_82763F10
 
-// sub_82759A00 - two 4x4 matrices equal within a tolerance: r3 = 1 when |b[k] - a[k]| < eps for all sixteen floats
+// sub_827642E8 - two 4x4 matrices equal within a tolerance: r3 = 1 when |b[k] - a[k]| < eps for all sixteen floats
 // (a at r3, b at r4, eps the image constant 0x350637BD, folded in the processed original), else 0 at the first k that
 // is not. Each step, as the original: fsubs (REX_FSUBS, the same expression), the single stored to the red-zone word
 // at -16(r1), its sign bit cleared there, read back and compared. So the word at -16(r1) ends as the last |difference|
@@ -1087,7 +1087,7 @@ template <class S>
 // (f0 and r11 are locals of the generated function); the flush mode switched off first, as the original does. cr6 is a local of the
 // generated function (not written back). Declined: a red-zone word inside either matrix (the original's stores there
 // would change what it reads next).
-namespace n_82759A00 {
+namespace n_827642E8 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1136,14 +1136,14 @@ template <class S>
   return true;
 }
 
-}  // namespace n_82759A00
+}  // namespace n_827642E8
 
-// sub_827E73A8 - a C runtime copy of r5 bytes from r4 to r3 (r3 is not written): single bytes until the destination
+// sub_827F2308 - a C runtime copy of r5 bytes from r4 to r3 (r3 is not written): single bytes until the destination
 // cursor is 4-aligned (ctr = r5 + 1 bounds them), then words (lwz, or four lbz assembled when the source is not
 // aligned: the same bytes), then up to three bytes; every unit loaded before it is stored, upward. Declined: anything
 // in the upper half of r5 (ctr is 64-bit), a destination ahead of an overlapping source, ranges that wrap. Scratch it
 // leaves and this does not reproduce (the guard skips them): r0, r4-r10, ctr.
-namespace n_827E73A8 {
+namespace n_827F2308 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
@@ -1167,15 +1167,15 @@ template <class S>
   return true;
 }
 
-}  // namespace n_827E73A8
+}  // namespace n_827F2308
 
-// sub_8266AF60 - Jenkins' one-at-a-time hash of the NUL-terminated string whose address is the word at r3: for each byte
+// sub_826746D0 - Jenkins' one-at-a-time hash of the NUL-terminated string whose address is the word at r3: for each byte
 // h += c, h += h << 10, h ^= h >> 6; then h += h << 3, h ^= h >> 11, h += h << 15. In 64-bit registers as the original
 // (the adds are 64-bit, every shift a 32-bit rlwinm), so r3 and r9 keep the carries above bit 31 the original keeps.
 // The original leaves r3 (the hash), r8, r9 and r10 (leaf locals written back at its return; r8 untouched for the empty
 // string); r11 is a local of the generated function. Declined: a string in the physical-address range (the generated
 // code's loads there go through another view on the PC) or one longer than 64 KB (the walk stops there).
-namespace n_8266AF60 {
+namespace n_826746D0 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
@@ -1210,16 +1210,16 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8266AF60
+}  // namespace n_826746D0
 
-// sub_8271FAD0 - a 4-float parameter set with change detection: element r4 (-1: nothing) of the table at
+// sub_8272A048 - a 4-float parameter set with change detection: element r4 (-1: nothing) of the table at
 // [[r3 + 372] + 16], 72 bytes each. When the four floats at r5 differ from the element's first four (fcmpu: a NaN
 // differs, -0.0 equals 0.0), or they are equal but the word at +64 is not 4, the element gets the four floats (each
 // quieted as the processed original's lfs / stfs pairs give it: QuietSingleBits), +64 = 4 and the halfword at +68 one
 // more; otherwise nothing is written. As the processed original: the flush mode switched off after the -1 test; r10,
 // f12 and f13 left as it leaves them (f12 only from the second compare on); f0 and r11 are its locals. Declined:
 // source and element overlapping, ranges that are not one stretch of memory.
-namespace n_8271FAD0 {
+namespace n_8272A048 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1283,7 +1283,7 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8271FAD0
+}  // namespace n_8272A048
 
 // ---------------------------------------------------------------------------------------------------------------------
 // katamari-nx (2026-10-31): seven more natives, the user's request "hand optimise the top 7 functions of your choice".
@@ -1335,12 +1335,12 @@ template <class T>
 
 }  // namespace katamari
 
-// sub_827596B0 - 4x4 matrix product r3 = r4 x r5: the rows of r4 dotted with the columns of r5 (the second operand
+// sub_82763FF0 - 4x4 matrix product r3 = r4 x r5: the rows of r4 dotted with the columns of r5 (the second operand
 // transposed in registers by vmrghw / vmrglw, sixteen vmsum4fp128 as simde_mm_dp_ps). The original's statements in
 // their order, on locals; all eight loads come before the first store (in place is fine), the addresses rounded down
 // to 16 bytes as lvx128 / stvx128 do. Scratch not reproduced (hand.txt): r9, r10, v0-v13. The flush mode is switched
 // on where the original switches it.
-namespace n_827596B0 {
+namespace n_82763FF0 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1407,15 +1407,15 @@ template <class S>
   return true;
 }
 
-}  // namespace n_827596B0
+}  // namespace n_82763FF0
 
-// sub_8270FE40 - four 16-byte vectors (r4, r5, r6, r7) into the object at r3 + 4168 ... 4231, the single in f1 at
+// sub_8271A300 - four 16-byte vectors (r4, r5, r6, r7) into the object at r3 + 4168 ... 4231, the single in f1 at
 // r3 + 4232, and bit 0 set in the word at r3 + 3604. The original: sixteen lfs / stfs pairs (a signalling NaN comes
 // out quiet: rex::ppc::QuietSingleBits, as the processed generated code does), the flag word read, the flush mode off,
 // f1 stored, the flag written back. Here the sixteen words, the single and the flag go in three writes. Declined: a
 // source that overlaps either destination (the original's word-by-word order would then show). No register written
 // (f0 and r11 are locals of the generated function).
-namespace n_8270FE40 {
+namespace n_8271A300 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1447,9 +1447,9 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8270FE40
+}  // namespace n_8271A300
 
-// sub_82316A78 - the worker threads' sphere test against a box (10 % of each of the four job threads on the console):
+// sub_82318740 - the worker threads' sphere test against a box (10 % of each of the four job threads on the console):
 // r3 = 1 when the length of the point at r4 is below 2/3 of the length of the box's diagonal (r3's box: the word at
 // r3 + 4 is its offset from r3; corners at +0 and +16), else 0. The original goes back and forth between the scalar
 // unit (the point's length, the diagonal's components, flush mode off) and the vector unit (the diagonal's length by
@@ -1461,7 +1461,7 @@ template <class S>
 // written. The mode ends on, as in the original, with at most one switch. The stack temporary at r1 - 16 (the three
 // components, then the vector over them) ends as the vector, written once; the stack pointer must be 16-aligned (the
 // vector store rounds down), else declined. Scratch not reproduced (hand.txt): f9-f13, v0, v8-v13.
-namespace n_82316A78 {
+namespace n_82318740 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1541,9 +1541,9 @@ template <class S>
   return true;
 }
 
-}  // namespace n_82316A78
+}  // namespace n_82318740
 
-// sub_8275A828 - r6 three-vectors at r4 turned by the 3x3 part of the 4x4 matrix at r3 into r5 (twelve bytes each;
+// sub_82765110 - r6 three-vectors at r4 turned by the 3x3 part of the 4x4 matrix at r3 into r5 (twelve bytes each;
 // four at a time, then one at a time, the same arithmetic). The original reads the nine matrix elements again for
 // every vector (a store could change them); here they are read once, after checking that the output does not overlap
 // the matrix (else declined), and each vector is read, turned and written in the original's order, so outputs that
@@ -1552,7 +1552,7 @@ template <class S>
 // out.y the same with m20, m36, m4, out.z = R(fma(y, m24, R(fma(m8, x, R(z m40))))), R the rounding to single.
 // A negative or very large count is declined (the original's unsigned tail count would run on). Scratch not
 // reproduced (hand.txt): r7-r10, f9-f13.
-namespace n_8275A828 {
+namespace n_82765110 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1592,9 +1592,9 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8275A828
+}  // namespace n_82765110
 
-// sub_8275AA88 - r6 points at r4 transformed by the 4x4 matrix at r3 into r5, divided by w unless w is exactly 1
+// sub_82765370 - r6 points at r4 transformed by the 4x4 matrix at r3 into r5, divided by w unless w is exactly 1
 // (a |w| below 5e-7, 0x350637BD, is replaced by +5e-7). The original has four loops for this (pairs, a tail, a four-
 // wide loop the pairs leave nothing for, and a separate path when r4 == r5); each point gets the same arithmetic,
 // x = R(R(fma(m0, x, R(fma(m32, z, R(m16 y))))) + m48) and so on, w = R(R(fma(m44, z, R(fma(m12, x, R(m28 y))))) +
@@ -1604,7 +1604,7 @@ template <class S>
 // r1 - 16) and |w| of the last point divided at r1 - 160 (the original clears the sign through memory), as the
 // original leaves them. Flush mode off, as the original switches it at once. Scratch not reproduced (hand.txt): r7-r10,
 // f1-f13, lr (the epilogue's mtlr reloads the saved word).
-namespace n_8275AA88 {
+namespace n_82765370 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1668,9 +1668,9 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8275AA88
+}  // namespace n_82765370
 
-// sub_8276E3D8 - the integration step of r6 bodies (96 bytes each in the array whose address is the word at r3 + 16):
+// sub_82778D98 - the integration step of r6 bodies (96 bytes each in the array whose address is the word at r3 + 16):
 // the byte at r3 + 169 toggled (which of two 32-byte slots of a body is read and which is written), then for each body
 // seven fmadds (the position and the rotation, slot += rate x f1 with the rates at +64 ... +88), the written rotation
 // normalised (four fmuls by 1 / sqrt of the sum of squares, as fsqrts / fdivs) and f2 stored at +28 of the written
@@ -1679,7 +1679,7 @@ template <class S>
 // leave 0 or 1 (the two slot offsets it selects), else declined. The prologue's save of the local r31 (zero) at r1 - 8
 // is written as the original writes it. Flush mode off before the loop as in the original (when there is a body).
 // Scratch not reproduced (hand.txt): r4-r10, f9-f13.
-namespace n_8276E3D8 {
+namespace n_82778D98 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1739,9 +1739,9 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8276E3D8
+}  // namespace n_82778D98
 
-// sub_824E97F0 - the game's sine: f1 = sin(f1). The angle reduced by a multiple of 2 pi (the sign of the angle
+// sub_824EDB50 - the game's sine: f1 = sin(f1). The angle reduced by a multiple of 2 pi (the sign of the angle
 // copied onto pi by rlwimi, the integer part of (angle + pi) / 2 pi by fctiwz through the stack, fnmsubs), then the
 // odd powers up to the 23rd in three vectors and three vmsum4fp128 with the coefficient vectors at 0x82000AA0 ...
 // 0x82000AC0, added as the original adds them. The original's flush-mode switches are kept (the reduction with the
@@ -1749,7 +1749,7 @@ template <class S>
 // decides the result); what is gone is the traffic: the stack temporaries are written once, as they end (three
 // vectors at r1 - 48, r1 - 32, r1 - 16; the stack pointer must be 16-aligned, else declined), and nothing goes
 // through the context. Scratch not reproduced (hand.txt): r9, r10, f12, f13, v0, v9-v13.
-namespace n_824E97F0 {
+namespace n_824EDB50 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -1811,7 +1811,7 @@ template <class S>
   return true;
 }
 
-}  // namespace n_824E97F0
+}  // namespace n_824EDB50
 
 }  // namespace banjo::hand
 
@@ -1827,14 +1827,14 @@ REXCVAR_DECLARE(bool, banjo_cpu_verify);  // banjo_enhancements.cpp: every CPU e
 namespace banjo::hand {
 
 // ---------------------------------------------------------------------------------------------------------------------
-// katamari-nx (2026-11-01, the user's request after the rc9 console run: "optimise these two sub_82277E70 and
-// sub_822683D0 by hand"). docs/katamari-notes.md, "rc10".
+// katamari-nx (2026-11-01, the user's request after the rc9 console run: "optimise these two sub_82277448 and
+// sub_82267A10 by hand"). docs/katamari-notes.md, "rc10".
 
-// sub_82277E70 - an object's world transform (25 % of the main thread in the rc9 run's slowest stage, the M71_KDXSE
+// sub_82277448 - an object's world transform (25 % of the main thread in the rc9 run's slowest stage, the M71_KDXSE
 // one, where the main thread set the frame rate). After two real calls (sub_822889D8, sub_82275268: both make
 // indirect calls, so the guard cannot repeat this function and has never compared it) it builds up to two 4x4
 // matrices from up to five others, through the natives above: a copy of a constant matrix, three or four in-place
-// multiplies, a 3x3 rotation of one or two vectors, two "translate then multiply" calls (sub_8223A970: copy, translation
+// multiplies, a 3x3 rotation of one or two vectors, two "translate then multiply" calls (sub_8223ADB0: copy, translation
 // matrix, multiply) and four copies. Each of those natives loads its matrices from guest memory (byte-swapped), writes
 // the result back (byte-swapped, cards marked), and the multiply writes all fourteen vector registers it used to the
 // context: on the A57 the next native's loads of what the last one just stored stall (store forwarding fails from
@@ -1857,16 +1857,16 @@ namespace banjo::hand {
 // The check (no guard can compare this function): katamari_hand_transform_chain_verify (on in configs/
 // renut_verify.toml) runs both the register path and the reference path on every call from the same state after the
 // two real calls and compares every byte either writes and every register; without it, the first 2000 calls of the
-// run and then one in 256. A difference logs "[hot] DIFFERENCE sub_82277E70", keeps the reference path's result and
+// run and then one in 256. A difference logs "[hot] DIFFERENCE sub_82277448", keeps the reference path's result and
 // switches the register path off for the rest of the run.
-namespace n_82277E70 {
+namespace n_82277448 {
 
 REX_EXTERN(sub_822889D8);
 REX_EXTERN(sub_82275268);
-REX_EXTERN(sub_82759C98);
-REX_EXTERN(sub_827598C0);
-REX_EXTERN(sub_82759D20);
-REX_EXTERN(sub_8275A828);
+REX_EXTERN(sub_82764580);
+REX_EXTERN(sub_827641A8);
+REX_EXTERN(sub_82764608);
+REX_EXTERN(sub_82765110);
 
 using V = simde__m128i;
 struct M4 {
@@ -1874,7 +1874,7 @@ struct M4 {
 };
 
 constexpr uint32_t kIdentityVa = 0x82AEC618u;  // the constant the original copies first (lis r11,-32081; addi -14824)
-constexpr uint32_t kOneVa = 0x82000B38u;       // the translation native's constants (n_82759D20)
+constexpr uint32_t kOneVa = 0x82000B38u;       // the translation native's constants (n_82764608)
 constexpr uint32_t kZeroVa = 0x82000B34u;      // and the zero the original stores at 208..216 (REX_RO_CFG of 2868)
 
 [[gnu::always_inline]] inline uint32_t L32(uint8_t* base, uint32_t va) { return katamari::LoadW(::banjo::hot::Raw(base, va)); }
@@ -1903,7 +1903,7 @@ constexpr uint32_t kZeroVa = 0x82000B34u;      // and the zero the original stor
   return any != 0;
 }
 
-// katamari::MatMul's statements on registers: out = a x b (a the first operand: the rows at r3 for sub_827598C0),
+// katamari::MatMul's statements on registers: out = a x b (a the first operand: the rows at r3 for sub_827641A8),
 // with the fourteen vector registers it leaves when regs is given. The flush mode must be on.
 [[gnu::always_inline]] inline M4 MatMulRegs(const M4& a, const M4& b, V* regs) {
   using katamari::Dp;
@@ -1966,12 +1966,12 @@ constexpr uint32_t kZeroVa = 0x82000B34u;      // and the zero the original stor
   return {{v0, v13, v12, v11}};
 }
 
-// n_82759D20's matrix: the identity with the last row (x, y, z, 1), the words as they are.
+// n_82764608's matrix: the identity with the last row (x, y, z, 1), the words as they are.
 [[gnu::always_inline]] inline M4 Translation(uint32_t one, uint32_t zero, const uint32_t v[3]) {
   return {{Row(one, zero, zero, zero), Row(zero, one, zero, zero), Row(zero, zero, one, zero), Row(v[0], v[1], v[2], one)}};
 }
 
-// n_8275A828 for one vector (its formulas; the flush mode must be off): the 3x3 part of m turns (x, y, z).
+// n_82765110 for one vector (its formulas; the flush mode must be off): the 3x3 part of m turns (x, y, z).
 [[gnu::always_inline]] inline void Rotate(const M4& m, const uint32_t in[3], uint32_t out[3]) {
   using ::rex::ppc::SingleToDoublePure;
   using katamari::Round1;
@@ -2019,7 +2019,7 @@ struct Entry {
   uint64_t lr;
 };
 
-// sub_8223A970's frame writes (its copy with the store-elide options off, as both builds compile it): the link
+// sub_8223ADB0's frame writes (its copy with the store-elide options off, as both builds compile it): the link
 // register's low word at r1 - 8, its two non-volatile saves (zero: they are locals of the generated function), the
 // back chain at r1 - 176; then lr = that word again.
 [[gnu::always_inline]] inline void TranslateFrame(PPCContext& ctx, uint8_t* base, uint32_t r1) {
@@ -2030,7 +2030,7 @@ struct Entry {
   ctx.lr = uint64_t(lr);
 }
 
-// THE REFERENCE PATH: the copy's statements after the two real calls (app/generated/hot/n_82277E70.h), with the
+// THE REFERENCE PATH: the copy's statements after the two real calls (app/generated/hot/n_82277448.h), with the
 // natives it calls and, where one declines, the generated original through its hook.
 inline void Reference(PPCContext& ctx, uint8_t* base, const Entry& e) {
   ::banjo::hot::Fast s;
@@ -2044,24 +2044,24 @@ inline void Reference(PPCContext& ctx, uint8_t* base, const Entry& e) {
   auto copy = [&](PPCRegister d, PPCRegister src) {
     ctx.r3 = d;
     ctx.r4 = src;
-    if (!::banjo::hand::n_82759C98::Native(ctx, base, s)) sub_82759C98(ctx, base);
+    if (!::banjo::hand::n_82764580::Native(ctx, base, s)) sub_82764580(ctx, base);
   };
   auto mul = [&](PPCRegister d, PPCRegister b) {
     ctx.r3 = d;
     ctx.r4 = b;
-    if (!::banjo::hand::n_827598C0::Native(ctx, base, s)) sub_827598C0(ctx, base);
+    if (!::banjo::hand::n_827641A8::Native(ctx, base, s)) sub_827641A8(ctx, base);
   };
   auto rotate = [&](PPCRegister m, PPCRegister v) {
     ctx.r3 = m;
     ctx.r4 = v;
     ctx.r5 = v;
     ctx.r6.s64 = 1;
-    if (!::banjo::hand::n_8275A828::Native(ctx, base, s)) sub_8275A828(ctx, base);
+    if (!::banjo::hand::n_82765110::Native(ctx, base, s)) sub_82765110(ctx, base);
     l_f11 = ctx.f11;
     l_f12 = ctx.f12;
     l_f13 = ctx.f13;
   };
-  auto translate = [&](PPCRegister m, PPCRegister v) {  // sub_8223A970, its copy inlined
+  auto translate = [&](PPCRegister m, PPCRegister v) {  // sub_8223ADB0, its copy inlined
     const uint32_t f = l_r1.u32 - 176;
     TranslateFrame(ctx, base, l_r1.u32);
     PPCRegister tmp;
@@ -2071,7 +2071,7 @@ inline void Reference(PPCContext& ctx, uint8_t* base, const Entry& e) {
     copy(tmp, m);
     ctx.r3 = m;
     ctx.r4 = v;
-    if (!::banjo::hand::n_82759D20::Native(ctx, base, s)) sub_82759D20(ctx, base);
+    if (!::banjo::hand::n_82764608::Native(ctx, base, s)) sub_82764608(ctx, base);
     mul(m, tmp);
     l_f13 = ctx.f13;
   };
@@ -2524,7 +2524,7 @@ inline bool Check(PPCContext& ctx, uint8_t* base, const Entry& e) {
     if (std::memcmp(va[k]->u8, vb[k]->u8, 16) != 0) diff = fmt::format("v{} differs", k);
   if (!diff.empty()) {
     g_off.store(true, std::memory_order_relaxed);
-    REXLOG_ERROR("[hot] DIFFERENCE sub_82277E70 (katamari_hand_transform_chain): {}; object {:#010x}; the reference "
+    REXLOG_ERROR("[hot] DIFFERENCE sub_82277448 (katamari_hand_transform_chain): {}; object {:#010x}; the reference "
                  "path's result kept, the register path off for the rest of the run", diff, O);
     ::me::native::VerifyDifference();
     return true;
@@ -2532,7 +2532,7 @@ inline bool Check(PPCContext& ctx, uint8_t* base, const Entry& e) {
   ::me::native::g_verify_native_checks.fetch_add(1, std::memory_order_relaxed);
   const uint64_t n = g_compared.fetch_add(1, std::memory_order_relaxed) + 1;
   if (n == 1000 || (n & ((uint64_t(1) << 18) - 1)) == 0)
-    REXLOG_INFO("[hot] sub_82277E70 (hand, transform chain): {} calls compared with the reference path, 0 differences", n);
+    REXLOG_INFO("[hot] sub_82277448 (hand, transform chain): {} calls compared with the reference path, 0 differences", n);
   return true;
 }
 
@@ -2573,20 +2573,20 @@ template <class S>
   }
 }
 
-}  // namespace n_82277E70
+}  // namespace n_82277448
 
-// sub_8223A970 - "translate, then multiply" (57 call sites; twice in every call of sub_82277E70's register path's
+// sub_8223ADB0 - "translate, then multiply" (57 call sites; twice in every call of sub_82277448's register path's
 // reference): r3 = T(x, y, z at r4) x r3 as it was. The original copies r3 to its frame (r1 - 176 + 80) with the copy
 // native, builds the translation matrix at r3 with the translation native and multiplies in place with the multiply
 // native: two matrix stores read back at once by the next native. Here: the matrix loaded once, T and the product in
-// registers (katamari::MatMul's statements, n_82277E70::MatMulRegs), then the bytes the original leaves: its frame
+// registers (katamari::MatMul's statements, n_82277448::MatMulRegs), then the bytes the original leaves: its frame
 // (the link register's low word at r1 - 8, the two zero saves, the back chain, the copy of the matrix at frame + 80
 // and its card) and the product with its card. Registers as the copy leaves them: f13 (the translation native's),
 // r8-r10 and v0-v13 (the multiply's), r3 (the matrix), r4 (frame + 80), r1, lr (its own low word). Flush mode on.
 // Declined (nothing written; the copy runs): one of the three natives off, a range that is not plain memory, a
 // signalling NaN in the matrix (the copy native declines it), in the vector or the constants (the translation native
 // declines them), the matrix, the vector and the frame overlapping each other, the matrix over the two constants.
-namespace n_8223A970 {
+namespace n_8223ADB0 {
 
 template <class S>
 [[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
@@ -2596,29 +2596,29 @@ template <class S>
   const uint32_t m = ctx.r3.u32, v = ctx.r4.u32, r1 = ctx.r1.u32, f = r1 - 176;
   if (!detail::Straight(f, 176) || !detail::Straight(m, 64) || !detail::Straight(v, 12)) [[unlikely]] return false;
   if (Overlap(m, 64, v, 12) || Overlap(m, 64, f, 176) || Overlap(v, 12, f, 176)) [[unlikely]] return false;
-  if (uint32_t(n_82277E70::kZeroVa + 7u - m) < 64u + 7u) [[unlikely]] return false;
-  const uint32_t one = n_82277E70::L32(base, n_82277E70::kOneVa), zero = n_82277E70::L32(base, n_82277E70::kZeroVa);
-  uint32_t vec[3] = {n_82277E70::L32(base, v), n_82277E70::L32(base, v + 4), n_82277E70::L32(base, v + 8)};
+  if (uint32_t(n_82277448::kZeroVa + 7u - m) < 64u + 7u) [[unlikely]] return false;
+  const uint32_t one = n_82277448::L32(base, n_82277448::kOneVa), zero = n_82277448::L32(base, n_82277448::kZeroVa);
+  uint32_t vec[3] = {n_82277448::L32(base, v), n_82277448::L32(base, v + 4), n_82277448::L32(base, v + 8)};
   if (katamari::Snan(one) | katamari::Snan(zero) | katamari::Snan(vec[0]) | katamari::Snan(vec[1]) |
       katamari::Snan(vec[2])) [[unlikely]]
     return false;
-  n_82277E70::M4 old = n_82277E70::LoadM(base, m);
-  if (n_82277E70::Snan(old)) [[unlikely]] return false;
+  n_82277448::M4 old = n_82277448::LoadM(base, m);
+  if (n_82277448::Snan(old)) [[unlikely]] return false;
   s.Hand(kXlateMul, 64);
   if (!s.Note(r1 - 24, 24) || !s.Note(f, 4) || !s.Note(f + 80, 64) || !s.Note(m, 64)) [[unlikely]] return true;
-  n_82277E70::TranslateFrame(ctx, base, r1);
-  n_82277E70::StoreM(base, f + 80, old);
+  n_82277448::TranslateFrame(ctx, base, r1);
+  n_82277448::StoreM(base, f + 80, old);
   ::banjo::hot::Card(base, f + 80, 64);
   ctx.fpscr.enableFlushMode();
   katamari::Fence();
-  n_82277E70::PinM(old);
+  n_82277448::PinM(old);
   for (auto& w : vec) katamari::PinW(w);
-  n_82277E70::V regs[14];
-  n_82277E70::M4 r = n_82277E70::MatMulRegs(n_82277E70::Translation(one, zero, vec), old, regs);
+  n_82277448::V regs[14];
+  n_82277448::M4 r = n_82277448::MatMulRegs(n_82277448::Translation(one, zero, vec), old, regs);
   for (auto& x : regs) katamari::Pin(x);
-  n_82277E70::PinM(r);
+  n_82277448::PinM(r);
   ::banjo::hot::Card(base, m, 64);
-  n_82277E70::StoreM(base, m, r);
+  n_82277448::StoreM(base, m, r);
   ctx.f13.f64 = katamari::WidenF(one);
   ctx.r8.s64 = 64;
   ctx.r9.s64 = 16;
@@ -2634,19 +2634,19 @@ template <class S>
   return true;
 }
 
-}  // namespace n_8223A970
+}  // namespace n_8223ADB0
 
-// sub_82265C08 - the visibility manager's box test (the hot loop of sub_822683D0, 21 % of the main thread in the rc9
+// sub_82265278 - the visibility manager's box test (the hot loop of sub_82267A10, 21 % of the main thread in the rc9
 // run's slowest stage, and of five more functions of the same manager): the matrix the caller passed in r3-r10 and
 // copied to its frame at r1 + 80 is transposed and multiplied with the one at r1 + 80; then for each of the box's
-// eight corners (16 bytes each from the pointer the caller left at r1 + 148: object + 1168 in sub_822683D0) the corner
+// eight corners (16 bytes each from the pointer the caller left at r1 + 148: object + 1168 in sub_82267A10) the corner
 // goes to r1 - 16, its w is overwritten with 1.0 (stfs to r1 - 4), it is loaded back, transformed (four vmsum4fp128),
 // stored to r1 - 16 again and tested against its w (vcmpbfp); the outcodes are ANDed; all clear -> 0 (visible), else
 // after eight corners 1 (outside one plane). Two things on the A57: the corner's store, the 4-byte store into it and
 // the 16-byte load of the same bytes fail store forwarding in every iteration (one of the two hottest loads of the
 // main thread), and the corners themselves miss the cache: the manager walks every object of the stage through the
 // link at +1500 and touches each one's fields cold.
-// Here: the statements of the processed copy (app/generated/hot/n_822683D0.h, f_sub_82265C08) in their order on locals,
+// Here: the statements of the processed copy (app/generated/hot/n_82267A10.h, f_sub_82265278) in their order on locals,
 // the corner's w put in the register (lane 0 of the generated layout is the guest's word 3), the eight-corner loop's
 // four loop-invariant merges done once, the stack at r1 - 16 written once with what the last iteration leaves there
 // (the transformed corner) and its card marked, every other store as the copy makes it. Registers: r3 and what the
@@ -2656,7 +2656,7 @@ template <class S>
 // (+64 and +128: its matrix; +1152 to +1280: its corners; +1408, +1472, +1536: the fields the walk reads first). A
 // prefetch changes no result; it only overlaps the next object's cache misses with this one's work.
 // Declined: r1 not 16-byte aligned (the copy's lvx / stvx at r1 - 16 would round down).
-namespace n_82265C08 {
+namespace n_82265278 {
 
 using V = simde__m128i;
 [[gnu::always_inline]] inline V LdV(uint8_t* base, uint32_t ea) {  // lvx128 as generated: aligned, byte-reversed
@@ -2840,6 +2840,6 @@ template <class S>
   return true;
 }
 
-}  // namespace n_82265C08
+}  // namespace n_82265278
 
 }  // namespace banjo::hand

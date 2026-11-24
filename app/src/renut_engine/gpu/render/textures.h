@@ -324,8 +324,8 @@ void ReleaseHostTextureLocked(u32 texture_va);
 
 // The game freed the guest memory at physical address 'physical' ('size'
 // bytes): the host textures whose data was there go. N&B's level textures are
-// headers it sets up itself (XGSetTextureHeader, sub_822E8660 and the
-// streaming's sub_822DAB48) over data in its section pools; D3D never destroys
+// headers it sets up itself (XGSetTextureHeader, sub_822E8DA8 and the
+// streaming's sub_822DB310) over data in its section pools; D3D never destroys
 // them, and the game drops them by destroying the pool at a section change
 // (game/level_pools.cpp).
 // blur-nx (2026-11-17, the Renut audit's #4 and #5): why resolve destinations are made, and the texture pool; the

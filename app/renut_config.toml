@@ -4,9 +4,9 @@
 # are fnv-nx. Katamari's overrides.toml is not carried over: FNV needs its own analysis.
 
 includes = [
-"config/renut_funcs.toml",
+"config/renut_funcs_tu5.toml",
 "config/renut_hooks.toml",
-"overrides.toml",
+"overrides_tu5_audited.toml",
 ]
 
 # banjo-nx's optimised codegen keys that need no per-game audit (they change how the C++ is written, not what the
@@ -32,28 +32,28 @@ fp_moves_modeless = true
 # Beautiful Katamari on a codegen without them (out/audit/gen; docs/katamari-notes.md, "Codegen options"):
 #   - non_volatile_as_local (r14-r31, f14-f31, v14-v31/v64-v127 as C++ locals: the __savegprlr / __restgprlr helpers
 #     and the guest-stack traffic for those registers disappear; on ARM those helpers were ~20 % of the main thread's
-#     samples): tools/read_before_write.py --noreturn=827EB3B0 finds no function that reads a non-volatile register its
+#     samples): tools/read_before_write.py --noreturn=827F6330 finds no function that reads a non-volatile register its
 #     caller set up: run on code generated WITH the option (out/audit/gen2; the tool reads registers spelled as locals,
 #     a first run on code without it saw none): 51 functions. 44 split pieces get share_registers
 #     (config/renut_funcs.toml, overrides.toml); setjmp and its four callers save CR / XER / registers into the jump
 #     buffer, which the codegen handles; v69 / v72 are kept in ctx (below).
 #   - elide_lr_stores (no `ctx.lr = <return address>` before every call): the link register is read only by prologue
 #     saves, setjmp / longjmp (handled at their call sites by the codegen) and the C runtime's exception helpers
-#     (sub_827EA780, sub_827F8FF0, sub_827F9130, sub_827F91DC, sub_827F9200), which save and restore it; the runtime
+#     (sub_827F5700, sub_82803D38, sub_82803E78, sub_827F91DC, sub_82803F48), which save and restore it; the runtime
 #     never runs the guest's exception dispatch (banjo-nx's audit, the same runtime).
 #   - non_argument_as_local (r0, r2, r11, r12, f0, v32-v63 as C++ locals): tools/non_argument_audit.py
-#     --noreturn=827EB3B0: ENTRY 6,595 (218 save / restore helpers, kept by name; 6,357 MSVC unwind funclets reading the
-#     frame in r12, `addi r31,r12,-N`, reached only through the exception dispatchers; sub_82443960 and sub_82447C68
-#     taking r11; a vector codec family that saves / restores v32-v63 through sub_829E70A8 / sub_829E73F0), RET 14,
+#     --noreturn=827F6330: ENTRY 6,595 (218 save / restore helpers, kept by name; 6,357 MSVC unwind funclets reading the
+#     frame in r12, `addi r31,r12,-N`, reached only through the exception dispatchers; sub_82447400 and sub_8244B708
+#     taking r11; a vector codec family that saves / restores v32-v63 through sub_829F3718 / sub_829F3A60), RET 14,
 #     HANDOVER 0. Every ENTRY and RET function is kept (6379 below); their callers hand the registers over.
 fnv_heap_code_noop = true
 non_volatile_as_local = false
 # v64-v127 stay in ctx in every function (2026-10-31; rc2/rc3 kept only v69 and v72, and every movie decoded into
 # green blocks on the console and in Ryujinx, rc1 clean). The movies' codec keeps constants in VMX128 registers across
-# its calls: sub_829E70A8 saves v32-v127 into a buffer and then loads nine constant vectors into v64-v72 from a table,
-# its callers (sub_829E3628 ... sub_829E6CF0, sub_825EADF8, sub_82A01D88) run the decoder, which reads them, and
-# sub_829E73F0 restores v32-v127 at the end. As locals, the nine loads died with the helper's frame and the decoder
-# read zeros (v69 and v72, already kept here because sub_82627520 / sub_82627B58 read them first, were the only two
+# its calls: sub_829F3718 saves v32-v127 into a buffer and then loads nine constant vectors into v64-v72 from a table,
+# its callers (sub_829EFD50 ... sub_829F33A8, sub_825F2620, sub_82A0E298) run the decoder, which reads them, and
+# sub_829F3A60 restores v32-v127 at the end. As locals, the nine loads died with the helper's frame and the decoder
+# read zeros (v69 and v72, already kept here because sub_82630618 / sub_82630C50 read them first, were the only two
 # it got). Only about 40 functions name a register above v31, so keeping the whole range costs almost nothing; their
 # saves and restores of v64-v127 are then real calls again, as on the Xbox 360.
 # fnv-nx: Katamari's v64-v127 keep list is NOT carried over. It was needed because that game's movie decoder
@@ -71,11 +71,11 @@ non_argument_as_local_keep = [
 
 # setjmp / longjmp (peggle2-nx's method, by shape; tools/ppc_dis.py). The base carried ANOTHER GAME's addresses here.
 # fnv-nx (XDK 2.0.11626), found by scanning the generated tree for stfd/std into r3 and the mirrored lfd/ld from r7:
-# setjmp sub_82C47400 saves f14-f31 then r13-r31 into r3 (`stfd f14,0(r3)` ...), after `lwz r0,10744(r4); bnectr`;
-# longjmp sub_82C46FF0 reloads them (`mr r7,r3` ... `lfd f14,0(r7)`). Registering the wrong ones corrupts r1/r31
+# setjmp sub_82C53B50 saves f14-f31 then r13-r31 into r3 (`stfd f14,0(r3)` ...), after `lwz r0,10744(r4); bnectr`;
+# longjmp sub_82C53740 reloads them (`mr r7,r3` ... `lfd f14,0(r7)`). Registering the wrong ones corrupts r1/r31
 # when the game uses setjmp/longjmp, a plausible source of the bad guest pointers during CRT init.
-setjmp_address = 0x82C47400
-longjmp_address = 0x82C46FF0
+setjmp_address = 0x82C53B50
+longjmp_address = 0x82C53740
 
 project_name = "renut"
 file_path = "assets/default.xex"

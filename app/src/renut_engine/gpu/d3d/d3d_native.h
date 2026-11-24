@@ -309,7 +309,7 @@ constexpr u32 Predication = d3d::kDeviceOffsetPredication;
 constexpr u32 RunPredicationState = 0x3258;
 constexpr u32 PredicationSet = 0x325C;
 constexpr u32 TilingSurfaces = 0x3268;  // SetPredication compares these against the bound targets.
-constexpr u32 TileCount = 0x327C;          // FNV BeginTiling at 0x8223CB10
+constexpr u32 TileCount = 0x327C;          // FNV BeginTiling at 0x8223CF50
 constexpr u32 TileRects = 0x3280;          // D3DRECT[TileCount]
 constexpr u32 TileOrigins = 0x3370;        // per tile, x & ~31, y & ~31
 constexpr u32 TilingExtent = 0x342C;       // largest right and bottom edges
@@ -384,7 +384,7 @@ bool TilingBoundSurfaces(Device device);
 // What D3D does with a resource the device stops using: it is busy until the
 // current fence (a recorded buffer's resource list is the GPU's; left out).
 void TagResourceFence(Device device, u32 resource, bool read_fence);
-// D3D's InvalidateConstants (0x82634B90) and its waiting variant (0x82640010,
+// D3D's InvalidateConstants (0x8263DD70) and its waiting variant (0x8264927C,
 // D3DDevice_BlockUntilIdle).
 void InvalidateConstants(Device device);
 void InvalidateConstantsAndWait(Device device);
@@ -394,13 +394,13 @@ void InvalidateConstantsAndWait(Device device);
 struct Rect {
   i32 x1, y1, x2, y2;
 };
-// D3DDevice_ClearF (0x8224F110, D3D::ClearF 0x821F2750); no rect: the bound
+// D3DDevice_ClearF (0x8224F900, D3D::ClearF 0x821F2760); no rect: the bound
 // target's (or the tiling extent's).
 void Clear(Device device, u32 flags, const Rect *rect);
-// D3DDevice_Resolve (0x821FC7A0).
+// D3DDevice_Resolve (0x821FC678).
 void Resolve(Device device, u32 flags, u32 dest_texture, float clear_z, u32 clear_stencil,
              u32 parameters);
-// D3DDevice_BeginExport (0x82237FE8) / D3DDevice_EndExport (0x82237D80): a
+// D3DDevice_BeginExport (0x822383C0) / D3DDevice_EndExport (0x82238158): a
 // memexport stream's destination, Index, is Resource.
 void BeginExport(Device device, u32 index, u32 resource, u32 flags);
 void EndExport(Device device, u32 index, u32 resource, u32 flags);

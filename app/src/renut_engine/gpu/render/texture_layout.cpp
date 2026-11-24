@@ -59,7 +59,7 @@ u32 AlignTextureDimensions(u32 &width, u32 &height, u32 &depth, u32 bpp, GpuText
   return dimension == TextureDimension::Tex3D ? Align4K(depth * plane) : Align4K(plane) * depth;
 }
 
-// GetMipTailLevelOffsetCoords (0x8263DD48): where level 'level' of a packed
+// GetMipTailLevelOffsetCoords (0x82647038): where level 'level' of a packed
 // tail starts in the tail level (w x h x d, powers of two). The first three
 // levels line up along the tail's shorter side, 16 >> level texels in; the
 // rest along the other side, at its size >> (level - 2), and once that is
@@ -241,7 +241,7 @@ void FormatBlockSize(GpuTextureFormat format, u32 &block_width, u32 &block_heigh
   }
 }
 
-// The subresource layout (0x8263DFA0) for slice 0 of 'level'. The base level
+// The subresource layout (0x826471E0) for slice 0 of 'level'. The base level
 // has the header's size and pitch at the base address. Mip levels follow one
 // another from the mip address, each padded from the base size rounded up
 // to powers of two, every slice of one before the next. With packed mips,
@@ -340,7 +340,7 @@ void GetTextureDataSizes(const TextureFetch &fetch, u32 &base_bytes, u32 &mip_by
   }
 }
 
-// XGRAPHICS::UntileSurface (0x827E4CE8): tiles of 32 x 32 blocks, 'pitch'
+// XGRAPHICS::UntileSurface (0x827EFD10): tiles of 32 x 32 blocks, 'pitch'
 // rounded up to whole tiles, the blocks inside a tile interleaved.
 u32 TiledOffset2D(u32 x, u32 y, u32 pitch_blocks, u32 log2_block_bytes) {
   const u32 tiles_per_row = AlignMask(pitch_blocks, 32) >> 5;
@@ -354,7 +354,7 @@ u32 TiledOffset2D(u32 x, u32 y, u32 pitch_blocks, u32 log2_block_bytes) {
          (a & 0x3F);
 }
 
-// XGAddress3DTiledOffset (0x827E7F68), in bytes rather than elements.
+// XGAddress3DTiledOffset (0x827F2EC8), in bytes rather than elements.
 u32 TiledOffset3D(u32 x, u32 y, u32 z, u32 width_blocks, u32 height_blocks,
                   u32 log2_block_bytes) {
   const uint64_t shift = log2_block_bytes;

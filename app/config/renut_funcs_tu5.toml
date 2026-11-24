@@ -1,0 +1,26 @@
+[functions]
+
+# The adjusting thunk at 0x82D259E0 tail-jumps here. The single branch
+# reaches the TU5 refcount routine at 0x82D25510, followed by padding.
+"0x82D28EA8" = { }
+
+# TU5 counterpart of the indirect leaf at base address 0x828F0358.
+# Standalone TU5 analysis also registers it after the padding at 0x828FC874.
+"0x828FC878" = { }
+
+# TU5 adjusting thunks referenced by the vtables around 0x821204B8.
+# Each subtracts four from this and tail-branches to a registered function.
+# The Vulkan new-game route called the entry at 0x82D2AE98.
+"0x82D2AE90" = { }
+"0x82D2AE98" = { }
+"0x82D2AEA8" = { }
+"0x82D2AEB0" = { }
+"0x82D2AEB8" = { }
+"0x82D2AEC0" = { }
+
+# Returns the TU5 global pointer 0x83117620 (lis/addi/blr). Its base-build
+# counterpart at 0x82C17A70 returns a different global (0x831071A0), so the
+# old base boundary sweep did not register this TU5 address. doc7 reached it
+# through an indirect call; treating it as the heap-code noop led into invalid
+# guest reads. Verified from the TU5 image dump with tools/ppc_dis.py.
+"0x82C24360" = { }

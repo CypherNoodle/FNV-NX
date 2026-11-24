@@ -2942,7 +2942,7 @@ void CarryEdramBeforeDrawLocked(const Targets &t) {
 
 // A draw's host viewport and scissor. The game's D3D sets the viewport one of
 // two ways (N&B database):
-// - D3DDevice_SetViewport (0x821F2110) writes scale w/2, -h/2, maxZ - minZ
+// - D3DDevice_SetViewport (0x821F2130) writes scale w/2, -h/2, maxZ - minZ
 //   and offset x + w/2, y + h/2, minZ, all enabled in PA_CL_VTE_CNTL: the
 //   host viewport is that rectangle, and the shaders pass positions through.
 // - D3DRS_VIEWPORTENABLE false (SetRenderState_ViewportEnable, 0x821D53E8)
@@ -3116,7 +3116,7 @@ ViewportState ComputeViewportSlow(const GuestDevice &device, const Targets &t) {
   // Most such draws are in the tile's own coordinates, a viewport the size of
   // the tile-sized surface (N&B's per-tile scene command buffers: the vehicle
   // parts), which the host offsets to the rect. A viewport larger than that
-  // surface addresses the whole screen (N&B's water, sub_82386BF8, drawn once
+  // surface addresses the whole screen (N&B's water, sub_82389128, drawn once
   // per tile with a full-screen viewport and that tile's constants): it stays.
   ClearRect tile_rect{};
   const bool one_tile = PredicatedTile(device, tile_rect);
@@ -8369,7 +8369,7 @@ constexpr u32 kMaxMemExportStreams = 4;
 constexpr u32 kMaxMemExportBytes = 64u << 20;
 
 // The streams the shader's stream constants describe, laid out as N&B's own
-// export passes build them (sub_822E6618 before D3DDevice_EndExport): x the
+// export passes build them (sub_822E6D50 before D3DDevice_EndExport): x the
 // GPU address in dwords (bits 0-29) tagged 01 in bits 30-31, z the endian in
 // bits 0-2, the format in 8-13 and the number format in 16-18, w the element
 // count in bits 0-22 (y, z and w carry 0x4B high bits to stay floats).
@@ -9836,7 +9836,7 @@ const VertexDeclarationRecord *DeviceDeclarationLocked(const GuestDevice &device
                    rex::memory::PageAccess::kNoAccess)
     return nullptr;
 
-  // The constructor at 0x82791DB8 copies the elements into the resource at
+  // The constructor at 0x8279C778 copies the elements into the resource at
   // +52 and stores their count at +24. Its allocation omits the unused element.
   const auto *header = GuestPtr<const d3d::Shader>(declaration_va);
   const u32 common = header->resource.Common;
@@ -13380,7 +13380,7 @@ bool SasrtCarryResolveContentLocked(HostTexture *from, HostTexture *to) {
 }
 
 // banjo-nx (2026-11-23, the Nutty Acres GPU work): banjo_renut_diag_tile_twins. N&B's sea is drawn once per predicated
-// tile (sub_82386BF8: the same tessellated draw twice in a row, each cut to its tile's rect), so its vertex and
+// tile (sub_82389128: the same tessellated draw twice in a row, each cut to its tile's rect), so its vertex and
 // tessellation work runs twice. Whether one draw could do for both: for a tessellated draw that repeats the draw before
 // it (the same shaders, call and geometry) for another tile, which of what its shaders read differ: the vertex
 // shader's registers it reads, the pixel shader's, the texture and vertex fetch constants, the pipeline key. Counted,
@@ -13585,7 +13585,7 @@ void NoteAnyTwin(const u8 *device_state, const DrawCall &call, const ReplayConst
 // ---------------------------------------------------------------------------
 // banjo-nx (2026-11-23, the Nutty Acres GPU work): banjo_renut_tile_twin_merge
 // ---------------------------------------------------------------------------
-// N&B draws Nutty Acres' sea (sub_82386BF8) once per predicated tile: each tessellated draw twice in a row, the second
+// N&B draws Nutty Acres' sea (sub_82389128) once per predicated tile: each tessellated draw twice in a row, the second
 // for the lower tile, the same in everything (banjo_renut_diag_tile_twins: the vertex shader's registers, the fetch
 // constants, the pipeline key) but the predication, the pixel shader's c222 (which tile's screen remap) and its bools
 // (PixelShaderB[0]). Each draw is cut to its tile's rows, so the tessellation and the vertex work ran twice (the sea:
@@ -15263,7 +15263,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   if (draw_log)
     DrawLog(call, geometry, vs, ps, targets, key, sc, export_count);
   // banjo-nx (2026-11-23, the Nutty Acres GPU work, banjo_renut_diag_tile_twins): N&B draws its sea once per predicated
-  // tile (sub_82386BF8), the same tessellated draw twice in a row; what the twins' shaders read that differs.
+  // tile (sub_82389128), the same tessellated draw twice in a row; what the twins' shaders read that differs.
   if (RttStaticDiagOn() && targets.color_count && targets.colors[0] && targets.colors[0]->width <= 256 &&
       targets.colors[0]->height <= 256) [[unlikely]]  // banjo-nx (2026-11-23): banjo_renut_diag_rtt_static
     NoteRttDrawLocked(GuestDevice(device_state), call, geometry, vs, ps, vs_constants, ps_constants, vs_used, ps_used,

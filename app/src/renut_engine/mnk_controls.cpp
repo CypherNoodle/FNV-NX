@@ -748,8 +748,8 @@ const BindInfo* BindList(std::size_t& out_count) {
 }  // namespace renut::mnk
 
 // =============================================================================
-// Midasm hook: stand in for a pad when there isn't one (sub_8236C818, guest
-// 0x8236C884 -- right after the XInputGetState(0..3) scan finishes filling
+// Midasm hook: stand in for a pad when there isn't one (sub_8236E9F0, guest
+// 0x8236EA5C -- right after the XInputGetState(0..3) scan finishes filling
 // dword_82F9DFEC and before the disconnect sweep runs).
 //
 // Playing on keyboard alone with no pad plugged in otherwise leaves every slot
@@ -771,7 +771,7 @@ void renutMnk_PadConnectMask() {
   if (!base) {
     return;
   }
-  constexpr uint32_t kConnectedMask = 0x82E0B14C;
+  constexpr uint32_t kConnectedMask = 0x82E177F4;
   if (RdBE32(base, kConnectedMask) != 0) {
     return;  // a real pad is present -- don't add a second one
   }
@@ -780,7 +780,7 @@ void renutMnk_PadConnectMask() {
 }
 
 // =============================================================================
-// Midasm hook: make the per-pad poll succeed (sub_8236C818, guest 0x8236C8A4 --
+// Midasm hook: make the per-pad poll succeed (sub_8236E9F0, guest 0x8236EA7C --
 // on the `cmplwi r3, 0` that tests the XInputGetState result).
 //
 // r29 points at the pad object, whose first word is its user index; r1+0x50 is
@@ -810,7 +810,7 @@ void renutMnk_PadPollResult(PPCRegister& r1, PPCRegister& r3, PPCRegister& r29) 
 
 // =============================================================================
 // Midasm hook: write our movement into the frame the game is about to commit
-// (sub_8236CB80, guest 0x8236CD04 -- on the `bl sub_821CB628` handoff).
+// (sub_8236CB80, guest 0x8236EEDC -- on the `bl sub_821CB628` handoff).
 //
 // r3 = pad state object (padObject + 0x34), r4 = the 0x28-byte frame block.
 //

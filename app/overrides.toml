@@ -10,14 +10,14 @@
 # ends in a terminator and reads no register that is undefined at a function entry. The comment says
 # where the pointer is stored ("pointer at") or built ("built at", inside the code range).
 "0x82251EC0" = { }  # 71 instructions, built at 0x82251EB0
-"0x82586B40" = { }  # 10 instructions, built at 0x82587C38 (+7 more)
-"0x826207B8" = { }  # 8 instructions, built at 0x824734E4
+"0x82586B40" = { }  # 10 instructions, built at 0x8258EDF0 (+7 more)
+"0x826207B8" = { }  # 8 instructions, built at 0x82477444
 "0x82814F90" = { }  # 4 instructions, built at 0x8280D904 (+2 more)
 "0x8282C8E0" = { }  # 6 instructions, pointer at 0x8218585C
 "0x8286CCC8" = { }  # 2 instructions, pointer at 0x820A85E8
 "0x829E1C28" = { }  # 6 instructions, built at 0x829E2F34
 "0x82A83238" = { }  # 10 instructions, built at 0x82A8346C
-"0x82A83260" = { }  # 10 instructions, built at 0x82A83474
+"0x82A83260" = { }  # 10 instructions, built at 0x82A8F99C
 "0x82A83288" = { }  # 6 instructions, built at 0x82A8347C
 "0x82A832A0" = { }  # 6 instructions, built at 0x82A83484
 "0x82A832B8" = { }  # 6 instructions, built at 0x82A8342C
@@ -30,26 +30,26 @@
 "0x82CA8020" = { }  # 10 instructions, pointer at 0x820FB31C (+2 more)
 "0x82CA8048" = { }  # 10 instructions, pointer at 0x820FB320 (+2 more)
 "0x82CA8460" = { }  # 8 instructions, pointer at 0x820FB354 (+1 more)
-"0x82CA8498" = { }  # 4 instructions, built at 0x82CB14AC
-"0x82CA84A8" = { }  # 4 instructions, built at 0x82CB17AC
-"0x82CA84B8" = { }  # 4 instructions, built at 0x82CB17FC
-"0x82CA84C8" = { }  # 4 instructions, built at 0x82CB158C
-"0x82CA84D8" = { }  # 4 instructions, built at 0x82CB1334
-"0x82CA84E8" = { }  # 4 instructions, built at 0x82CB184C
-"0x82CA84F8" = { }  # 4 instructions, built at 0x82CB15DC
-"0x82CA8508" = { }  # 4 instructions, built at 0x82CB1384
+"0x82CA8498" = { }  # 4 instructions, built at 0x82CBDB84
+"0x82CA84A8" = { }  # 4 instructions, built at 0x82CBDE84
+"0x82CA84B8" = { }  # 4 instructions, built at 0x82CBDED4
+"0x82CA84C8" = { }  # 4 instructions, built at 0x82CBDC64
+"0x82CA84D8" = { }  # 4 instructions, built at 0x82CBD9BC
+"0x82CA84E8" = { }  # 4 instructions, built at 0x82CBDF24
+"0x82CA84F8" = { }  # 4 instructions, built at 0x82CBDCB4
+"0x82CA8508" = { }  # 4 instructions, built at 0x82CBDA0C
 "0x82CA8518" = { }  # 4 instructions, built at 0x82CB189C
-"0x82D18460" = { }  # 2 instructions, pointer at 0x8211F72C
-"0x82D190B0" = { }  # 2 instructions, pointer at 0x8211F7E4
+"0x82D248B8" = { }  # 2 instructions, pointer at 0x8212018C
+"0x82D25508" = { }  # 2 instructions, pointer at 0x82120254
 "0x82D1BD88" = { }  # 11 in the gap, then the registered tail sub_82D1BDB4, pointer at 0x8211F9B4
-"0x82D1E918" = { }  # 2 instructions, pointer at 0x8211FA5C (+4 more)
-"0x82D1E920" = { }  # 2 instructions, pointer at 0x8211FA4C (+4 more)
-"0x82D1E928" = { }  # 2 instructions, pointer at 0x8211FA6C (+4 more)
+"0x82D2AEA0" = { }  # 2 instructions, pointer at 0x8211FA5C (+4 more)
+"0x82D2AEC8" = { }  # 2 instructions, pointer at 0x8211FA4C (+4 more)
+"0x82D2AED0" = { }  # 2 instructions, pointer at 0x8211FA6C (+4 more)
 "0x82D1E930" = { }  # 2 instructions, pointer at 0x8211FA58 (+4 more)
 "0x82D1E938" = { }  # 2 instructions, pointer at 0x8211FA94
 "0x82D1E948" = { }  # 2 instructions, pointer at 0x8211FA68 (+4 more)
-"0x82D1E950" = { }  # 2 instructions, pointer at 0x8211FA48 (+2 more)
-"0x82D250B8" = { }  # 2 instructions, pointer at 0x8211FA8C (+4 more)
+"0x82D1E950" = { }  # 2 instructions, pointer at 0x821204B8 (+2 more)
+"0x82D314E8" = { }  # 2 instructions, pointer at 0x8211FA8C (+4 more)
 "0x82D250C0" = { }  # 2 instructions, pointer at 0x8211FEA4
 "0x82D250D0" = { }  # 2 instructions, pointer at 0x8211FE90 (+1 more)
 "0x82D250D8" = { }  # 2 instructions, pointer at 0x8211FA90 (+4 more)
@@ -57,18 +57,18 @@
 "0x82D25388" = { }  # 2 instructions, pointer at 0x8211FF64
 "0x82D25398" = { }  # 2 instructions, pointer at 0x8211FA50 (+4 more)
 "0x82D253A0" = { }  # 2 instructions, pointer at 0x8211FA64 (+4 more)
-"0x82D253A8" = { }  # 2 instructions, pointer at 0x8211FE58 (+1 more)
+"0x82D253A8" = { }  # 2 instructions, pointer at 0x821208C8 (+1 more)
 "0x82D253B0" = { }  # 2 instructions, pointer at 0x8211FA88 (+4 more)
 "0x82D39950" = { }  # 6 instructions, pointer at 0x82120D9C
-"0x82D3A5D0" = { }  # 2 instructions, pointer at 0x82120D30
-"0x82D4D540" = { }  # 2 instructions, pointer at 0x82125F54 (+1 more)
+"0x82D46BF0" = { }  # 2 instructions, pointer at 0x82121790
+"0x82D59B78" = { }  # 2 instructions, pointer at 0x82125F54 (+1 more)
 "0x82D8BF18" = { }  # 1 instructions, built at 0x82D78648 (+1 more)
 "0x82E42900" = { }  # 20 instructions, pointer at 0x82149A28 (+1 more)
 "0x82E7C880" = { }  # 11 instructions, pointer at 0x8214E47C (+12 more)
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 1): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x822055F4" = { }  # 1 instructions, gap sweep
 "0x8220B3E4" = { }  # 1 instructions, gap sweep
 "0x8222730C" = { }  # 1 instructions, gap sweep
@@ -225,7 +225,7 @@
 "0x824A2584" = { }  # 1 instructions, gap sweep
 "0x824CF994" = { }  # 1 instructions, gap sweep
 "0x824CFB58" = { }  # 1 instructions, gap sweep
-"0x824E4E4C" = { }  # 1 instructions, gap sweep
+"0x824E9188" = { }  # 1 instructions, gap sweep
 "0x824E5660" = { }  # 1 instructions, gap sweep
 "0x824E56E8" = { }  # 1 instructions, gap sweep
 "0x824EC058" = { }  # 1 instructions, gap sweep
@@ -244,7 +244,7 @@
 "0x82620DF8" = { }  # 1 instructions, gap sweep
 "0x82621AAC" = { }  # 1 instructions, gap sweep
 "0x82623508" = { }  # 1 instructions, gap sweep
-"0x826244FC" = { }  # 1 instructions, gap sweep
+"0x8262D4F8" = { }  # 1 instructions, gap sweep
 "0x82625288" = { }  # 1 instructions, gap sweep
 "0x8265C130" = { }  # 1 instructions, gap sweep
 "0x8265C174" = { }  # 1 instructions, gap sweep
@@ -359,12 +359,12 @@
 "0x82AB4BC0" = { }  # 8 instructions, gap sweep
 "0x82AB4C40" = { }  # 8 instructions, gap sweep
 "0x82AB4D0C" = { }  # 1 instructions, gap sweep
-"0x82AB4FE8" = { }  # 8 instructions, gap sweep
-"0x82AB5048" = { }  # 5 instructions, gap sweep
+"0x82AC1530" = { }  # 8 instructions, gap sweep
+"0x82AC1588" = { }  # 5 instructions, gap sweep
 "0x82ABA094" = { }  # 1 instructions, gap sweep
 "0x82ADA3A8" = { }  # 9 instructions, gap sweep
 "0x82ADA9E8" = { }  # 1 instructions, gap sweep
-"0x82B03C3C" = { }  # 1 instructions, gap sweep
+"0x82B10358" = { }  # 1 instructions, gap sweep
 "0x82B44B70" = { }  # 16 instructions, gap sweep
 "0x82B5A59C" = { }  # 1 instructions, gap sweep
 "0x82B5A7FC" = { }  # 1 instructions, gap sweep
@@ -403,7 +403,7 @@
 "0x82D84D64" = { }  # 1 instructions, gap sweep
 "0x82D96F30" = { }  # 1 instructions, gap sweep
 "0x82DC3D40" = { }  # 1 instructions, gap sweep
-"0x82FAE374" = { }  # 1 instructions, gap sweep
+"0x82FBB2E8" = { }  # 1 instructions, gap sweep
 "0x82FAEA2C" = { }  # 1 instructions, gap sweep
 "0x82FAEB5C" = { }  # 1 instructions, gap sweep
 "0x82FAF474" = { }  # 1 instructions, gap sweep
@@ -423,10 +423,10 @@
 "0x82FAFE94" = { }  # 1 instructions, gap sweep
 "0x82FB0C24" = { }  # 1 instructions, gap sweep
 "0x82FB0D74" = { }  # 1 instructions, gap sweep
-"0x82FB138C" = { }  # 1 instructions, gap sweep
-"0x82FB1A34" = { }  # 1 instructions, gap sweep
-"0x82FBD968" = { }  # 1 instructions, gap sweep
-"0x82FBD9CC" = { }  # 1 instructions, gap sweep
+"0x82FC9850" = { }  # 1 instructions, gap sweep
+"0x82FCA178" = { }  # 1 instructions, gap sweep
+"0x82FCAA00" = { }  # 1 instructions, gap sweep
+"0x82FCAE20" = { }  # 1 instructions, gap sweep
 "0x82FBDA1C" = { }  # 1 instructions, gap sweep
 "0x82FBDA8C" = { }  # 1 instructions, gap sweep
 "0x82FBDBCC" = { }  # 1 instructions, gap sweep
@@ -442,14 +442,14 @@
 "0x82FBE47C" = { }  # 1 instructions, gap sweep
 "0x82FBE554" = { }  # 1 instructions, gap sweep
 "0x82FBE5A4" = { }  # 1 instructions, gap sweep
-"0x82FBE7D4" = { }  # 1 instructions, gap sweep
-"0x82FBE824" = { }  # 1 instructions, gap sweep
-"0x82FBE874" = { }  # 1 instructions, gap sweep
-"0x82FBE994" = { }  # 1 instructions, gap sweep
-"0x82FBE9E4" = { }  # 1 instructions, gap sweep
-"0x82FBEA34" = { }  # 1 instructions, gap sweep
-"0x82FBEA84" = { }  # 1 instructions, gap sweep
-"0x82FBEAD4" = { }  # 1 instructions, gap sweep
+"0x82FCB270" = { }  # 1 instructions, gap sweep
+"0x82FCBD00" = { }  # 1 instructions, gap sweep
+"0x82FCC2A0" = { }  # 1 instructions, gap sweep
+"0x82FCDA70" = { }  # 1 instructions, gap sweep
+"0x82FCDA78" = { }  # 1 instructions, gap sweep
+"0x82FCDBD8" = { }  # 1 instructions, gap sweep
+"0x82FCDCA0" = { }  # 1 instructions, gap sweep
+"0x82FCDEC8" = { }  # 1 instructions, gap sweep
 "0x82FBEC74" = { }  # 1 instructions, gap sweep
 "0x82FBECC4" = { }  # 1 instructions, gap sweep
 "0x82FBED14" = { }  # 1 instructions, gap sweep
@@ -469,7 +469,7 @@
 "0x82FBFD94" = { }  # 1 instructions, gap sweep
 "0x82FC0FE4" = { }  # 1 instructions, gap sweep
 "0x82FC1518" = { }  # 1 instructions, gap sweep
-"0x82FC1AC4" = { }  # 1 instructions, gap sweep
+"0x82FCE4F8" = { }  # 1 instructions, gap sweep
 "0x82FC1C0C" = { }  # 1 instructions, gap sweep
 "0x82FC1C7C" = { }  # 1 instructions, gap sweep
 "0x82FC1CCC" = { }  # 1 instructions, gap sweep
@@ -537,7 +537,7 @@
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 2): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x82261448" = { }  # 6 instructions, gap sweep
 "0x82261460" = { }  # 6 instructions, gap sweep
 "0x82261478" = { }  # 6 instructions, gap sweep
@@ -696,11 +696,11 @@
 "0x827AE07C" = { }  # 3 instructions, gap sweep
 "0x827AE088" = { }  # 13 instructions, gap sweep
 "0x827AE0B0" = { }  # 3 instructions, gap sweep
-"0x8295F9D0" = { }  # 5 instructions, gap sweep
+"0x8296C238" = { }  # 5 instructions, gap sweep
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 3): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x82260890" = { }  # 6 instructions, gap sweep
 "0x822608A8" = { }  # 6 instructions, gap sweep
 "0x822608C0" = { }  # 6 instructions, gap sweep
@@ -867,7 +867,7 @@
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 4): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x8225FCD8" = { }  # 6 instructions, gap sweep
 "0x8225FCF0" = { }  # 6 instructions, gap sweep
 "0x8225FD08" = { }  # 6 instructions, gap sweep
@@ -998,7 +998,7 @@
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 5): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x8225F120" = { }  # 6 instructions, gap sweep
 "0x8225F138" = { }  # 6 instructions, gap sweep
 "0x8225F150" = { }  # 6 instructions, gap sweep
@@ -1129,7 +1129,7 @@
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 6): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x8225E554" = { }  # 77 instructions, gap sweep
 "0x8225E688" = { }  # 6 instructions, gap sweep
 "0x8225E6A0" = { }  # 6 instructions, gap sweep
@@ -1248,22 +1248,22 @@
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 7): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x825E9AE0" = { }  # 5 instructions, gap sweep
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 8): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 "0x825E9AF4" = { }  # 5 instructions, gap sweep
 
 # Complete functions in unclaimed gaps without a pointer the pointer sweep sees (tools/gap_sweep.py pass 9): the scratch listing fits in the gap (or continues only into a registered tail it branches
 # to), ends in a terminator, reads no register that is undefined at a function entry. First case:
-# 0x82689770, the first PC boot's "Call to invalid or unregistered function".
+# 0x82692EB8, the first PC boot's "Call to invalid or unregistered function".
 
 # fnv-nx: split pieces / funclets that read a non-volatile register their parent set up. Without share_registers
 # the register-diet codegen keeps them in zeroed locals and the guest reads garbage (read_before_write.py).
 
-"0x82216280" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x822164D8" = { share_registers = true }  # reads f30 before writing it (split piece)
 "0x8225B9B4" = { share_registers = true }  # reads r31 before writing it (split piece)
 "0x8225B9D0" = { share_registers = true }  # reads r31 before writing it (split piece)
 "0x8225B9EC" = { share_registers = true }  # reads r31 before writing it (split piece)
@@ -1272,62 +1272,62 @@
 "0x8225BA40" = { share_registers = true }  # reads r31 before writing it (split piece)
 "0x8225BA5C" = { share_registers = true }  # reads r31 before writing it (split piece)
 "0x8225BA78" = { share_registers = true }  # reads r31 before writing it (split piece)
-"0x822E3E98" = { share_registers = true }  # reads f25 f26 before writing it (split piece)
-"0x823456B8" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x822E45D8" = { share_registers = true }  # reads f25 f26 before writing it (split piece)
+"0x82347568" = { share_registers = true }  # reads f31 before writing it (split piece)
 "0x82382AA4" = { share_registers = true }  # reads r24 before writing it (split piece)
-"0x8242F668" = { share_registers = true }  # reads f29 before writing it (split piece)
-"0x8244B380" = { share_registers = true }  # reads f28 before writing it (split piece)
-"0x824934F8" = { share_registers = true }  # reads f29 f31 before writing it (split piece)
-"0x82543530" = { share_registers = true }  # reads f30 before writing it (split piece)
-"0x825580C8" = { share_registers = true }  # reads f30 f31 before writing it (split piece)
+"0x82433218" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x8244EF80" = { share_registers = true }  # reads f28 before writing it (split piece)
+"0x824974A0" = { share_registers = true }  # reads f29 f31 before writing it (split piece)
+"0x82549260" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x8255E430" = { share_registers = true }  # reads f30 f31 before writing it (split piece)
 "0x825A9338" = { share_registers = true }  # reads f31 before writing it (split piece)
-"0x8262A038" = { share_registers = true }  # reads f31 before writing it (split piece)
-"0x8263B6B8" = { share_registers = true }  # reads f27 f28 before writing it (split piece)
-"0x826C8D40" = { share_registers = true }  # reads f29 before writing it (split piece)
-"0x826CC2C0" = { share_registers = true }  # reads f25 f26 f27 before writing it (split piece)
-"0x826D5D80" = { share_registers = true }  # reads f25 f28 before writing it (split piece)
-"0x826E05F8" = { share_registers = true }  # reads v127 before writing it (split piece)
+"0x82633130" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x826449A8" = { share_registers = true }  # reads f27 f28 before writing it (split piece)
+"0x826D2780" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x826D60E8" = { share_registers = true }  # reads f25 f26 f27 before writing it (split piece)
+"0x826DF928" = { share_registers = true }  # reads f25 f28 before writing it (split piece)
+"0x826EA540" = { share_registers = true }  # reads v127 before writing it (split piece)
 "0x827BCBA4" = { share_registers = true }  # reads r27 before writing it (split piece)
 "0x827BCC9C" = { share_registers = true }  # reads r27 before writing it (split piece)
-"0x827F8468" = { share_registers = true }  # reads f28 before writing it (split piece)
-"0x82885DE0" = { share_registers = true }  # reads f26 before writing it (split piece)
-"0x828D0380" = { share_registers = true }  # reads f31 before writing it (split piece)
+"0x828031B0" = { share_registers = true }  # reads f28 before writing it (split piece)
+"0x82891680" = { share_registers = true }  # reads f26 before writing it (split piece)
+"0x828DCA80" = { share_registers = true }  # reads f31 before writing it (split piece)
 "0x828F3ECC" = { share_registers = true }  # reads r15 r31 before writing it (split piece)
-"0x829B0EA0" = { share_registers = true }  # reads v26 before writing it (split piece)
-"0x829B2EE8" = { share_registers = true }  # reads f30 before writing it (split piece)
-"0x829C8DC8" = { share_registers = true }  # reads f25 before writing it (split piece)
-"0x82A09D78" = { share_registers = true }  # reads f29 before writing it (split piece)
-"0x82A619C8" = { share_registers = true }  # reads v125 before writing it (split piece)
-"0x82A7C910" = { share_registers = true }  # reads r18 r20 r21 r22 r24 r25 r26 r27 r28 r29 before writing it (split piece)
-"0x82AAF5B8" = { share_registers = true }  # reads f22 before writing it (split piece)
-"0x82AF54A8" = { share_registers = true }  # reads v92 before writing it (split piece)
-"0x82AF56E0" = { share_registers = true }  # reads v92 before writing it (split piece)
-"0x82B20510" = { share_registers = true }  # reads f30 before writing it (split piece)
-"0x82BE3F08" = { share_registers = true }  # reads f15 f16 before writing it (split piece)
-"0x82BE4AC8" = { share_registers = true }  # reads f14 f15 before writing it (split piece)
-"0x82C47400" = { share_registers = true }  # reads cr1 cr2 cr3 cr4 cr5 cr6 cr7 v100 v101 v102 v103 v104 v105 v106 v107 v108 v109 v110 v111 v112 v113 v114 v115 v116 v117 v118 v119 v120 v121 v122 v123 v124 v125 v126 v127 v64 v65 v66 v67 v68 v69 v70 v71 v72 v73 v74 v75 v76 v77 v78 v79 v80 v81 v82 v83 v84 v85 v86 v87 v88 v89 v90 v91 v92 v93 v94 v95 v96 v97 v98 v99 before writing it (split piece)
+"0x829BD670" = { share_registers = true }  # reads v26 before writing it (split piece)
+"0x829BF6B8" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x829D5598" = { share_registers = true }  # reads f25 before writing it (split piece)
+"0x82A16310" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x82A6DFE8" = { share_registers = true }  # reads v125 before writing it (split piece)
+"0x82A88E38" = { share_registers = true }  # reads r18 r20 r21 r22 r24 r25 r26 r27 r28 r29 before writing it (split piece)
+"0x82ABBAE0" = { share_registers = true }  # reads f22 before writing it (split piece)
+"0x82B01B80" = { share_registers = true }  # reads v92 before writing it (split piece)
+"0x82B01DB8" = { share_registers = true }  # reads v92 before writing it (split piece)
+"0x82B2CD98" = { share_registers = true }  # reads f30 before writing it (split piece)
+"0x82BF0728" = { share_registers = true }  # reads f15 f16 before writing it (split piece)
+"0x82BF12E8" = { share_registers = true }  # reads f14 f15 before writing it (split piece)
+"0x82C53B50" = { share_registers = true }  # reads cr1 cr2 cr3 cr4 cr5 cr6 cr7 v100 v101 v102 v103 v104 v105 v106 v107 v108 v109 v110 v111 v112 v113 v114 v115 v116 v117 v118 v119 v120 v121 v122 v123 v124 v125 v126 v127 v64 v65 v66 v67 v68 v69 v70 v71 v72 v73 v74 v75 v76 v77 v78 v79 v80 v81 v82 v83 v84 v85 v86 v87 v88 v89 v90 v91 v92 v93 v94 v95 v96 v97 v98 v99 before writing it (split piece)
 "0x82C50F50" = { share_registers = true }  # reads r31 before writing it (split piece)
 "0x82C5E874" = { share_registers = true }  # reads r31 before writing it (split piece)
-"0x82C6EA50" = { share_registers = true }  # reads r29 before writing it (split piece)
-"0x82D55048" = { share_registers = true }  # reads r29 before writing it (split piece)
-"0x82D57910" = { share_registers = true }  # reads f24 f26 before writing it (split piece)
-"0x82D628F8" = { share_registers = true }  # reads f29 before writing it (split piece)
-"0x82D89888" = { share_registers = true }  # reads r29 before writing it (split piece)
-"0x82D9E3D0" = { share_registers = true }  # reads r29 before writing it (split piece)
-"0x82DA02A0" = { share_registers = true }  # reads r30 before writing it (split piece)
-"0x82DA2800" = { share_registers = true }  # reads r30 before writing it (split piece)
-"0x82DA4308" = { share_registers = true }  # reads r24 before writing it (split piece)
-"0x82DB3F60" = { share_registers = true }  # reads r18 before writing it (split piece)
-"0x82DBCE70" = { share_registers = true }  # reads f26 f27 f28 f29 f30 r14 r20 r23 r24 r26 before writing it (split piece)
-"0x82DDD060" = { share_registers = true }  # reads r22 r27 before writing it (split piece)
-"0x82DECD78" = { share_registers = true }  # reads r25 r27 r30 before writing it (split piece)
-"0x82E05F08" = { share_registers = true }  # reads r15 r18 r30 r31 before writing it (split piece)
-"0x82E115F8" = { share_registers = true }  # reads r24 r25 r26 before writing it (split piece)
-"0x82E1C6C0" = { share_registers = true }  # reads r29 before writing it (split piece)
-"0x82E1FC58" = { share_registers = true }  # reads r31 before writing it (split piece)
-"0x82E20B28" = { share_registers = true }  # reads r22 before writing it (split piece)
-"0x82E21158" = { share_registers = true }  # reads r15 r16 r17 r18 r23 r24 r25 r27 r28 before writing it (split piece)
-"0x82E2A980" = { share_registers = true }  # reads r23 r24 r25 r27 r29 before writing it (split piece)
-"0x82E2E588" = { share_registers = true }  # reads r20 r22 r23 r24 r26 r29 r30 r31 before writing it (split piece)
-"0x82E55A38" = { share_registers = true }  # reads r26 before writing it (split piece)
-"0x82E78390" = { share_registers = true }  # reads r22 r23 r24 r25 before writing it (split piece)
+"0x82C7B0C8" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82D61690" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82D63F58" = { share_registers = true }  # reads f24 f26 before writing it (split piece)
+"0x82D6EF50" = { share_registers = true }  # reads f29 before writing it (split piece)
+"0x82D95F38" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82DAAD10" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82DACBE0" = { share_registers = true }  # reads r30 before writing it (split piece)
+"0x82DAF140" = { share_registers = true }  # reads r30 before writing it (split piece)
+"0x82DB0C48" = { share_registers = true }  # reads r24 before writing it (split piece)
+"0x82DC0778" = { share_registers = true }  # reads r18 before writing it (split piece)
+"0x82DC9688" = { share_registers = true }  # reads f26 f27 f28 f29 f30 r14 r20 r23 r24 r26 before writing it (split piece)
+"0x82DE97D8" = { share_registers = true }  # reads r22 r27 before writing it (split piece)
+"0x82DF94E8" = { share_registers = true }  # reads r25 r27 r30 before writing it (split piece)
+"0x82E125B0" = { share_registers = true }  # reads r15 r18 r30 r31 before writing it (split piece)
+"0x82E1DCA0" = { share_registers = true }  # reads r24 r25 r26 before writing it (split piece)
+"0x82E28D70" = { share_registers = true }  # reads r29 before writing it (split piece)
+"0x82E2C308" = { share_registers = true }  # reads r31 before writing it (split piece)
+"0x82E2D1D8" = { share_registers = true }  # reads r22 before writing it (split piece)
+"0x82E2D808" = { share_registers = true }  # reads r15 r16 r17 r18 r23 r24 r25 r27 r28 before writing it (split piece)
+"0x82E37030" = { share_registers = true }  # reads r23 r24 r25 r27 r29 before writing it (split piece)
+"0x82E3AC38" = { share_registers = true }  # reads r20 r22 r23 r24 r26 r29 r30 r31 before writing it (split piece)
+"0x82E620E8" = { share_registers = true }  # reads r26 before writing it (split piece)
+"0x82E84B00" = { share_registers = true }  # reads r22 r23 r24 r25 before writing it (split piece)
