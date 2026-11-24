@@ -233,9 +233,8 @@ set(RENUT_SOURCES
     src/cpu/banjo_forms_selfcheck.cpp
     # blur-nx (2026-11-11, port 90): timings of a few processor forms at boot (blur_microbench, off).
     src/cpu/blur_microbench.cpp
-    # renut-ultimate (2026-11-23): the movies (data/movie/*.wmv) by FFmpeg's WMV3 decoder, or nxvideo (NVDEC) when the
-    # installer re-encoded them to H.265: vivapinata-nx's / banjo-nx's / culdcept-nx's hook at Katamari's addresses.
-    src/cpu/katamari_wmv_ffmpeg.cpp
+    # fnv-nx: the base's Katamari WMV/FFmpeg movie hook is not built. Its addresses (sub_825944E8 … sub_825949E8)
+    # have no functions in this XEX; the validated FNV tree had no movie hook. The SDK still links FFmpeg for XMA.
     # katamari-nx: the native copies of hot game functions (banjo_hot_guest.cpp and its shards), from this game's PC
     # profile (docs/katamari-notes.md, "Hot functions"): src/cpu/hot/localized.txt and hand.txt.
     src/cpu/banjo_hot_guest.cpp
@@ -953,11 +952,8 @@ foreach(_dep imgui xxhash renderdoc)
     endif()
 endforeach()
 
-# renut-ultimate (2026-11-23; vivapinata-nx's / banjo-nx's / culdcept-nx's block, credit them): src/cpu/katamari_wmv_ffmpeg.cpp
-# calls FFmpeg's WMV3 decoder itself (sdk/thirdparty/FFmpeg/config.h switches it on: config_masseffect_wmv3.h).
-if(TARGET libavcodec)
-    target_link_libraries(renut PRIVATE libavcodec libavutil)
-endif()
+# fnv-nx: no app-level FFmpeg link. The base's only consumer here was the Katamari WMV hook above, which is not in
+# this game; the SDK keeps its own FFmpeg libraries for XMA audio.
 
 # Base port 259 (rr6-nx / sasrt-nx, 2026-11-21; culdcept-nx's nxvideo): the H.265 movies' decoder on the Switch's NVDEC,
 # tools/switch/nxvideo: devkitPro's switch-ffmpeg 7.1 (built with averne's nvtegra backend) linked with the shim into one

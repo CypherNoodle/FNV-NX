@@ -135,3 +135,18 @@ The generator log's many `Unexpected float16_4 pack instruction` lines and its o
 `0x825E9A70` are left as generator evidence: the corrected generated tree still registers every expected function in
 that area (the new generator splits the old combined function at `0x825E9A64`, `0x825E9A78`, …) and the three checks
 above pass. No hand edit to generated code was made.
+
+## Isolated PC build dependencies and the Katamari movie hook
+
+The first isolated PC configure hit two base build dependencies that are ignored binaries rather than source:
+`app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/{bin,lib}/x64/*` and
+`out/glslang/StandAlone/glslangValidator.exe`. The base tree has the CMake rules but omits the binaries, as does the
+validated FNV tree. They are hard-linked here from the validated FNV tree (no copies, no tracked-file changes); the
+620 Xenos shader containers in `out/renut_shader_dump` are hard-linked from that tree for the same reason. The build
+regenerates its translated shader cache from them with the rebased base translator.
+
+The first link then failed only on `sub_825944E8`, `sub_825945C0`, `sub_82594880`, `sub_825948D8`, `sub_82594988`,
+`sub_825949E8` and `sub_82565A90`, all referenced by the base's `src/cpu/katamari_wmv_ffmpeg.cpp`. None is a function in
+this XEX and the validated FNV tree had no movie hook. That source and its app-level FFmpeg link block were removed from
+`app/CMakeLists.txt`; the SDK keeps its own FFmpeg libraries for XMA audio. This is a game-specific removal, not a
+change to the shared movie hook source.
