@@ -558,3 +558,51 @@ Ryujinx restores the room through event 196, including the game's
 queued back buffer, already populated before the capture. The live
 test of the new NRO still showed a white background while the keyboard
 was open.
+
+### TU5 software keyboard output-mask control
+
+Captured frame 9289 with `banjo_deko3d_vs_outputs = false` in
+`tu5-keyboard-maxwell-visible`. In event 51 the vertex shader exports
+locations 0–25. The fragment shader still has no varying input when
+sampling the 640x360 room background. Disabling output pruning does
+not fix the fault.
+
+The matching pipeline-list pair is VS `B666E5B7DB29B531` and PS
+`86FCF0630EEC2F0E`. Four relevant cached DKSH variants matched an
+offline UAM rebuild byte for byte, including the two perspective IPA
+reads for location 0. A test cache changes only those four variants
+to linear IPA. The live test stopped before the keyboard when a
+separate session began. The verified default cache was restored.
+
+### TU5 keyboard linear IPA control
+
+In `tu5-keyboard-linear-02`, frame 9244 captured the open keyboard with
+the four linear test variants staged. Event 52 still samples the room
+using a fragment program with no varying input. Its replayed SPIR-V
+matches the previous full-output control byte for byte. The presented
+background remained flat. The experiment did not establish which
+variant Ryujinx loaded, and the original cache hash matched after
+restoration.
+
+### TU5 keyboard Maxwell dump
+
+The isolated profile dumped Maxwell shaders during the live keyboard
+run `tu5-keyboard-maxwell-confirmed`. `Shader0087.bin` and
+`Shader0091.bin` match the uploaded shader header and code in cache
+entries `2a106a9fd33c8a46` and `50a4d6b2bba7874e` byte for byte.
+Both headers declare the perspective inputs for position 0 and both
+programs contain the expected IPA reads. In frame 8008, event 53,
+Ryujinx's Vulkan fragment program still has no varying input.
+It matches the earlier faulty SPIR-V byte for byte. The failure is
+reproducible with the expected Maxwell programs present in Ryujinx's
+shader dumps. The linear run had no Maxwell dump to prove the
+variant reached the decoder.
+
+The follow-up run `tu5-keyboard-linear-dump` confirmed the same two
+Maxwell programs were uploaded with linear IPA (input-map byte
+`0x0f` instead of `0x0a`). In frame 8108, event 54, Ryujinx still
+produced the same Vulkan SPIR-V byte for byte, with no UV input.
+The isolated PC Vulkan renderer displays the room correctly in the
+equivalent state. No native Switch test was performed. After both
+runs the normal cache matched its original SHA-256 and shader
+dumping was disabled again.
