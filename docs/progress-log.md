@@ -606,3 +606,33 @@ The isolated PC Vulkan renderer displays the room correctly in the
 equivalent state. No native Switch test was performed. After both
 runs the normal cache matched its original SHA-256 and shader
 dumping was disabled again.
+
+### TU5 isolated PC Vulkan final gameplay validation
+
+Host key injection was abandoned for the final run because ReXGlue's
+keyboard-mode bindings are A = `Semicolon,Space`, Start = `X,Return`, and
+D-pad down = `Shift+Down`; window-focus timing made those unreliable in
+the menu. The isolated launcher now accepts `-AutoInput`, which sets the
+SDK's `MASSEFFECT_AUTO_INPUT` pad script. The verified timeline is
+`85:START`, `110:DOWN`, then `A` at 114/118/122/126/130/134/138/142 s.
+It selects Nueva, accepts the new-game flow, and reaches the opening
+gameplay state without depending on host key focus.
+
+`tu5-vulkan-doc-final5` is the final named run. Its log confirms
+`XEX patch applied successfully: base version: 0.0.0.3, new version:
+0.0.5.3`; the same package folder opens `CaravanPack`, `ClassicPack`,
+`MercenaryPack`, and `TribalPack` `.bsa`/`.esm` files. Captures from
+151 s onward show DLC inventory notices such as `Escopeta de caravana
+robusta añadido` and `Cantimplora del Refugio 13 añadido`, proving the
+new game reached the opening Doc Mitchell house/gameplay state under
+Vulkan with the six DLC packages mounted. Earlier probes
+`tu5-vulkan-autopad2` through `tu5-vulkan-autopad7` reproduce the same
+state. Repeated A presses after loading (`tu5-vulkan-autopad7`) and short
+stick movement scans did not produce an OCR-visible Doc Mitchell
+dialogue, so the accepted evidence is the opening location plus DLC
+notices, not a dialogue transcript.
+
+The PC-format `.fos` saves under `Documents/My Games/FalloutNV/Saves`
+are not Xbox 360 TU5 save containers and were not staged into the
+isolated profile. No native Switch validation was performed for this
+final run.

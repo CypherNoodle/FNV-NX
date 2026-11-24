@@ -288,3 +288,26 @@ Switch result exists for this scene. A workaround would need to avoid
 the decoder path that drops the varying, or be fixed in Ryujinx; see
 [progress log](progress-log.md#tu5-keyboard-maxwell-dump) for the
 captures and run identifiers.
+
+### TU5 isolated PC Vulkan validation
+
+The isolated PC Vulkan build was validated with the six DLC packages
+mounted. `tu5-vulkan-doc-final5` uses the SDK's deterministic
+`MASSEFFECT_AUTO_INPUT` pad script instead of host key events. ReXGlue's
+keyboard bindings are A = `Semicolon,Space`, Start = `X,Return`, and
+D-pad down = `Shift+Down`; synthetic host keys were unreliable because
+the menu input depends on window focus. The pad script timeline
+`85:START`, `110:DOWN`, `A` at 114/118/122/126/130/134/138/142 s
+selects Nueva and completes the new-game flow consistently.
+
+The final log shows the XEX patch changing version `0.0.0.3` to
+`0.0.5.3` and opens all four DLC `.bsa`/`.esm` pairs. Captures from
+151 s onward show DLC inventory notices in the opening gameplay state.
+That establishes Vulkan gameplay after New Game with the six DLCs in
+the isolated `0.0.5.3` build. No OCR-visible Doc Mitchell dialogue was
+captured: repeated A presses after load and short movement scans in
+`tu5-vulkan-autopad2` through `tu5-vulkan-autopad7` left the same
+opening state unchanged. The PC `.fos` saves found in
+`Documents/My Games/FalloutNV/Saves` are PC-format and were not usable
+as Xbox 360 TU5 save containers. The Ryujinx keyboard backdrop remains
+unfixed; the clean NRO and DKSH cache were left in place.
