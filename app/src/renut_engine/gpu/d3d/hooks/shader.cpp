@@ -179,6 +179,7 @@ void ReleaseHostShader(ShaderRecord *record) {
 constexpr u32 kVertexShaderContainer = 0x368;
 constexpr u32 kVertexShaderPhysical = 0x20;
 constexpr u32 kPixelShaderContainer = 0x28;
+constexpr u32 kPixelShaderPhysicalOffset = 0x18;  // XGRegisterPixelShader at 0x82791C90.
 constexpr u32 kPixelShaderPhysical = 0x18;
 
 // Guest shader objects registered in place, by object address. The render
@@ -771,7 +772,7 @@ u32 CreateShaderRecord(const be_u32 *function, bool pixel) {
 
 // The host side of a shader object the guest set up in place: its container is
 // the virtual part inside the object followed by the physical part.
-void RegisterGuestShader(u32 shader_va, u32 physical_va, bool pixel) {
+void RegisterGuestShaderImpl(u32 shader_va, u32 physical_va, bool pixel, bool immediate) {
   const u32 container_va = shader_va + (pixel ? kPixelShaderContainer : kVertexShaderContainer);
   const auto *header = GuestPtr<const d3d::ShaderContainer>(container_va);
   const u8 *physical = physical_va < 0x20000000u ? GuestPhysicalPtr<const u8>(physical_va)
@@ -803,8 +804,8 @@ void RegisterGuestShader(u32 shader_va, u32 physical_va, bool pixel) {
 
   // In order with the draws that use it (render thread).
   const FetchFilterOverrides fetch_filters = ScanFetchFilters(container.data());  // port 145 (tw2de_nx's)
-  render_thread::Queue([shader_va, pixel, hash, kind, fetch_3d_mask = Fetch3DMask(container.data()), export_only,
-                        fetch_filters] {
+  auto install = [shader_va, pixel, hash, kind, fetch_3d_mask = Fetch3DMask(container.data()), export_only,
+                  fetch_filters] {
     auto &shader = g_guest_shaders[shader_va];
     if (shader && shader->hash == hash && shader->kind == kind)
       return;
@@ -825,8 +826,33 @@ void RegisterGuestShader(u32 shader_va, u32 physical_va, bool pixel) {
     shader->export_only = export_only;  // vivapinata-nx (2026-11-03)
     shader->fetch_filters = fetch_filters;  // port 145
     PipelineShaderLoaded(shader->entry);
-  });
+  };
+  if (immediate)
+    install();
+  else
+    render_thread::Queue(std::move(install));
   NoteInPlaceShader(shader_va, kind, sort_entry);  // blur-nx (2026-11-13, #13's fix): after the item above is queued
+}
+
+void RegisterGuestShader(u32 shader_va, u32 physical_va, bool pixel) {
+  RegisterGuestShaderImpl(shader_va, physical_va, pixel, false);
+}
+
+ShaderRecord *EnsureGuestPixelShaderLockedLazy(u32 shader_va) {
+  if (!shader_va)
+    return nullptr;
+  if (ShaderRecord *record = FindShaderLocked(shader_va, RecordKind::PixelShader))
+    return record;
+  // FNV's XGRegisterPixelShader (82791C90) stores the physical microcode
+  // allocation's virtual address in the shader object at +0x18. The generated
+  // pixel path calls it through __imp__, so Renut's hook never sees that pointer:
+  // read it from the bound object instead. shaderOffset is an offset inside the
+  // virtual container, not a physical address.
+  const auto *physical = GuestPtr<const be_u32>(shader_va + kPixelShaderPhysicalOffset);
+  if (!physical || !u32(*physical))
+    return nullptr;
+  RegisterGuestShaderImpl(shader_va, u32(*physical), true, true);
+  return FindShaderLocked(shader_va, RecordKind::PixelShader);
 }
 
 // void XGRegisterVertexShader(D3DVertexShader *pShader, void *pPhysicalPart) [0x826376C8]
@@ -834,6 +860,11 @@ void RegisterGuestShader(u32 shader_va, u32 physical_va, bool pixel) {
 // each of its bind slots (two when the container's flag 0x20 is set) the
 // vertex fetch instructions copied from the microcode into the slot.
 void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV RegisterVertexShader shader {:08X} physical {:08X}", shader, physical);
+  }
   auto *bytes = GuestPtr<u8>(shader);
   if (!bytes)
     return;
@@ -869,6 +900,11 @@ void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
 
 // void XGRegisterPixelShader(D3DPixelShader *pShader, void *pPhysicalPart) [0x826375A0]
 void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV RegisterPixelShader shader {:08X} physical {:08X}", shader, physical);
+  }
   auto *bytes = GuestPtr<u8>(shader);
   if (!bytes)
     return;
@@ -883,12 +919,28 @@ void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
 
 // D3DVertexShader *D3DDevice_CreateVertexShader(const DWORD *pFunction) [0x826377C0]
 u32 D3DDevice_CreateVertexShader_hook(mapped_u32 function) {
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV CreateVertexShader function {:08X}", u32(function));
+  }
   return CreateShaderRecord(static_cast<const be_u32 *>(function), false);
 }
 
 // D3DPixelShader *D3DDevice_CreatePixelShader(const DWORD *pFunction) [0x826375D8]
 u32 D3DDevice_CreatePixelShader_hook(mapped_u32 function) {
   return CreateShaderRecord(static_cast<const be_u32 *>(function), true);
+}
+
+// fnv-nx: FNV creates pixel shaders in place with sub_827931E8. It allocates the shader object, calls the
+// XGRegisterPixelShader initialiser sub_82791C90 through __imp__ (so a hook on that helper never fires), copies the
+// microcode, and returns the object VA in r3. Run the creator, then register the very object SetPixelShader binds.
+BANJO_RENUT_HOOK_RAW(sub_827931E8) {
+  __imp__sub_827931E8(ctx, base);
+  const u32 shader = ctx.r3.u32;
+  const auto *physical = shader ? GuestPtr<const be_u32>(shader + kPixelShaderPhysicalOffset) : nullptr;
+  if (physical && u32(*physical))
+    RegisterGuestShader(shader, u32(*physical), true);
 }
 
 // D3DVertexDeclaration *D3DDevice_CreateVertexDeclaration(
@@ -1014,9 +1066,17 @@ void D3DVertexShader_Bind_hook(u32 shader_va, u32 declaration_va, mapped_u32 str
 
 } // namespace
 
-BANJO_RENUT_HOOK(sub_824D6120, D3DDevice_CreateVertexShader_hook);  // D3DDevice_CreateVertexShader  // katamari-nx: N&B sub_826377C0, signature 0.85 (next 0.55)
-BANJO_RENUT_HOOK(sub_824D6010, D3DDevice_CreatePixelShader_hook);  // D3DDevice_CreatePixelShader  // katamari-nx: N&B sub_826375D8, D3DDevice_CreatePixelShader: CreateVertexShader takes sub_824D6120 (0.85); this one's next best, 0.66
-BANJO_RENUT_HOOK(sub_824D4C50, D3DDevice_CreateVertexDeclaration_hook);  // D3DDevice_CreateVertexDeclaration  // katamari-nx: N&B sub_826379A0, signature 0.77 (next 0.47)
+namespace renut::gpu {
+
+ShaderRecord *EnsureGuestPixelShaderLocked(u32 shader_va) {
+  return EnsureGuestPixelShaderLockedLazy(shader_va);
+}
+
+} // namespace renut::gpu
+
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D6120, D3DDevice_CreateVertexShader_hook);  // D3DDevice_CreateVertexShader  // katamari-nx: N&B sub_826377C0, signature 0.85 (next 0.55)
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D6010, D3DDevice_CreatePixelShader_hook);  // D3DDevice_CreatePixelShader  // katamari-nx: N&B sub_826375D8, D3DDevice_CreatePixelShader: CreateVertexShader takes sub_824D6120 (0.85); this one's next best, 0.66
+BANJO_RENUT_UNHOOKED_HOOK(sub_824D4C50, D3DDevice_CreateVertexDeclaration_hook);  // D3DDevice_CreateVertexDeclaration  // katamari-nx: N&B sub_826379A0, signature 0.77 (next 0.47)
 BANJO_RENUT_UNHOOKED_HOOK(sub_8263FBD0, D3DVertexShader_Bind_hook);  // D3DVertexShader_Bind  // katamari-nx: not hooked (D3DVertexShader_Bind: no clear counterpart (sig 0.35/0.28))
-BANJO_RENUT_HOOK(sub_824D4838, XGRegisterVertexShader_hook);  // XGRegisterVertexShader  // katamari-nx: N&B sub_826376C8, signature 0.91 (next 0.32)
+BANJO_RENUT_HOOK(sub_827932D8, XGRegisterVertexShader_hook);  // XGRegisterVertexShader  // katamari-nx: N&B sub_826376C8, signature 0.91 (next 0.32)
 BANJO_RENUT_UNHOOKED_HOOK(sub_826375A0, XGRegisterPixelShader_hook);  // XGRegisterPixelShader  // katamari-nx: not hooked (XGRegisterPixelShader: no counterpart (sig 0.26))

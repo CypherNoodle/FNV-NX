@@ -291,6 +291,14 @@ plume::RenderComponentMapping SwizzleMapping(u32 swizzle, bool swap_red_blue,
   return plume::RenderComponentMapping(component(0), component(1), component(2), component(3));
 }
 
+// The scale must follow the components the host view returns, not the raw
+// fetch swizzle: single-component formats read the same channel everywhere and
+// swap_red_blue exchanges X/Z before the fetch's per-component sign/width.
+static u32 TextureIntegerScaleBitsForViewInternal(const TextureFetch &fetch, const HostTexture &texture) {
+  return TextureIntegerScaleBits(fetch, fetch.Swizzle(), SingleComponent(texture.host_format),
+                                 texture.view_swap_red_blue);
+}
+
 // The bindless slot of 't' seen through 'swizzle': its own view's when that is
 // the swizzle it was made with, else a view made for it (kept with 't').
 uint32_t SlotForSwizzle(HostTexture &t, u32 swizzle) {
@@ -1069,23 +1077,14 @@ HostTexture *DepthWordsSource(const TextureFetch &fetch) {
   return source;
 }
 
-// banjo-nx (banjo_gpu_depth_words_view, package 28): the slot of a view of the depth resolve's words that 't' (a
-// texture over its memory) samples instead of its own copy, or UINT32_MAX (then the copy). The copy is of the whole
-// words texture into a texture of the same format, size and one level, made at the first bind after each resolve, and
-// every draw binds its textures again: the draws after a resolve read its words either way. So only a texture of that
-// format, size and one level, sampled through its own view's description with the fetch's swizzle.
-uint32_t WordsViewSlot(HostTexture &t, HostTexture &source, u32 swizzle) {
-  if (!banjo::renut_gpu::DepthWordsViewOn() || !source.words || !source.words->texture ||
-      t.host_format != kDepthResolveWordsFormat || t.dimension != TextureDimension::Tex2D || t.stacked ||
-      t.mip_levels != 1 || t.alloc_width != source.words->alloc_width || t.alloc_height != source.words->alloc_height)
-    return UINT32_MAX;
+// The packed words of a depth resolve are RGBA8 data in a single 2D level.
+uint32_t DepthWordsViewSlot(HostTexture &source, u32 swizzle) {
   for (const HostTexture::WordsView &v : source.words_views) {
     if (v.swizzle == swizzle)
       return v.slot;
   }
-  plume::RenderTextureViewDesc desc = t.view_desc;
-  desc.mipLevels = 1;
-  desc.componentMapping = SwizzleMapping(swizzle, t.view_swap_red_blue, t.host_format);
+  auto desc = plume::RenderTextureViewDesc::Texture2D(kDepthResolveWordsFormat);
+  desc.componentMapping = SwizzleMapping(swizzle, false, kDepthResolveWordsFormat);
   HostTexture::WordsView v;
   v.swizzle = swizzle;
   v.view = source.words->texture->createTextureView(desc);
@@ -1100,6 +1099,15 @@ uint32_t WordsViewSlot(HostTexture &t, HostTexture &source, u32 swizzle) {
   ++g_texture_epoch;  // banjo-nx (CPU proposal 2): a new view
   source.words_views.push_back(std::move(v));
   return source.words_views.back().slot;
+}
+
+// An independently bound header can sample the original words instead of copying them.
+uint32_t WordsViewSlot(const HostTexture &t, HostTexture &source, u32 swizzle) {
+  if (!banjo::renut_gpu::DepthWordsViewOn() || !source.words || !source.words->texture ||
+      t.host_format != kDepthResolveWordsFormat || t.dimension != TextureDimension::Tex2D || t.stacked ||
+      t.mip_levels != 1 || t.alloc_width != source.words->alloc_width || t.alloc_height != source.words->alloc_height)
+    return UINT32_MAX;
+  return DepthWordsViewSlot(source, swizzle);
 }
 
 // Copies the depth resolve's words into 't' (of the source's scale) when it
@@ -1329,6 +1337,10 @@ HostTexture *ResolveTarget(u32 texture_va, plume::RenderFormat format, RenderSca
 }
 
 } // namespace
+
+u32 TextureIntegerScaleBitsForView(const TextureFetch &fetch, const HostTexture &texture) {
+  return TextureIntegerScaleBitsForViewInternal(fetch, texture);
+}
 
 namespace {
 
@@ -2074,6 +2086,32 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
     return binding;
   }
   auto &slot = TextureSlot(as_stacked ? texture_va | 1 : texture_va);  // kameo-nx (2026-11-03)
+  // Fallout binds a depth destination again through the same header, changing
+  // the fetch format to RGBA8 to inspect the packed words. Keep the resolve
+  // alive so subsequent passes can still bind either view of its data.
+  constexpr u32 kFetchFormatMask = 0x3Fu;
+  constexpr u32 kFetchPitchAndTilingMask = 0xFFC00000u;
+  if (slot && slot->gpu_written && slot->words && fetch.Format() == GpuTextureFormat::Fmt8_8_8_8 &&
+      fetch.Dimension() == TextureDimension::Tex2D && !fetch.Stacked() && !AllSigned(fetch) &&
+      ((slot->desc[0] ^ desc[0]) & kFetchPitchAndTilingMask) == 0 &&
+      ((slot->desc[1] ^ desc[1]) & ~kFetchFormatMask) == 0 && slot->desc[2] == desc[2] &&
+      DepthWordsSource(fetch) == slot.get()) {
+    slot->used_frame = g_frame;
+    EnsureDepthWordsLocked(*slot);
+    const uint32_t words_slot = DepthWordsViewSlot(*slot, swizzle);
+    if (words_slot == UINT32_MAX)
+      return binding;
+    TransitionTextureLocked(slot->words.get(), plume::RenderTextureLayout::SHADER_READ);
+    banjo::renut_gpu::CountDepthWords(true);
+    if (fx) {
+      fx->transition[0] = slot->words.get();
+      fx->depth_source = true;
+      fx->words_viewed = true;
+    }
+    binding.slot = words_slot;
+    binding.scale = slot->scale;
+    return binding;
+  }
   // A resolve destination sampled through a fetch constant that differs from
   // its header only in fields that leave the data alone (the mip range, say)
   // keeps what the resolve wrote.

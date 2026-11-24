@@ -1249,9 +1249,8 @@ namespace plume {
                    (g_deko3dOptions.zcull ? 0u : uint32_t(DkQueueFlags_DisableZcull));
         qm.commandMemorySize = 1u << 20;
         qm.flushThreshold = qm.commandMemorySize / 8;
-        // Scratch (local) memory per warp: Renut's biggest vertex shaders need 32 KB (uam's DKSH headers; 81 of the 4,881
-        // need some), variants maybe more: 64 KB a warp (about 8 MB for the GPU's warps).
-        qm.perWarpScratchMemorySize = 64u << 10;
+        // The largest TU5 shader in the offline census needs 141,824 bytes per warp.
+        qm.perWarpScratchMemorySize = 144u << 10;
         perWarpScratch = qm.perWarpScratchMemorySize;
         queue = dkQueueCreate(&qm);
         if (!queue) {
@@ -2245,6 +2244,19 @@ namespace plume {
                 job = *pick;
                 compileQueue.erase(pick);
             }
+            // A draw and the prebuild can queue the same cache miss before either result exists.
+            // Check again on the single compiler worker after the earlier job has published its result.
+            if (!job->async && g_cacheContains && g_cacheContains(job->request.key) &&
+                g_cacheLookup && g_cacheLookup(job->request.key, *job->dksh)) {
+                g_deko3dStats.shaderCacheHits++;
+                {
+                    std::lock_guard<std::mutex> lock(compileMutex);
+                    job->ok = true;
+                    job->done = true;
+                }
+                compileDone.notify_all();
+                continue;
+            }
             // banjo-nx (2026-10-23, asyncCacheReads): a variant the cache file holds, read here (the drawing thread
             // went on with the generic variant). No rest after it: it is a read, not a compile.
             if (job->async && job->cached) {
@@ -2360,6 +2372,8 @@ namespace plume {
                 // the rest: 86 compiles in 10 minutes took 26 % of core 3 on the console.
                 continue;
             }
+            if (r.ok && g_cacheStore)
+                g_cacheStore(job->request.key, r.dksh);
             {
                 std::lock_guard<std::mutex> lock(compileMutex);
                 job->ok = r.ok;
@@ -2419,9 +2433,11 @@ namespace plume {
         g_deko3dStats.compileBoostNs += armTicksToNs(armGetSystemTick()) - g_boostSince;
     }
 
-    bool Deko3DDevice::compile(DkStage stage, const std::string &source, std::vector<uint8_t> &dksh, std::string &log) {
+    bool Deko3DDevice::compile(DkStage stage, uint64_t key, const std::string &source,
+                               std::vector<uint8_t> &dksh, std::string &log) {
         CompileJob job;
         job.stage = stage;
+        job.request.key = key;
         job.source = &source;
         job.dksh = &dksh;
         job.log = &log;
@@ -2748,7 +2764,6 @@ namespace plume {
     // At most this many background threads' requests wait at a time (each a few hundred bytes, but the uam thread does
     // about one a second on the console: a pipeline-list prebuild over a cache that lacks them would queue thousands).
     static constexpr uint32_t kAsyncBackgroundCap = 256;
-
     bool Deko3DDevice::queueAsync(const Deko3DVariantRequest &request, bool background, bool cached) {
         {
             std::lock_guard<std::mutex> lock(compileMutex);
@@ -2950,7 +2965,7 @@ namespace plume {
                 return nullptr;  // banjo-nx (2026-10-23): the caller does without it
             if (!have) {
                 std::string log;
-                if (!compile(shader->stage, source, dksh, log)) {
+                if (!compile(shader->stage, key, source, dksh, log)) {
                     g_deko3dStats.shaderCompileFailures++;
                     static std::atomic<uint32_t> logged{0};
                     if (logged.fetch_add(1) < 32)
@@ -2958,8 +2973,6 @@ namespace plume {
                 }
                 else {
                     have = true;
-                    if (g_cacheStore)
-                        g_cacheStore(key, dksh);
                 }
             }
             auto fresh = std::make_unique<Deko3DShaderVariant>();

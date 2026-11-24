@@ -20,6 +20,7 @@
 
 #include "renut_engine/gpu/backend/backend.h"
 #include "renut_engine/gpu/backend/gpu_profile.h"
+#include "renut_engine/gpu/backend/native_window.h"
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/textures.h"
 #include "renut_engine/gpu/log.h"
@@ -44,6 +45,11 @@ REXCVAR_DEFINE_BOOL(banjo_renut_capture_raw, false, "Banjo/Renut",
                     "Test: frame captures copy the game's frame texture itself instead of the scanned-out picture "
                     "(deko3d builds, 4-byte formats)");
 
+// fnv-nx TEMPORARY diagnostic (pauta step 1, RenderDoc/capture verification): force-present and force-capture the
+// front buffer even when it was not marked gpu_written, so a PNG can show what FNV actually draws.
+REXCVAR_DEFINE_BOOL(fnv_force_present, false, "FNV/Debug",
+                    "Diagnostic: present/capture the front buffer regardless of the gpu_written mark");
+
 // banjo-nx (2026-10-18, the deko3d depth of field): one of the game's textures on screen and in the captures in place of
 // the frame, to compare a pass's inputs between the back ends (the [trace] resolve lines name the headers).
 REXCVAR_DEFINE_STRING(banjo_renut_diag_show_texture, "", "Banjo/Renut",
@@ -61,6 +67,14 @@ REXCVAR_DEFINE_BOOL(renut_vsync, true, "Nuts&Bolts/Graphics",
                     "Show each frame at the display's refresh: no tearing, and the game runs at "
                     "the refresh rate (frame_cap then only limits below it). Off shows frames at "
                     "once, with tearing.");
+
+namespace banjo::renderdoc {
+void GameFrame(void* window);
+}
+
+#if defined(_WIN32)
+REXCVAR_DECLARE(int32_t, banjo_renderdoc_game_s);
+#endif
 
 REXCVAR_DEFINE_BOOL(vivapinata_present_lut, true, "Banjo/Enhancements",
                     "vivapinata-nx (2026-11-12, the GPU round; A/B 89): the scan-out with the game's gamma ramp "
@@ -604,13 +618,22 @@ uint64_t g_last_present_call = 0;
 bool g_present_staged = false;  // PresentLocked made the present a stage call (Video::Present: the fence is its)
 
 // Records the back-buffer pass and presents. Caller holds s.mutex.
-void PresentLocked(VideoState &s, const PresentImage *image) {
+void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolved = false) {
   g_present_staged = false;
   // Logs, once, why the GPU stopped if an earlier submission faulted.
   ReportDeviceLost(s.device.get());
   PresentImage diag_image;
   if (image && DiagTextureImageLocked(diag_image))
     image = &diag_image;
+  const bool scan_out = image && image->texture && image->descriptor != kInvalidDescriptor;
+  if (keep_unresolved && !scan_out && s.last_front_buffer && !OverlayDrawer::HasLatest() &&
+      !REXCVAR_GET(fnv_force_present)) {
+    // A Swap without a resolved image must still submit its GPU work. Keep the displayed image
+    // until there is another one to scan out. A resolved black frame still presents normally.
+    if (s.list_open)
+      detail::SubmitAndAdvance(s, nullptr, nullptr);
+    return;
+  }
   ApplyVsync(s);
   if (s.swap_chain->needsResize() || s.resize_requested.exchange(false, std::memory_order_acq_rel))
     RebuildSwapChain(s);
@@ -655,7 +678,6 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
   cmd->barriers(plume::RenderBarrierStage::GRAPHICS,
                 plume::RenderTextureBarrier(back, plume::RenderTextureLayout::COLOR_WRITE));
   cmd->setFramebuffer(back_fb);
-  const bool scan_out = image && image->texture && image->descriptor != kInvalidDescriptor;
   // Letterbox bars (and the whole output when there is no guest image). banjo-nx (2026-10-19, GPU): not when the
   // frame covers the whole output, where the scan-out writes every pixel the clear would.
   bool covers = false;
@@ -812,7 +834,19 @@ void Video::Present(const PresentImage *image) {
   std::lock_guard lock(s.mutex);
   if (!s.host_ready || s.shutting_down.load(std::memory_order_acquire))
     return;
+#if defined(_WIN32)
+  // This renderer's frame boundary is the queued Swap, including when no image has reached the front buffer.
+  if (REXCVAR_GET(banjo_renderdoc_game_s) > 0) {
+    static plume::RenderWindow window{};
+    if (window || GetNativeRenderWindow(window))
+      banjo::renderdoc::GameFrame(window);
+  }
+#endif
+#if defined(FNV_RENUT_RENDERER)
+  PresentLocked(s, image, true);
+#else
   PresentLocked(s, image);
+#endif
   s.last_guest_present_ms.store(NowMs(), std::memory_order_release);
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)
   // The frame just submitted: the slot before the one SubmitAndAdvance moved to. (The stage's present records it
@@ -825,9 +859,8 @@ void Video::PresentOverlayOnly() {
   auto &s = State();
   if (s.shutting_down.load(std::memory_order_acquire))
     return;
-  const int64_t now = NowMs();
-  if (s.guest_ready &&
-      now - s.last_guest_present_ms.load(std::memory_order_acquire) < kGuestStallMs)
+  const int64_t last_present = s.last_guest_present_ms.load(std::memory_order_acquire);
+  if (last_present && NowMs() - last_present < kGuestStallMs)
     return;
   // The render thread holds the mutex while it waits on the UI thread for the
   // overlay, so never block on it here.
@@ -840,11 +873,14 @@ void Video::PresentOverlayOnly() {
   // new image's memory is not cleared (Vulkan's came zeroed), a full-screen frame of other data. With the overlay up
   // the last frame is presented under it, but only from a texture a resolve wrote (else the overlay on black).
   // banjo_renut_stall_present = true: as before.
-  if (s.guest_ready && !banjo::renut_gpu::StallPresentOn() && !OverlayDrawer::HasLatest())
+  const bool force = REXCVAR_GET(fnv_force_present);
+  // Fallout creates its device in guest code. A resolved front buffer also
+  // establishes that the game is presenting, even without the creation hook.
+  if ((s.guest_ready || s.last_front_buffer) && !force &&
+      !banjo::renut_gpu::StallPresentOn() && !OverlayDrawer::HasLatest())
     return;
-  PresentImage image =
-      s.guest_ready && s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
-  if (image.texture && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
+  PresentImage image = s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
+  if (image.texture && !force && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
     image = PresentImage{};
   PresentLocked(s, image.texture ? &image : nullptr);
 }

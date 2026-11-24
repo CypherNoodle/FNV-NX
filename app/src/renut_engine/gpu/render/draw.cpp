@@ -115,6 +115,12 @@ REXCVAR_DEFINE_INT32(katamari_diag_tiles, 0, "Katamari/Debug",
 REXCVAR_DEFINE_STRING(banjo_renut_diag_blend_skip_exclude, "", "Banjo/Renut",
                       "Diagnostic: pixel shader hashes (hex, comma separated) banjo_gpu_blend_skip leaves alone");
 
+#if defined(FNV_RENUT_RENDERER)
+// The largest R32 scene-depth resolve of the frame, used to seed the post-composite depth target before the hair draw.
+static renut::gpu::HostTexture *g_fnv_scene_depth_resolve = nullptr;
+static uint64_t g_fnv_scene_depth_resolve_frame = 0;
+#endif
+
 // banjo-nx (2026-10-20, from sa2-nx): see DrawStateLocked.
 REXCVAR_DEFINE_BOOL(banjo_renut_chain_reuse, true, "Banjo/Enhancements",
                     "ON again since 2026-10-26 (incremental draw state; in-run A/B target 20 turns it off for a half): "
@@ -433,7 +439,7 @@ REXCVAR_DEFINE_BOOL(banjo_renut_persistent_shared, true, "Banjo/Enhancements",
                     "Renut's renderer (2026-10-26, Unleashed-style step 1): the draws' SharedConstants kept from one "
                     "draw to the next (Unleashed's g_sharedConstants), each draw writing the words it sets and putting "
                     "back what the draw before set and it does not (texture slots, fetch slots, bound fetches, "
-                    "exports, point sprites, the skin mode), instead of zeroing 848 bytes and copying 640 bytes of "
+                    "exports, point sprites, the skin mode), instead of zeroing 1168 bytes and copying 640 bytes of "
                     "defaults at every draw. The same words. Off: a new block a draw")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_persistent_shared_verify, false, "Banjo/Diagnostics",
@@ -441,7 +447,7 @@ REXCVAR_DEFINE_BOOL(banjo_renut_persistent_shared_verify, false, "Banjo/Diagnost
                     "to be what a new block would hold (the defaults, zero); a difference is logged and put right")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_shared_partial_clear, true, "Banjo/Enhancements",
-                    "Renut's renderer: a draw's shared constants are zeroed from the booleans on (848 of 1,360 bytes); "
+                    "Renut's renderer: a draw's shared constants are zeroed from the booleans on (1168 of 1,680 bytes); "
                     "the texture and sampler words before them are all written by FillTextures. Off: all zeroed")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_renut_lean_diagnostics, true, "Banjo/Enhancements",
@@ -702,6 +708,8 @@ struct SharedConstants {
   // PC (ComputeViewportSlow), in the room after the clip plane.
   float depth_remap[2];
   float pad_1512[10];  // to 1552: the 16-byte tail
+  // 1552: restore integer Xenos fetches after sampling normalized host formats, indexed by fetch constant.
+  u32 texture_integer_scale[32];
 };
 static_assert(offsetof(SharedConstants, sampler_indices) == 384);
 static_assert(offsetof(SharedConstants, booleans) == 512);
@@ -722,7 +730,8 @@ static_assert(offsetof(SharedConstants, pixel_origin) == 1344);
 static_assert(offsetof(SharedConstants, loop_constants) == 1360);
 static_assert(offsetof(SharedConstants, user_clip_planes) == 1488);
 static_assert(offsetof(SharedConstants, depth_remap) == 1504);
-static_assert(sizeof(SharedConstants) == 1552);
+static_assert(offsetof(SharedConstants, texture_integer_scale) == 1552);
+static_assert(sizeof(SharedConstants) == 1680);
 static_assert(sizeof(SharedConstants) == kSharedConstantsUboBytes);
 
 // The guest D3DDevice a draw reads its state from: the live device, or a
@@ -2205,6 +2214,31 @@ struct Targets {
   // (constant 909 is decided by them; without a depth format the pipeline takes no depth state from them).
   bool depth_dropped = false;
 };
+
+#if defined(FNV_RENUT_RENDERER)
+// The face/hair shader also appears in earlier frames. Seed the current frame's post-composite depth once, from the
+// largest scene depth resolve seen so far, before the first draw that uses it. Both the full draw path and the fast
+// path call this after their targets are known.
+static void FnvHandoffSceneDepthLocked(const Targets &targets, const ShaderRecord *ps) {
+  static uint64_t handoff_frame = UINT64_MAX;
+  if (!ps || ps->hash != 0x55A3AF77DD65ABE1ull)
+    return;
+  if (!g_fnv_scene_depth_resolve || g_fnv_scene_depth_resolve_frame != TextureFrameLocked())
+    return;
+  if (!targets.depth || !targets.color_count)
+    return;
+  const uint64_t frame = TextureFrameLocked();
+  if (handoff_frame == frame)
+    return;
+  handoff_frame = frame;
+  if (!FnvSceneDepthHandoffLocked(g_fnv_scene_depth_resolve, targets.depth))
+    return;
+  g_bound.framebuffer = nullptr;
+  g_bound.pipeline = nullptr;
+  g_bound.layout = false;
+  g_bound.viewport_set = false;
+}
+#endif
 
 // banjo-nx (2026-10-19, banjo_deko3d_depth_handover; "Depth hand-over" below): the targets of the draw whose textures
 // FillTextures binds (a destination is not sampled from the image of a target of its own draw), and what is done
@@ -3987,11 +4021,11 @@ static_assert(offsetof(SharedConstants, vertex_fetch_slots) == 9 * 64 &&
 // (DrawSharedLocked).
 alignas(64) SharedConstants g_draw_sc;
 // banjo-nx (2026-10-26, API-level stage 1, Unleashed's SetDirtyValue): the 64-byte lines of the persistent block
-// (bit 21: the 16-byte tail) written with a new value since the block was last pushed; PushSharedConstants pushes
-// exactly those, comparing nothing. All of them until the first push.
+// changed since the block was last pushed; PushSharedConstants pushes exactly those, comparing nothing. All of them
+// until the first push.
 constexpr u32 kSharedLines = (u32(sizeof(SharedConstants)) + 63) / 64;
 constexpr u32 kAllSharedLines = (1u << kSharedLines) - 1;
-static_assert(kSharedLines == 25);  // halo3-nx: 22 before the loop constants (24); renut-ultimate: the clip planes; the tail, bit 24, is still 16 bytes
+static_assert(kSharedLines == 27);  // base 25 at 1552; FNV's integer texture scales add two 64-byte lines.
 u32 g_sc_dirty = kAllSharedLines;
 // banjo-nx (2026-11-21, the spec answers kept): the lines of g_draw_sc written with a new value since the fast path last
 // made its spec answers (every push adds g_sc_dirty; a push of another block, all lines). FastDrawLocked clears it.
@@ -9766,50 +9800,66 @@ VertexDeclarationRecord &NoDeclaration() {
   return record;
 }
 
-// katamari-nx (2026-10-30, from peggle2-nx's fix of 2026-10-20): the device's own vertex declaration. Renut's
-// CreateDevice points the device's declaration at the block embedded in the device (+0x2F98 on XDK 2.0.5632; N&B's
-// update +0x2FA8), and the XDK's SetFVF rebuilds that block from an FVF; it is no record of ours. The first PC run drew
-// with it ("Draw dropped: vertex declaration ABE92F98 is not one the renderer knows (words 00000005 00000001)").
-// Its D3DVERTEXELEMENT9s (12 bytes each, ended by D3DDECL_END) are at +52 of the declaration, inside the device
-// snapshot, so a draw reads them from its own snapshot; at most 15 before the device's next field (+0x3088). One record
-// per distinct element list; each new list is logged once with its elements, to check the layout.
-constexpr u32 kDeviceDeclarationOffset = 0x2F98;
+// FNV's SetFVF builds this declaration inside CDevice. Read its elements from
+// each draw's snapshot because a later SetFVF can overwrite the live object.
 constexpr u32 kDeclarationElementsOffset = 52;
-constexpr u32 kDeviceDeclarationMaxElements = 15;
+constexpr u32 kFvfElementsOffset = d3d::kDeviceOffsetFvfDeclaration + kDeclarationElementsOffset;
+constexpr u32 kDeviceDeclarationMaxElements = (d3d::kDeviceOffsetFvf - kFvfElementsOffset) / sizeof(GuestVertexElement);
 // culdcept-nx (2026-11-19): draw.h's field map counts these bytes as the declaration (FieldOfOffset).
-static_assert(kDeviceOwnDeclarationBegin == kDeviceDeclarationOffset &&
-              kDeviceOwnDeclarationEnd == kDeviceDeclarationOffset + kDeclarationElementsOffset +
-                                              kDeviceDeclarationMaxElements * 12 &&
+static_assert(kDeviceOwnDeclarationBegin == d3d::kDeviceOffsetFvfDeclaration &&
+              kDeviceOwnDeclarationEnd == kFvfElementsOffset + kDeviceDeclarationMaxElements * sizeof(GuestVertexElement) &&
               kDeviceOwnDeclarationEnd <= d3d::kDeviceSnapshotSize);
 
-const VertexDeclarationRecord *DeviceDeclarationLocked(const GuestDevice &device) {
+const VertexDeclarationRecord *GuestDeclarationLayoutLocked(const GuestVertexElement *elements, u32 count) {
   static std::unordered_map<uint64_t, std::unique_ptr<VertexDeclarationRecord>> records;
   static uint64_t last_hash = 0;
   static const VertexDeclarationRecord *last = nullptr;
-  const u32 first = kDeviceDeclarationOffset + kDeclarationElementsOffset;
-  u32 count = 0;
-  while (count < kDeviceDeclarationMaxElements && device.U32(first + count * 12 + 4) != kDeclTypeUnused)
-    ++count;
-  if (!count || count == kDeviceDeclarationMaxElements)
-    return nullptr;
-  const uint64_t hash = XXH3_64bits(device.Bytes(first), count * 12);
+  const uint64_t hash = XXH3_64bits(elements, count * sizeof(*elements));
   if (last && hash == last_hash)
     return last;
   auto &record = records[hash];
   if (!record) {
     record = std::make_unique<VertexDeclarationRecord>();
-    const auto *elements = reinterpret_cast<const GuestVertexElement *>(device.Bytes(first));
     record->elements.assign(elements, elements + count);
     BuildDeclarationLayout(*record);
-    std::string words;
-    for (u32 i = 0; i < count; ++i)
-      words += fmt::format(" {:08X}:{:08X}:{:08X}", device.U32(first + i * 12), device.U32(first + i * 12 + 4),
-                           device.U32(first + i * 12 + 8));
-    RGPU_INFO("[katamari] device declaration {:016X}: {} elements{}", hash, count, words);
+    RGPU_INFO("FNV vertex declaration {:016X}: {} elements", hash, count);
   }
   last_hash = hash;
   last = record.get();
   return last;
+}
+
+const VertexDeclarationRecord *DeviceDeclarationLocked(const GuestDevice &device, u32 declaration_va) {
+  auto *heap = REX_KERNEL_MEMORY()->LookupHeap(declaration_va);
+  constexpr u32 kCountOffset = sizeof(d3d::Shader);
+  if (!heap || heap->QueryRangeAccess(declaration_va, declaration_va + kCountOffset + sizeof(be_u32) - 1) ==
+                   rex::memory::PageAccess::kNoAccess)
+    return nullptr;
+
+  // The constructor at 0x82791DB8 copies the elements into the resource at
+  // +52 and stores their count at +24. Its allocation omits the unused element.
+  const auto *header = GuestPtr<const d3d::Shader>(declaration_va);
+  const u32 common = header->resource.Common;
+  if ((common & (kCommonD3DCreated | d3d::kCommonTypeMask)) ==
+      (kCommonD3DCreated | u32(d3d::ResourceType::VertexDeclaration))) {
+    const u32 count = *GuestPtr<const be_u32>(declaration_va + kCountOffset);
+    const u32 elements_va = declaration_va + kDeclarationElementsOffset;
+    if (!count || count > 64 ||
+        heap->QueryRangeAccess(elements_va, elements_va + count * sizeof(GuestVertexElement) - 1) ==
+            rex::memory::PageAccess::kNoAccess)
+      return nullptr;
+    return GuestDeclarationLayoutLocked(GuestPtr<const GuestVertexElement>(elements_va), count);
+  }
+
+  // The embedded declaration is rebuilt in place by SetFVF. Its contents at
+  // submission come from the snapshot rather than the live device.
+  if ((common & d3d::kCommonTypeMask) != u32(d3d::ResourceType::VertexDeclaration))
+    return nullptr;
+  const auto *elements = reinterpret_cast<const GuestVertexElement *>(device.Bytes(kFvfElementsOffset));
+  u32 count = 0;
+  while (count < kDeviceDeclarationMaxElements && u32(elements[count].Type) != kDeclTypeUnused)
+    ++count;
+  return count && count < kDeviceDeclarationMaxElements ? GuestDeclarationLayoutLocked(elements, count) : nullptr;
 }
 
 } // namespace
@@ -11477,8 +11527,8 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
         g_last_declaration_va = g_last_declaration ? declaration_va : 0;
       }
       declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
-      if (!declaration && declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset)
-        declaration = DeviceDeclarationLocked(device);  // katamari-nx
+      // Let the slow path handle embedded declarations, which can change at
+      // the same guest address.
     } else if (vs->bound_declaration) {
       declaration = vs->bound_declaration.get();
       shader_strides = vs->bound_strides;
@@ -11609,6 +11659,10 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     depth_only = device_ps && DrawsWithoutPixelShader(device, targets, *device_ps);
   ShaderRecord *ps = depth_only ? nullptr : device_ps;
   plume::RenderShader *draw_host_ps = depth_only ? nullptr : host_ps;
+#if defined(FNV_RENUT_RENDERER)
+  // The fast path returns before DrawStateLocked, so the FNV depth handoff must happen here too.
+  FnvHandoffSceneDepthLocked(targets, device_ps);
+#endif
   {
     static const bool shadow_census = REXCVAR_GET(banjo_renut_diag_shadow_census);  // banjo-nx (2026-10-27)
     if (shadow_census && (depth_only || !device_ps) && targets.depth) [[unlikely]]
@@ -13881,7 +13935,16 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   const u32 vs_va = device.U32(d3d::kDeviceOffsetVertexShader);
   auto *vs = FindShaderLocked(vs_va, RecordKind::VertexShader);
   const u32 declaration_va = device.U32(d3d::kDeviceOffsetVertexDeclaration);
-  auto *ps = FindShaderLocked(device.U32(d3d::kDeviceOffsetPixelShader), RecordKind::PixelShader);
+  const u32 ps_va = device.U32(d3d::kDeviceOffsetPixelShader);
+  auto *ps = FindShaderLocked(ps_va, RecordKind::PixelShader);
+  if (!ps)
+    ps = EnsureGuestPixelShaderLocked(ps_va);
+  {
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 12)
+      RGPU_WARN("FNV draw state vs {:08X}/{} ps {:08X}/{} decl {:08X}", vs_va, !!vs, ps_va, !!ps,
+                declaration_va);
+  }
   // Without a declaration set, the shader fetches as D3DVertexShader_Bind
   // bound it, or else as its own vfetches describe (bundle meshes).
   const VertexDeclarationRecord *declaration = nullptr;
@@ -13893,8 +13956,8 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       g_last_declaration_va = g_last_declaration ? declaration_va : 0;
     }
     declaration = g_last_declaration_va == declaration_va ? g_last_declaration : nullptr;
-    if (!declaration && declaration_va == Video::GuestDevice() + kDeviceDeclarationOffset)
-      declaration = DeviceDeclarationLocked(device);  // katamari-nx
+    if (!declaration)
+      declaration = DeviceDeclarationLocked(device, declaration_va);
   } else if (vs && vs->bound_declaration) {
     declaration = vs->bound_declaration.get();
     shader_strides = vs->bound_strides;
@@ -14168,6 +14231,11 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // show 00708734, 00700040 and 00700060 only.
   if (targets.depth && targets.color_count && targets.depth->scale != targets.scale)
     DropSmallerDepth(device, targets, vs->hash, ps ? ps->hash : 0);
+#if defined(FNV_RENUT_RENDERER)
+  // FNV's post-composite pass binds a fresh 1280x736 depth that starts at 0. Seed it from the scene pass's resolved
+  // depth before the hair/face draw, so the opaque face depth from that pass can reject the hair as it does on Xenos.
+  FnvHandoffSceneDepthLocked(targets, ps);
+#endif
   // banjo-nx (2026-10-20, NOT exact, banjo_renut_fur_shells = N > 1, the user's call): the fur family's meshes are drawn
   // once a shell, shell by shell (each shell draws every part of the body: RenderDoc of Ryujinx shows the same four
   // parts repeating); of each part's draws in a frame (the same shaders and index range) every Nth is drawn, the first
@@ -14270,7 +14338,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   SharedConstants &sc = persistent_sc ? DrawSharedLocked() : local_sc;
   if (!persistent_sc) {
     // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_shared_partial_clear): FillTextures writes all 128 texture and 32 sampler words (its
-    // first loop, or the chain's copy of a previous draw's), so only what follows them is zeroed (848 of 1,360 bytes).
+    // first loop, or the chain's copy of a previous draw's), so only what follows them is zeroed (1168 of 1,680 bytes).
     static_assert(offsetof(SharedConstants, booleans) == sizeof(sc.texture_indices) + sizeof(sc.sampler_indices));
     const bool partial_clear = g_ds_keys.partial_clear;
     if (partial_clear)
@@ -14287,6 +14355,14 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   g_fetch_3d_mask = Fetch3DMaskOf(vs, ps);  // kameo-nx (2026-11-03)
   HandOverBeforeDrawLocked(targets, u32(device.dev().m_ControlPacket.DepthControl),
                            u32(device.dev().m_ValuesPacket.StencilRefMask));  // kameo-nx (2026-11-03)
+#if defined(FNV_RENUT_RENDERER)
+  // This is per fetch constant, so it must be refreshed even when the texture
+  // descriptors are reused from the previous draw.
+  for (u32 bits = texture_mask & ((1u << d3d::kTextureFetchSlots) - 1u); bits; bits &= bits - 1) {
+    const u32 r = u32(std::countr_zero(bits));
+    SetShared(sc, sc.texture_integer_scale[r], TextureIntegerScaleBits(draw_fetches.f[r]));
+  }
+#endif
   g_handover_targets = &targets;  // banjo-nx (2026-10-19, banjo_deko3d_depth_handover)
   if (SasrtOrderEvery() > 0 && g_sasrt_order.on &&
       (targets.width != g_sasrt_order.tw || targets.height != g_sasrt_order.th)) [[unlikely]] {
@@ -14422,6 +14498,23 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       }
     }
   }
+#if defined(FNV_RENUT_RENDERER)
+  // FNV's integer fetches are scaled after the host texture view has applied
+  // its swizzle: a one-component host format reads its sole channel in every
+  // component, and X/Z-stored content exchanges those channels. Scaling the
+  // header's raw swizzle can scale the wrong channel of an asymmetric format
+  // and undo the mask over the face. Override the default above once the
+  // textures for this draw have been filled/reused.
+  for (u32 bits = texture_mask & ((1u << d3d::kTextureFetchSlots) - 1u); bits; bits &= bits - 1) {
+    const u32 r = u32(std::countr_zero(bits));
+    const u32 va = device.U32(d3d::kDeviceOffsetTextures + r * 4);
+    if (!va)
+      continue;
+    const HostTexture *texture = FindHostTextureLocked(va);
+    if (texture && texture->host_format != plume::RenderFormat::UNKNOWN)
+      SetShared(sc, sc.texture_integer_scale[r], TextureIntegerScaleBitsForView(draw_fetches.f[r], *texture));
+  }
+#endif
   if (textures_reused && targets_reuse_on)
     treuse.seq = chain.seq;
   g_handover_targets = nullptr;
@@ -15118,7 +15211,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       }
 #endif
       BindConstantSet(cmd, kVertexConstantsSet, vs_alloc.float_constants_set, vs_alloc.ref.offset);
-      BindConstantSet(cmd, kPixelConstantsSet, ps_alloc.float_constants_set, ps_alloc.ref.offset);
+      BindConstantSet(cmd, kPixelConstantsSet, ps_alloc.pixel_constants_set, ps_alloc.ref.offset);
       BindConstantSet(cmd, kSharedConstantsSet, sc_alloc.shared_constants_set, sc_alloc.ref.offset);
     }
   } else {
@@ -15251,7 +15344,9 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // too (the only draws not pushed when pushing is on).
   const bool point_ring = !pushed && call.primitive == kPointList && s.point_sprite_gs && IsDeko3D() &&
                           banjo::renut_gpu::PushConstantsOn() && PointFastStateOn();
-  const bool fast_usable = (pushed || point_ring) && persistent_sc && !(ps && DrawSummaryOf(*ps).composite);
+  const bool has_guest_declaration = declaration_va && g_last_declaration_va != declaration_va;
+  const bool fast_usable = (pushed || point_ring) && persistent_sc && !has_guest_declaration &&
+                           !(ps && DrawSummaryOf(*ps).composite);
   StoreFastStateLocked(call, vs, store_device_ps, store_depth_only, declaration, shader_strides, declaration_va != 0,
                        targets, viewport, key, pipeline, texture_mask, nullptr, sc.alpha_test_func,
                        geometry.per_instance, fast_usable);
@@ -16356,6 +16451,23 @@ bool ResolveDepth(HostSurface *surface, HostTexture *dest, const ClearRect &src,
   if (split) [[unlikely]]
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 2));
   TransitionTextureLocked(dest, plume::RenderTextureLayout::SHADER_READ);
+#if defined(FNV_RENUT_RENDERER)
+  if (dest->host_format == kDepthResolveFormat) {
+    const uint64_t frame = TextureFrameLocked();
+    if (g_fnv_scene_depth_resolve_frame != frame) {
+      g_fnv_scene_depth_resolve_frame = frame;
+      g_fnv_scene_depth_resolve = nullptr;
+    }
+    const uint64_t area = uint64_t(dest->alloc_width) * uint64_t(dest->alloc_height);
+    const uint64_t previous =
+        g_fnv_scene_depth_resolve
+            ? uint64_t(g_fnv_scene_depth_resolve->alloc_width) * uint64_t(g_fnv_scene_depth_resolve->alloc_height)
+            : 0;
+    if (!g_fnv_scene_depth_resolve || area >= previous) {
+      g_fnv_scene_depth_resolve = dest;
+    }
+  }
+#endif
   if (split) [[unlikely]]  // the move to shader read apart from the clear and what follows
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 3));
 

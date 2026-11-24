@@ -760,6 +760,8 @@ void ShaderRecompiler::recompile(const TextureFetchInstruction& instr, bool bicu
 #ifdef RENUT_RECOMP
     if (explicitLod)
         out += instr.useRegLod ? ", lod" : ", 0.0";
+    if (instr.opcode == FetchOpcode::TextureFetch)
+        print(", {}", instr.constIndex);
     if (biasedLod)
         print(", {:.4f}", instr.lodBias * 0.0625f);
 #endif
@@ -1923,6 +1925,22 @@ void ShaderRecompiler::recompileConstants(const uint8_t* shaderData)
     }
     out += "\tDEFINE_SHARED_CONSTANTS();\n";
     out += "};\n\n";
+
+    // HLSL requires the generated SharedConstants cbuffer to be declared before
+    // this helper accesses its packed per-fetch scales. shader_common.h only
+    // declares the prototype because that header precedes this generated block.
+    out += "float4 renutApplyTextureIntegerScale(float4 value, uint fetchConstantIndex)\n";
+    out += "{\n";
+    out += "    const uint packed = g_TextureIntegerScaleBits(fetchConstantIndex);\n";
+    out += "    if (packed == 0u) return value;\n";
+    out += "    [unroll] for (uint component = 0; component < 4; ++component)\n";
+    out += "    {\n";
+    out += "        const uint scaleBits = (packed >> (component * 5u)) & 31u;\n";
+    out += "        const uint shift = (scaleBits & 15u) + 1u - ((scaleBits >> 4u) & 1u);\n";
+    out += "        value[component] *= float((1u << shift) - 1u);\n";
+    out += "    }\n";
+    out += "    return value;\n";
+    out += "}\n\n";
 
     out += "#endif\n\n";
 

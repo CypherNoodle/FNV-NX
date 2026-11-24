@@ -20,12 +20,12 @@ namespace renut::gpu {
 
 // banjo-nx (2026-10-17): on Vulkan the guest shaders read their constants from dynamic uniform buffers (sets 5-7 of
 // the draw layout, render/pipeline.cpp), which NVK keeps in Maxwell's constant banks, instead of through 64-bit
-// pointers (global memory loads on NAK). Each chunk has two descriptor sets over its buffer, bound at the
-// allocation's offset: the float constants' (all 256 registers) and SharedConstants'.
+// pointers (global memory loads on NAK). Each chunk has three descriptor sets over its buffer, bound at the
+// allocation's offset: the vertex and pixel float constants' (all 256 registers) and SharedConstants'.
 // banjo-nx (2026-10-18): 256 registers and a zero register after them (tools/deko3d_glsl_opt.py, pass bonerow: a
 // relative read clamped to 256 reads zeros instead of selecting them).
 constexpr uint32_t kFloatConstantsUboBytes = 256 * 16 + 16;
-constexpr uint32_t kSharedConstantsUboBytes = 1552;  // sizeof(SharedConstants), render/draw.cpp (2026-10-19: + pixel origin; halo3-nx: + loop constants)
+constexpr uint32_t kSharedConstantsUboBytes = 1680;  // sizeof(SharedConstants), render/draw.cpp (base 1552 + FNV's integer texture scales)
 
 struct UploadAllocation {
   plume::RenderBufferReference ref;  // buffer + offset, for copies / views
@@ -34,7 +34,8 @@ struct UploadAllocation {
   uint32_t size = 0;
   uint64_t chunk_size = 0;  // banjo-nx: the size of the chunk the allocation is in (the bound of a clamped fetch)
   // Vulkan (UploadRing::Init with constant_sets): the chunk's uniform buffer descriptor sets.
-  plume::RenderDescriptorSet *float_constants_set = nullptr;
+  plume::RenderDescriptorSet *float_constants_set = nullptr;  // set 5 (vertex)
+  plume::RenderDescriptorSet *pixel_constants_set = nullptr;   // set 6 (pixel)
   plume::RenderDescriptorSet *shared_constants_set = nullptr;
   explicit operator bool() const { return cpu != nullptr; }
 };
@@ -88,7 +89,7 @@ private:
     uint8_t *mapped = nullptr;
     uint64_t size = 0;
     uint64_t address = 0;
-    std::unique_ptr<plume::RenderDescriptorSet> float_constants_set, shared_constants_set;
+    std::unique_ptr<plume::RenderDescriptorSet> float_constants_set, pixel_constants_set, shared_constants_set;
     uint64_t written = 0, published = 0;  // host_cached: the allocated extent, and how much of it Publish() flushed
   };
 
