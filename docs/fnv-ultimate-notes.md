@@ -117,3 +117,21 @@ XEX, and that matrix-copy function is Katamari's. Emptying the lists keeps the b
 its post-codegen sequence, and matches the validated FNV build (no localized copies). The base's
 `banjo_hand_natives.h` stays unchanged because `hand.txt` is already FNV's empty list: no native call is generated from
 it.
+
+## Generated-tree verification after the corrected post-codegen
+
+The full `tools/post_codegen.py` pass then finished with `POST3_EXIT=0`. Its late steps report no localized copies
+(`card_groups`, `vec_dp_merge` and `vec_const_fold` all see 0 copies), no Katamari `switch_goto` targets, and
+`setjmp`/`longjmp` still listed as reasons not to rewrite registers (22 functions in each r1 proof). Three independent
+checks are clean:
+
+| Check | Result |
+|---|---|
+| `tools/direct_calls.py --check --gen app/generated` | `203907 direct calls present, 0 still convertible` (exit 0) |
+| `tools/built_ptr_scan.py --image out/renut_image.bin --gen app/generated --overrides app/overrides.toml` | `0 candidates` (73,605 registered functions, 51,435 `.pdata` functions; exit 0) |
+| `tools/pointer_fixpoint.py --image out/renut_image.bin --scratch out/ptrscan --dry-run` | one pass, 34,445 gaps, 16 candidates, 0 accepted; rejected as 14 `no code` and 2 `extends beyond its gap` (exit 0) |
+
+The generator log's many `Unexpected float16_4 pack instruction` lines and its one unresolved conditional branch near
+`0x825E9A70` are left as generator evidence: the corrected generated tree still registers every expected function in
+that area (the new generator splits the old combined function at `0x825E9A64`, `0x825E9A78`, …) and the three checks
+above pass. No hand edit to generated code was made.
