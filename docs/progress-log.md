@@ -788,3 +788,24 @@ reads it at startup. The two Ryujinx runs and the 13-press routes were made with
 new layout is a source-verified profile change with no run of its own; reproducing those routes byte-for-byte requires
 temporarily setting the flag back to `true`. The package docs record the mapping and this limit, `source.zip` was
 regenerated from the new local HEAD, and the manifest and hash list were regenerated. No push was made for this change.
+
+### Console fence stall and DKSH variants (2026-11-25)
+
+The user's native Switch run (`renut_001.log`, `deko3d.log`, `rex_profile.log`, `banjo_profiler.log`) rendered the
+intro at 25-30 fps, then presented no frame after the second movie was skipped. `nvservices` reported a 784-entry
+gpfifo submission, a fence still unsignalled after 2 s and repeated 4/8/16/32 s retries; symbolized stacks put the
+game thread in `renut::gpu::render_thread::Drain()` and another thread in `nvFenceWait` → `dk::Fence::wait` →
+`WaitSlotLocked` → `SubmitAndAdvance` → `PresentLocked` → `D3DDevice_Swap_hook`. It was not a pipeline-compile wait:
+the reports showed zero draws waiting for compilation and zero failed compiles, while the render thread reported
+29,315 ms of GPU time a frame. CPU/GPU clocks and process memory stayed stable, so this was not thermal throttling
+or an out-of-memory kill.
+
+The log did, however, name three run-time pixel-shader variants of `ps_844BAE2F60C5E50D` (base hash
+`5b89059a0c52a9f2`) absent from the shipped cache: `901=65535,903=5`, `901=65527,909=1` and
+`901=65527,903=5,909=1`. The GLSL package was extracted from the NRO itself, the variants reproduced with
+`tools/deko3d_variant_cache.py --runtime-log ... --merge ...` (host `uam`, 0 failures, scratch 95,744-96,256 B
+per warp against the NRO's 144 KiB allocation), and the cache was expanded from 180 to 183 records with a rebuilt
+183-record `.idx`. No source, NRO, profile or pixel evidence changed: this is a prepared mitigation for the three
+blocking compiles, not a proven fix for the fence stall. The console has not been retested; no console files were
+touched. The old distributed `.idx` had 179 records and a stale length, so the console had been walking one record
+at startup; the new index matches all 183 records exactly.
