@@ -304,8 +304,10 @@ rexglue_setup_target(renut GPU_PLUGINS xenos)
 
 # banjo-nx (2026-10-17): Ryujinx starts NROs without argv[0]; the SDK then takes the NRO's usual place on the SD
 # (sdk/src/core/filesystem_posix.cpp). A console's hbloader always passes the path, so nothing changes there.
+# fnv-nx: the fallback must name this game's NRO, or the config and game/user/update roots come from the base game's
+# folder: the rebased NRO then ran with defaults and stopped at "--game_data_root was not provided" in Ryujinx.
 if(REXGLUE_PLATFORM_SWITCH AND TARGET rexcore)
-    target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/katamari-nx/katamari-nx.nro")
+    target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/fnv-nx/renut.nro")
 endif()
 
 # banjo-nx (2026-10-16): Renut's Direct3D-level renderer as a second renderer, chosen at boot (banjo_renderer = "renut";

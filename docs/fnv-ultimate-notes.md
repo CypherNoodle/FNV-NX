@@ -183,3 +183,21 @@ The first Vulkan rebase run also printed `FNV_TEMP_VK_BIND` on stderr. That graf
 The FNV setjmp/longjmp pair survives the machine-copy passes. Both generated bodies are byte-identical to the validated TU5 tree: `sub_82C53B50` (setjmp, 461 lines, SHA-256 `c571b099...f80cb2d7`) and `sub_82C53740` (longjmp, 510 lines, SHA-256 `945c0fd3...83e4836c`). The regenerated tree still has 7 `ppc_setjmp` and 24 `ppc_longjmp` call sites, both addresses remain registered, `localize_native` made 0 copies, and both `r1_preserve` proofs still list 22 functions as `setjmp / longjmp` (left unrewritten).
 
 The rebuilt PC verify run `rebase-vulkan-verify-v0` (180 s, Vulkan, guard on every call) confirms `0.0.5.3`, seven DLC packages, all 13 scripted presses, no `FATAL`, no unregistered function, `instruction forms self-check: 44534 of 44534`, and `0 differences` in generated-code self-checks, the r1 mirror (3,967,886,046 calls), and stack forwards (239,004 checks). The localized-copy lists are comment-only, so the native-copy comparison itself has 0 calls; the checks that run are all clean. Its late captures match the validated final5 opening state (mean absolute RGB difference 7.56/255 against `captura_016_0161s`).
+
+## Switch fallback and BGRA play-profile decision
+
+`app/CMakeLists.txt` keeps the base's Ryujinx fallback only as a shared
+mechanism; the value is game-specific and is now FNV's
+`/switch/fnv-nx/renut.nro`. Reason: Ryujinx starts an NRO without argv, and with
+the base Katamari value the rebased NRO read no config, reported
+`--game_data_root was not provided` and never reached gameplay. The first
+failed run's evidence is in `out/runs/rebase-deko3d-doc1`. hbloader on a console
+passes argv, so that path is unchanged there.
+
+`fnv_deko3d_expand_bgra_vertices` was carried as an opt-in diagnostic with no
+Switch result. The rebased NRO now has one: on the same build and input script,
+late Doc-scene captures are 8.96-12.20/255 from the validated frames with it
+off and 0.92-1.02/255 with it on, with opening frames byte-identical either
+way. The code default is unchanged; the isolated player `renut.toml` and
+`renut.play.toml` set the key true so the shipped profile matches the validated
+one. This is an emulator finding, not a console measurement.

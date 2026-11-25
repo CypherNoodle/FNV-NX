@@ -685,3 +685,40 @@ presses, no fatal and no unregistered function. It reports 44,534 of
 generated-code self-checks, the r1 mirror (3.97 billion calls) and
 stack forwards (239,004 checks). The same opening Doc Mitchell state is
 present in its late captures. No native Switch test was performed.
+
+### Rebased TU5 Switch/Ryujinx validation
+
+The first NRO run in the isolated `out/ryujinx-ultimate` profile reached deko3d
+and then stopped at `--game_data_root was not provided`. It had no shader fault:
+the rebase still carried the base's
+`REX_SWITCH_FALLBACK_EXE="/switch/katamari-nx/katamari-nx.nro"`, so Ryujinx's
+argv-less launch looked for the config and game roots in the wrong game's
+folder. Its log, stderr and deko3d log are kept in
+`out/runs/rebase-deko3d-doc1`. The game-specific define is now
+`/switch/fnv-nx/renut.nro`, the same reason the validated TU5 tree used. A
+console's hbloader still supplies the real argv and is unaffected.
+
+The rebuilt NRO (SHA-256 `C0217F4641AC04FB8EC5FC954E0DE1B44D3E0547BA5FC67412BBA1AE86C33DB6`)
+then ran to gameplay twice, from the same SD profile and with the same
+semicolon-separated 13-press script. `rebase-deko3d-doc2` used the default
+toml; `rebase-deko3d-doc3-bgra` changed only
+`fnv_deko3d_expand_bgra_vertices = true`. Both logs report
+`XEX patch applied successfully: base version: 0.0.0.3, new version: 0.0.5.3`,
+open all six DLC `.esm` files and their `.bsa` archives, and contain no
+`FATAL`, no unregistered function and no failed shader compile. Each run
+produced 13 1280x720 captures; the NRO-folder toml was restored after both.
+
+Captures were matched to the validated TU5 Ryujinx `renut_032` run by picture,
+not by wall-clock. The opening frames are byte-identical in both rebase modes.
+For the late Doc-scene frames `010`, `011` and `012`, the default toml is
+8.96, 12.20 and 7.96/255 mean absolute RGB away from its closest validated
+frame; with the BGRA workaround on, those same frames are 0.92, 0.92 and
+1.02/255 away. Capture `013` is a black transition frame in both trees
+(0.67/255). This is the Switch A/B the flag lacked: it stays an opt-in code
+default, but the isolated player `renut.toml` and `renut.play.toml` now set it
+true, as the validated profile did. The remaining later captures sample a
+different game state because this script stops at 305 s while the reference
+run continued pressing A; no equality claim is made for those frames.
+
+This is an emulator validation only. No console run, console timing or
+release-vs-rebase hardware A/B was performed, and no approval was sought.

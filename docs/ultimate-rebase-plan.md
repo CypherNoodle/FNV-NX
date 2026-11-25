@@ -167,9 +167,9 @@ registered function. If a future manifest adds a second XEX/DLL, revisit this de
    opening state. Record every fix in `docs/fnv-ultimate-notes.md`.
 4. **Calling convention.** `tools/cc_entry_census.py` / `tools/cc_exit_census.py`; entry must be none and every exit read
    value-independent. Verify the FNV setjmp/longjmp pair survives the machine copies.
-5. **Switch and Ryujinx.** Build the NRO with FNV's shader package and DKSH cache, run in a new Ryujinx data folder made
-   from the existing system/keys/firmware, with junctions or hard links for large game files. Compare scenes by frame,
-   not wall-clock. No off-by-default key goes on without its own A/B.
+5. **Switch and Ryujinx.** Done: built the NRO with FNV's shader package and DKSH cache, ran it in an isolated Ryujinx
+   profile with junctions for game files, and compared captures by picture, not wall-clock. The argv-less fallback was
+   corrected to FNV's path; `fnv_deko3d_expand_bgra_vertices` got its own on/off A/B before the player toml enabled it.
 6. **Not-exact censuses.** With `banjo_diag_runtime_census` on the PC only, run gameplay windows for CG-13,
    `BLUR_NEAR_EXACT` items, `BLUR_NX_R1_ASSUME`, `BLUR_LOCALIZE_ABI_TRUST`, stack-frame elisions and
    `-fno-trapping-math`. Record numbers, sites and verdicts in `docs/fnv-near-exact.md`; re-run CG-13 after large
@@ -194,7 +194,7 @@ codegen/build/package steps. Never push, never publish game data or personal pat
 - No shipped release NRO: the reference is the validated TU5 PC Vulkan build and its captures on `master`.
 - No console address or approval: all console measurements and the release-vs-rebase A/B are next steps only.
 - The Ryujinx keyboard backdrop remains a documented emulator-path defect; no pixel-changing workaround is adopted.
-- Native Switch validation has not been performed.
-- `banjo_renut_game_gamma` and `fnv_deko3d_expand_bgra_vertices` need an explicit play-profile decision (see
-  `docs/fnv-ultimate-notes.md`); no silent default change.
+- Native Switch validation has not been performed; the rebased NRO is validated in Ryujinx only.
+- `banjo_renut_game_gamma` still needs an explicit play-profile decision. `fnv_deko3d_expand_bgra_vertices` now has
+  Switch A/B evidence and is enabled in the isolated player toml; its code default is unchanged.
 - The absolute PC `renut_dlc_folder` value stays in the gitignored PC launcher/test profile only, never in a player toml.
