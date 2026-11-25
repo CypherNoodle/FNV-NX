@@ -1,0 +1,23 @@
+diff --git a/sdk/src/system/runtime.cpp b/sdk/src/system/runtime.cpp
+index 5729b0eb..4a283f85 100644
+--- a/sdk/src/system/runtime.cpp
++++ b/sdk/src/system/runtime.cpp
+@@ -366,6 +366,18 @@ bool Runtime::SetupVfs() {
+   // Games handle "device not found" gracefully but don't handle actual device
+   // errors (like NAME_COLLISION) well. Let cache: fail cleanly.
+ 
++  // fnv-nx: Fallout: New Vegas opens most of its data files by a bare relative name ("Fallout - Textures.bsa"),
++  // with no "d:" or "game:" prefix and no \Device\ path. The SDK registers only named devices, so ResolvePath found
++  // none for those names and the game ran with no BSAs (and later called a null function pointer). A fallback device
++  // with an empty mount path matches every remaining path; register it LAST so every named device keeps priority.
++  // Handoff for the ultimate base: a game-neutral fallback for relative guest paths.
++  auto fallback = std::make_unique<rex::filesystem::HostPathDevice>(
++      "", abs_game_root, !REXCVAR_GET(allow_game_relative_writes));
++  if (fallback->Initialize()) {
++    file_system_->RegisterDevice(std::move(fallback));
++    REXSYS_DEBUG("  Registered fallback device for relative paths at {}", abs_game_root.string());
++  }
++
+   return true;
+ }
+ 

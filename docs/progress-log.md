@@ -746,3 +746,32 @@ is in `docs/fnv-near-exact.md`. The pointer scans were re-run too: 14 built
 pointers and a pointer-fixpoint pass with 37 accepted / 18 rejected gap
 candidates, the accepted and rejected lists byte-identical to validated TU5.
 No unproven candidate was registered.
+
+### Final-handoff package and disposition
+
+`out/final-handoff` was assembled from built artifacts only. `renut.nro`, ELFs, map, NACP, guest image, player
+TOMLs, shader/cache files, logs and the frame-matched captures are hard links; `game_root/`, `update/` and `dlc/` are
+junctions to the validated TU5 data. No game data is a regular file in the package, none is tracked, and no built
+artifact or generated source was committed. A fresh `renut_ab.toml` sets `banjo_renut_ab_target = 10` and
+`banjo_renut_ab_s = 30`; target 10 is a confirmed do-nothing control. No player TOML contains an absolute
+`renut_dlc_folder` or any Windows/home path.
+
+The package includes `README.md`, `WARNINGS.md`, `VALIDATION-COMMANDS.md`, `CONSOLE-TEST-NOTES.md`,
+`PROFILER-SETUP.md`, `FINAL-REPORT.md`, `MANIFEST.txt` and `SHA256SUMS.txt`; the last two are generated from the
+finished tree and are deliberately untracked. `symbols/source.zip` contains the tracked sources plus all of
+`app/generated`, so the sample profiler PC `0x0f5e894` can be followed from `renut.map` to
+`app/generated/renut_recomp.41.cpp:1168`. The build's debug info names functions but not line numbers, so the map's
+per-section object file is the source-mapping link. `evidence/compare_frames.py` reproduces all eight recorded RGB
+deltas (8/8 pairs matched), including the default 8.96/12.20/7.96/255 and BGRA-on 0.92/0.92/1.02/255 Doc frames and
+the 0.00/255 nearest black transition frame.
+
+The game-neutral fixes found during the rebase are separated in `docs/ultimate-base-handoff.md` with three patches
+under `docs/patches/`. `git apply --check` was run against a fresh export of base tree `556de1bf...`: all three
+patches apply. A fourth setup note in the same document records FFmpeg generated headers, machine-local script paths,
+the glslang prerequisite, duplicate TOML keys from gap sweeps and the Katamari codegen config.
+
+Final status: PC Vulkan and PC not-exact census pass; the NRO is validated in Ryujinx only; no native Switch run, no
+console timing and no release-vs-rebase hardware A/B was performed. The keyboard backdrop, `banjo_renut_game_gamma`
+and the unresolved codegen warnings remain documented open items. After these verified documentation commits, and only
+after the user's explicit authorization, `ultimate-rebase-plan` was pushed to
+`https://github.com/CypherNoodle/FNV-NX.git` without game data or built artifacts.

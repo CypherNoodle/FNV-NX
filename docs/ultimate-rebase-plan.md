@@ -178,16 +178,18 @@ registered function. If a future manifest adds a second XEX/DLL, revisit this de
    scripted window; any later codegen change requires another CG-13 run.
 7. **Hot functions and PGO.** Check FNV's hot lists against the base's machine copies; optimise only what the censuses
    and profiles sample. Old PGO profiles do not fit the new tree. Leave it ready for a fresh instrumented build.
-8. **Package and handoff.** Build the NRO/toml/cache package under the player folder and names above, an ELF and source
-   snapshot, play/A-B tomls, and a handoff for any general fix found here. Update the progress log and report PC,
-   emulator and package status, inventory outcome, census results, what was measured and what needs a console decision.
+8. **Package and handoff.** Done: `out/final-handoff` has the NRO/toml/cache package under the player folder and
+   names above, ELF/map/source snapshot, play/A-B tomls, frame-matched evidence and a handoff for general fixes. The
+   progress log and `docs/final-report.md` record PC, emulator and package status, census results, what was measured and
+   what needs a console decision. No game data or built artifact is tracked.
 
 ## Rules carried through
 
 Pixel-identical by default. Remove work rather than moving it to another thread or core. One build and one emulator run
 at a time; no build during an emulator run and no source edits during a build. Check free disk space before
-codegen/build/package steps. Never push, never publish game data or personal paths, and commit locally as
-`CypherNoodle@users.noreply.github.com`. Console work requires explicit permission and only touches
+codegen/build/package steps. Never publish game data or personal paths, and commit locally as
+`CypherNoodle@users.noreply.github.com`. Nothing was pushed until the user explicitly authorized a final push of
+`ultimate-rebase-plan`; no game data, built artifact, generated source or source snapshot was pushed. Console work requires explicit permission and only touches
 `sdmc:/switch/fnv-nx`.
 
 ## Open items / decisions deferred
@@ -199,3 +201,4 @@ codegen/build/package steps. Never push, never publish game data or personal pat
 - `banjo_renut_game_gamma` still needs an explicit play-profile decision. `fnv_deko3d_expand_bgra_vertices` now has
   Switch A/B evidence and is enabled in the isolated player toml; its code default is unchanged.
 - The absolute PC `renut_dlc_folder` value stays in the gitignored PC launcher/test profile only, never in a player toml.
+- The local handoff package is assembled; the only remaining decision is whether to authorize native console work.
