@@ -26,8 +26,8 @@ struct Vertex
     float4 position2 : POSITION2;  // renut-ultimate: see point_sprite_gs.hlsl
     float2 pointCoord : POINTCOORD;
     float pointSize : POINTSIZE;
-    // renut-ultimate (the user clip plane, every vertex shader writes it): passed through, so the GPU clips the sprite with it.
-    float clipDistance : SV_ClipDistance0;
+    // FNV/TU5: no user clip plane on rectangle lists. renut-ultimate's SV_ClipDistance0 extra output makes
+    // uam's geometry-shader register allocation fail (-4); omitting it keeps every guest interpolator's location.
 };
 
 // a + b - c for every output: the corner across the diagonal a-b from c.
@@ -47,7 +47,6 @@ Vertex Opposite(Vertex a, Vertex b, Vertex c)
     d.position2 = a.position2 + b.position2 - c.position2;
     d.pointCoord = a.pointCoord + b.pointCoord - c.pointCoord;
     d.pointSize = a.pointSize + b.pointSize - c.pointSize;
-    d.clipDistance = a.clipDistance + b.clipDistance - c.clipDistance;  // renut-ultimate
     return d;
 }
 
