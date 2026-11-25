@@ -665,3 +665,23 @@ are not byte-identical to the reference run because the new timeline
 samples a different animation moment; no pixel-identical claim is made
 for this scripted gameplay comparison. No native Switch test was
 performed.
+
+### Rebased TU5 calling convention and PC verify
+
+The calling-convention censuses found a real FNV case: pointer-reached
+`sub_82985970` stores incoming `v0` on a path that skips its earlier
+write. After aligning the entry tool's value-independent forms with the
+exit tool's, `v0` is the only remaining scratch hit. It is now listed in
+`app/config/scratch_vectors_read_on_entry.txt`, so `reg_liveness` keeps
+it live at every indirect call; the entry census ends with `none`. All
+105 exit-census reads are the debug trap `twi 31,r0,22`, which only logs.
+The regenerated image hash is unchanged, and the setjmp/longjmp bodies
+match the validated TU5 tree byte for byte with their call sites intact.
+
+`rebase-vulkan-verify-v0` is the clean PC verify run after that
+regeneration: Vulkan, TU5 `0.0.5.3`, seven DLC packages, all 13 scripted
+presses, no fatal and no unregistered function. It reports 44,534 of
+44,534 instruction forms as expected and `0 differences` for
+generated-code self-checks, the r1 mirror (3.97 billion calls) and
+stack forwards (239,004 checks). The same opening Doc Mitchell state is
+present in its late captures. No native Switch test was performed.

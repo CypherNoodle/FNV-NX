@@ -1,0 +1,5 @@
+# FNV TU5: sub_82985970 is reached through an image pointer and reads v0 on a path that
+# stores it through r6 (loc_F0000002: stvx128 v0,r0,r6) after a branch skips the earlier
+# vxor/lvx that would have written it. Keep v0 live at every indirect call so a machine
+# copy hands over the same value the generated function reads.
+v0

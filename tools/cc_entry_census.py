@@ -24,6 +24,11 @@ GEN = sys.argv[sys.argv.index('--gen') + 1] if '--gen' in sys.argv else os.path.
 IMAGE = sys.argv[sys.argv.index('--image') + 1] if '--image' in sys.argv else os.path.join(ROOT, 'out', 'renut_image.bin')
 # Forms that write the whole destination without reading it (whatever reg_liveness's conservative defuse says).
 FULL_WRITE = re.compile(r'^(lvlx|lvlx128|lvrx|lvrx128|vupkd3d128|vspltis[bhw]|vspltis[bhw]128)$')
+# The same value-independent forms cc_exit_census.py already knows: whole-destination writes such as vsrw, and the
+# float estimates' one source. FNV's generated tree reaches these before any live vector value is read.
+NODEST = re.compile(r'^(vupkd3d128|vmrghw|vmrglw|vmrghw128|vmrglw128|vsraw|vsrw|vslw|vctsxs|vctuxs|vcfsx|vcfux|'
+                    r'vexptefp|vlogefp|vrefp|vrsqrtefp|vexptefp128|vlogefp128|vrefp128|vrsqrtefp128)$')
+FLOAT_EST = re.compile(r'^(fres|frsqrte)$')
 SELF = re.compile(r'^(vxor|vxor128|vsubuwm|vsububm|vsubuhm|vandc|vandc128)$')  # of a register with itself
 
 rl._ns['MID_ASM_HOOKS'] = lds.load_mid_asm_hooks(GEN)
@@ -52,10 +57,19 @@ for addr, (path, lines) in bodies.items():
             d, u = 0, rl.regs(c.group(2))
         if u == rl.ALL or (u & ALLV) == ALLV:
             u = rl.regs(c.group(2))
-        if (FULL_WRITE.match(mn) or (SELF.match(mn) and len(ops) == 3 and ops[1] == ops[2])) and ops:
+        if FLOAT_EST.match(mn) and len(ops) == 2:
+            d, u = rl.regs(ops[0]), rl.regs(ops[1])
+        elif NODEST.match(mn) and ops and ops[0] not in ops[1:]:
             dv = rl.regs(ops[0]) & ALLV
             u &= ~dv
             d |= dv
+        elif ops:
+            # `vxor vD,vS,vS` and its kin read no value; `vxor vD,vD,vD` writes vD as well.
+            self_pl = SELF.match(mn) and len(ops) == 3 and ops[1] == ops[2]
+            if FULL_WRITE.match(mn) or self_pl:
+                dv = rl.regs(ops[1] if self_pl else ops[0]) & ALLV
+                u &= ~dv
+                d |= dv
         du.append((d & ALLV, u & ALLV))
     n = len(nodes)
     live = [0] * n
