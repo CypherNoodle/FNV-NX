@@ -91,6 +91,16 @@ which is the mapping used by the two Ryujinx runs above. This is a profile-only 
 evidence are untouched. A byte-for-byte reproduction of the recorded 13-press route needs `input_xbox_layout = true`
 temporarily, or a translation of its presses; no run with the letter mapping has been recorded.
 
+### Console runs (2026-11-25)
+
+The user's native runs render the intro but present no frame after the second movie is skipped. The expanded 183-record
+DKSH cache was confirmed loaded (`183 variants`, `0 walked`, `uam 0 compiles ... 0 failed`) and removed its three
+run-time compiles, but the GPU fence still does not signal after a 784-entry submission; retries at 2/4/8/16/32 s
+follow. The startup duplicate `BaseHeap::AllocFixed` spam is unrelated: all 1,073 lines were written in 8 ms at boot,
+more than two minutes before the stall. Its repeated line is now gated behind `log_noisy` in source without changing
+any allocation decision. The shipped NRO is unchanged, so that silence needs a new build. See `progress-log.md` and
+the package's `CONSOLE-TEST-NOTES.md` for the correlation and limits.
+
 ## Handoff package
 
 `out/final-handoff` contains:
@@ -109,7 +119,7 @@ data and are excluded from the hash list.
 
 ## Not done / decisions left
 
-- No native Switch run, console timing, or release-vs-rebase hardware A/B.
+- Native Switch runs exist, but no successful post-movie console run, no console timing, and no release-vs-rebase hardware A/B.
 - No console address or approval was requested.
 - No OCR-visible Doc Mitchell dialogue was captured.
 - The Ryujinx keyboard backdrop remains an emulator-path defect with no shipped pixel-changing workaround.

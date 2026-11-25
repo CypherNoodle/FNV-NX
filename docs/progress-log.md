@@ -770,8 +770,9 @@ under `docs/patches/`. `git apply --check` was run against a fresh export of bas
 patches apply. A fourth setup note in the same document records FFmpeg generated headers, machine-local script paths,
 the glslang prerequisite, duplicate TOML keys from gap sweeps and the Katamari codegen config.
 
-Final status: PC Vulkan and PC not-exact census pass; the NRO is validated in Ryujinx only; no native Switch run, no
-console timing and no release-vs-rebase hardware A/B was performed. The keyboard backdrop, `banjo_renut_game_gamma`
+Status at package assembly: PC Vulkan and PC not-exact census pass; the NRO was validated in Ryujinx only; no native
+Switch run had been supplied, and no console timing or release-vs-rebase hardware A/B had been performed. Later native
+runs are recorded below. The keyboard backdrop, `banjo_renut_game_gamma`
 and the unresolved codegen warnings remain documented open items. After these verified documentation commits, and only
 after the user's explicit authorization, `ultimate-rebase-plan` was pushed to
 `https://github.com/CypherNoodle/FNV-NX.git` without game data or built artifacts.
@@ -806,6 +807,40 @@ The log did, however, name three run-time pixel-shader variants of `ps_844BAE2F6
 `tools/deko3d_variant_cache.py --runtime-log ... --merge ...` (host `uam`, 0 failures, scratch 95,744-96,256 B
 per warp against the NRO's 144 KiB allocation), and the cache was expanded from 180 to 183 records with a rebuilt
 183-record `.idx`. No source, NRO, profile or pixel evidence changed: this is a prepared mitigation for the three
-blocking compiles, not a proven fix for the fence stall. The console has not been retested; no console files were
-touched. The old distributed `.idx` had 179 records and a stale length, so the console had been walking one record
-at startup; the new index matches all 183 records exactly.
+blocking compiles, not a proven fix for the fence stall. At this point the console had not been retested; no console
+files were touched. The old distributed `.idx` had 179 records and a stale length, so the console had been walking one
+record at startup; the new index matches all 183 records exactly. The retest follows in the next section.
+
+### Console retest with the 183-record DKSH cache (2026-11-25)
+
+The expanded cache was installed for the user's next native run and was read as
+`DKSH cache /switch/fnv-nx/deko3d_shaders.bin: read in 3 ms (183 records from its index, 0 walked)`;
+the log reports `183 variants` and `uam 0 compiles (avg 0 ms, 0 failed; 540 stages given the generic variant meanwhile)`.
+The three added `ps_844BAE2F60C5E50D` variants therefore no longer compile at run time. That mitigation is confirmed,
+but it did not fix the black screen.
+
+The stall still starts at the same scene transition. `nvservices` logged a GPU submission of 784 gpfifo entries at
+`11:52:57.838`, then a fence unsignalled after 2 s at `11:53:00.240`, followed by 4/8/16/32 s retries.
+Symbolized stacks put `main` in `__syscall_cond_wait` -> `renut::gpu::render_thread::Drain()` and another thread in
+`nvFenceWait` -> `__wrap_nvFenceWait` -> `dk::detail::Fence::wait` -> `WaitSlotLocked` -> `SubmitAndAdvance` ->
+`PresentLocked` -> `Video::Present` -> `D3DDevice_Swap_hook`. Reports after the stall show 18 game frames in
+37.8 s (0.48 fps) at 1,996.53 ms of GPU a frame, then single frames at 37,212.91-42,324.60 ms with 516-524 draws;
+`swap -> present` reaches 42,285.1 ms and `input -> GPU done` 123,500.0 ms. The game thread's renderer waits are 0,
+the render thread is busy 15-65 ms a frame, and the audio keeps playing because XMA/APU runs on other threads.
+There is no OOM or thermal limit: heap 1,902/3,073 MB with 894 MB never handed out, GPU local 202/1,096 MB,
+process 3,185/3,189 MB, guest 410/473 MB, SoC 33.7 C, clocks CPU 1,020 / GPU 460.8 / memory 1,331.2 MHz.
+
+The strongest new clue is a fetch-constant mismatch beside frames 3662-3669: `texture 560F0374 bound by the
+device's fetch constant: its header describes other data` (`desc 17B80097 ...` against `vs device 17B80086 ...`),
+together with a new `320x192` `16_16_16_16_FLOAT` colour target, `D24FS8` and a 32 MiB image-heap chunk. It is
+recorded as a clue, not a cause: no RenderDoc frame capture or same-build control has compared that frame.
+
+The startup memory spam was also correlated and discarded as the cause. There are 1,073
+`BaseHeap::AllocFixed attempting to reserve an already reserved range` lines and 16 bounded
+`NtAllocateVirtualMemory failed` warnings, all between `11:51:34.024` and `11:51:34.032`, more than two minutes
+before the first fence warning. `sdk/src/system/xmemory.cpp` now uses `REXSYS_NOISY_DEBUG` for the repeated
+reservation line, so it is hidden unless `log_noisy` is enabled; the `return false`, the bounded warning and every
+allocation decision stay unchanged. This is a source-only logging change: the shipped NRO keeps its verified hash
+`C0217F4641AC04FB8EC5FC954E0DE1B44D3E0547BA5FC67412BBA1AE86C33DB6`, so this exact NRO will still print the old
+line until a new build is authorized and made. No RenderDoc run, A/B control, console file access, NRO, shader-cache
+or pixel change was made for this diagnosis.

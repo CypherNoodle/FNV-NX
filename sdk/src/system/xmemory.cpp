@@ -1617,8 +1617,10 @@ bool BaseHeap::AllocFixed(uint32_t base_address, uint32_t size, uint32_t alignme
   for (uint32_t page_number = start_page_number; page_number <= end_page_number; ++page_number) {
     uint32_t state = page_table_[page_number].state;
     if ((allocation_type == memory::kMemoryAllocationReserve) && state) {
-      // Already reserved.
-      REXSYS_ERROR(
+      // Already reserved. FNV-NX (2026-11-25): the console run emitted 1,073 of these in 8 ms at startup, all
+      // benign duplicates followed by the existing bounded NtAllocateVirtualMemory warning. Keep the failure
+      // and the warning; make this repeated line opt-in like the other high-frequency diagnostics.
+      REXSYS_NOISY_DEBUG(
           "BaseHeap::AllocFixed attempting to reserve an already reserved "
           "range");
       return false;
