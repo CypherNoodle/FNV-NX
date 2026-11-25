@@ -202,3 +202,5 @@ codegen/build/package steps. Never publish game data or personal paths, and comm
   Switch A/B evidence and is enabled in the isolated player toml; its code default is unchanged.
 - The absolute PC `renut_dlc_folder` value stays in the gitignored PC launcher/test profile only, never in a player toml.
 - The local handoff package is assembled; the only remaining decision is whether to authorize native console work.
+- The shipped player TOMLs set `input_xbox_layout = false` (Switch face buttons by letter), a profile-only change made
+  after the recorded runs; no run with the letter mapping has been recorded.

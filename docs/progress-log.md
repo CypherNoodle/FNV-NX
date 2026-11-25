@@ -775,3 +775,16 @@ console timing and no release-vs-rebase hardware A/B was performed. The keyboard
 and the unresolved codegen warnings remain documented open items. After these verified documentation commits, and only
 after the user's explicit authorization, `ultimate-rebase-plan` was pushed to
 `https://github.com/CypherNoodle/FNV-NX.git` without game data or built artifacts.
+
+### Switch face-button layout (2026-11-25, user request)
+
+The user reported that the shipped mapping had Switch X acting as game Y, Y as X, A as B and B as A, and asked for the
+buttons to match the Nintendo Switch labels. `sdk/src/input/switch/switch_input_driver.cpp` already implements both
+tables: `input_xbox_layout = true` (the built-in default) maps by Xbox 360 position, and `false` maps by letter
+(A→A, B→B, X→X, Y→Y). No per-player `input_pN_*` overrides exist in any shipped profile. The only change was adding
+`input_xbox_layout = false` to `renut.toml`, `renut.play.toml` and `renut_ab.toml` in the untracked handoff package;
+the NRO, shaders, code and frame evidence were not touched. The same toggle is exposed in the game menu, and the driver
+reads it at startup. The two Ryujinx runs and the 13-press routes were made with the old by-position default, so the
+new layout is a source-verified profile change with no run of its own; reproducing those routes byte-for-byte requires
+temporarily setting the flag back to `true`. The package docs record the mapping and this limit, `source.zip` was
+regenerated from the new local HEAD, and the manifest and hash list were regenerated. No push was made for this change.

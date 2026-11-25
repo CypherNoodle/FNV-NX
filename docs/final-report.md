@@ -83,6 +83,14 @@ transition frame is 0.00/255 from the nearest reference black frame (the earlier
 against a different black frame). Opening frames are byte-identical in both modes. This is an emulator A/B only; the
 code default remains unchanged and only the shipped player TOMLs enable BGRA.
 
+### Face buttons
+
+All three shipped player TOMLs set `input_xbox_layout = false`, so Switch A/B/X/Y press the game's A/B/X/Y **by
+letter**. The driver and base default (`true`) is by Xbox 360 position (Switch B acts as A, A as B, Y as X, X as Y),
+which is the mapping used by the two Ryujinx runs above. This is a profile-only change: the NRO, shaders and frame
+evidence are untouched. A byte-for-byte reproduction of the recorded 13-press route needs `input_xbox_layout = true`
+temporarily, or a translation of its presses; no run with the letter mapping has been recorded.
+
 ## Handoff package
 
 `out/final-handoff` contains:
@@ -108,5 +116,6 @@ data and are excluded from the hash list.
 - `banjo_renut_game_gamma` still has no explicit A/B; it stays at its carried value.
 - `fnv_deko3d_expand_bgra_vertices` has emulator A/B evidence and is enabled in player TOMLs, not in the code default.
 - The A/B profile `renut_ab.toml` uses target 10, a confirmed do-nothing control, with 30 s halves.
+- The letter-layout TOMLs have not been run in Ryujinx or on a console; the change is source-verified only.
 
 The build is ready for a console decision, not for a claim of console validation.
