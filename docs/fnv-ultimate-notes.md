@@ -136,6 +136,13 @@ The generator log's many `Unexpected float16_4 pack instruction` lines and its o
 that area (the new generator splits the old combined function at `0x825E9A64`, `0x825E9A78`, …) and the three checks
 above pass. No hand edit to generated code was made.
 
+Those scan numbers were from the earlier tree. After the 664 base-to-TU5 address remaps the scans were re-run and
+appended under `docs/fnv-near-exact.md`: `built_ptr_scan.py` now lists 14 built-pointer candidates and
+`pointer_fixpoint.py --dry-run` reports 55 candidates, 37 accepted and 18 rejected. Its accepted/rejected lists are
+byte-identical to the validated TU5 pass in `out/ptrscan_tu5/pass1/`. None is added to `app/overrides.toml`: the
+validated TU5 tree left them unregistered and no validated scene reached a call through one. The fresh outputs are
+`out/ptrscan/final/` and `out/ptrscan/final-fixpoint/`.
+
 ## Isolated PC build dependencies and the Katamari movie hook
 
 The first isolated PC configure hit two base build dependencies that are ignored binaries rather than source:

@@ -722,3 +722,27 @@ run continued pressing A; no equality claim is made for those frames.
 
 This is an emulator validation only. No console run, console timing or
 release-vs-rebase hardware A/B was performed, and no approval was sought.
+
+### Rebased PC not-exact census
+
+`rebase-nearexact-census-v0` ran the exact-form PC build for 240 s with
+`banjo_diag_runtime_census` and the 13-press script through the title, DLC
+notices, New Game and Doc's interior. It produced 23 ten-second windows, 44,534
+of 44,534 instruction forms as expected, no fatal and no unregistered function.
+CG-13 met denormals in 13 of 23 windows, at most 145 of 9,389 FPU-mode regions
+a second and at most one any-mode cold path a second. The listed sites are
+almost all VMX multiply/sum instructions and `FormsSelfCheck`'s deliberate
+denormals; the four scalar `lfs`/`stfs` sites in `sub_827883F8` feed `lvx` and
+then VMX code, so the Switch's one flush mode does not change a game-visible
+scalar result in this path. CG-13 stays on.
+
+Near-exact #1, #2, #17 and #5 are 0. #41 (1,876 NaN compares) and #42 (1,730
+of 307,060 vector max/min lanes) are not, so `BLUR_NEAR_EXACT` and
+`BLUR_NX_ONLY` remain off. FPSCR writes are 90, all to nearest with no mode
+change, and up/down rounding is 0, so `BANJO_GEN_FP_SIGN_OPS` stays on. The
+forms without a runtime census (`BLUR_NX_R1_ASSUME`, ABI trust, stack-frame
+elisions and `-fno-trapping-math`) stay at their exact defaults; their evidence
+is in `docs/fnv-near-exact.md`. The pointer scans were re-run too: 14 built
+pointers and a pointer-fixpoint pass with 37 accepted / 18 rejected gap
+candidates, the accepted and rejected lists byte-identical to validated TU5.
+No unproven candidate was registered.

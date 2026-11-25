@@ -170,11 +170,12 @@ registered function. If a future manifest adds a second XEX/DLL, revisit this de
 5. **Switch and Ryujinx.** Done: built the NRO with FNV's shader package and DKSH cache, ran it in an isolated Ryujinx
    profile with junctions for game files, and compared captures by picture, not wall-clock. The argv-less fallback was
    corrected to FNV's path; `fnv_deko3d_expand_bgra_vertices` got its own on/off A/B before the player toml enabled it.
-6. **Not-exact censuses.** With `banjo_diag_runtime_census` on the PC only, run gameplay windows for CG-13,
-   `BLUR_NEAR_EXACT` items, `BLUR_NX_R1_ASSUME`, `BLUR_LOCALIZE_ABI_TRUST`, stack-frame elisions and
-   `-fno-trapping-math`. Record numbers, sites and verdicts in `docs/fnv-near-exact.md`; re-run CG-13 after large
-   codegen changes. Scenes: title/TU5 transition, DLC notices, menu, New Game, Doc Mitchell interior including the
-   keyboard backdrop, inventory/Pip-Boy and a longer walk outside.
+6. **Not-exact censuses.** Done on the PC build for the reachable scripted path through the title, DLC notices,
+   menu, New Game and the Doc Mitchell interior: 23 ten-second windows in `rebase-nearexact-census-v0`, with
+   numbers, sites and verdicts in `docs/fnv-near-exact.md`. CG-13 was re-run after the final address remaps. The
+   no-census forms (`BLUR_NX_R1_ASSUME`, ABI trust, frame elisions, `-fno-trapping-math`) remain off with their
+   reasons recorded. Inventory/Pip-Boy, the keyboard backdrop and a longer walk outside were not part of this
+   scripted window; any later codegen change requires another CG-13 run.
 7. **Hot functions and PGO.** Check FNV's hot lists against the base's machine copies; optimise only what the censuses
    and profiles sample. Old PGO profiles do not fit the new tree. Leave it ready for a fresh instrumented build.
 8. **Package and handoff.** Build the NRO/toml/cache package under the player folder and names above, an ELF and source
