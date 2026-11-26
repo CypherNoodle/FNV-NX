@@ -1285,6 +1285,9 @@ void StoreGamma(native::Device d, const be_u16 (&corrected)[768]) {
 // through the gamma table (GammaRampCorrected 0x82662A10).
 void SetGammaRamp(native::Device d, const u16 *ramp) {
   g_gamma_piecewise = false;  // halo3-nx
+  // FNV-NX (2026-11-26): the guest SetGammaRamp/SetPWLGamma hooks are not registered in this game (fnv_remap_hooks.py),
+  // so the helpers are the only place that knows which form the device holds. Keep the flag NoteGameGamma reads.
+  g_game_gamma_is_pwl.store(false, std::memory_order_relaxed);
   const std::array<u16, 1024> table = GammaTable(false);
   be_u16 corrected[768];
   for (u32 i = 0; i < 768; ++i)
@@ -1296,6 +1299,9 @@ void SetGammaRamp(native::Device d, const u16 *ramp) {
 // table (sub_82662AA8), each segment's end clamped to 0x3FF.
 void SetPWLGamma(native::Device d, const u16 *pwl) {
   g_gamma_piecewise = true;  // halo3-nx
+  // FNV-NX (2026-11-26): InitializePresentationParameters calls this helper for the front-buffer formats 7 and 0x36,
+  // so the ramp at device + 0x3B70 is piecewise even though no guest hook ran.
+  g_game_gamma_is_pwl.store(true, std::memory_order_relaxed);
   const std::array<u16, 1024> table = GammaTable(false);
   be_u16 corrected[768];
   for (u32 c = 0; c < 3; ++c) {
