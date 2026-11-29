@@ -844,3 +844,11 @@ allocation decision stay unchanged. This is a source-only logging change: the sh
 `C0217F4641AC04FB8EC5FC954E0DE1B44D3E0547BA5FC67412BBA1AE86C33DB6`, so this exact NRO will still print the old
 line until a new build is authorized and made. No RenderDoc run, A/B control, console file access, NRO, shader-cache
 or pixel change was made for this diagnosis.
+
+### Ultimate rebase TU5 keyboard backdrop (2026-11-29)
+
+Fixed the FNV deko3d shader selection and rebuilt the local GLSL
+package with matching vertex and fragment interfaces. Ryujinx
+Vulkan frame 9110 verifies the blurred room in the open-keyboard
+frame and final presentation. See [the rebase notes](fnv-ultimate-notes.md#tu5-name-entry-background-on-the-ultimate-rebase)
+for the failed intermediate build and the tested NRO hash.

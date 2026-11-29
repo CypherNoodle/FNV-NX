@@ -8308,7 +8308,7 @@ PipelineKey MakeKey(const GuestDevice &device, const ShaderRecord *vs, const Sha
       key.blend_skip = last_skip;
     // banjo-nx (banjo_gpu_output_trim, package 28): from the fields above too (the same pipelines: they differ by them).
     if (banjo::renut_gpu::OutputTrimOn())
-      key.output_trim = last_trim;
+      key.output_trim = AdjustOutputTrimMask(key, last_trim);
   }
   // banjo-nx (banjo_deko3d_alpha_spec, 2026-10-18): the alpha test's function as the pixel shader's constant 903 (+1):
   // without the test (7) no compare and no discard, and the GPU tests depth before the pixel shader.

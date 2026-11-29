@@ -120,6 +120,7 @@ uint32_t BlendSkipMode(const PipelineKey &key);
 // pixel shader may leave 0: unwritten (write mask, a target's format, no target), and the alpha only when no written
 // colour channel blends with it and alpha to coverage is off (shader_common.h, banjoTrim).
 uint32_t OutputTrimMask(const PipelineKey &key);
+uint32_t AdjustOutputTrimMask(const PipelineKey &key, uint32_t trim);
 
 struct HostVertexLayout;
 

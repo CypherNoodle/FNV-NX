@@ -312,6 +312,19 @@ uint32_t OutputTrimMask(const PipelineKey &key) {
   return trim;
 }
 
+uint32_t AdjustOutputTrimMask(const PipelineKey &key, uint32_t trim) {
+#if defined(FNV_RENUT_RENDERER)
+  constexpr uint32_t kTargetZeroAlpha = 1u << 3;
+  constexpr uint64_t kNameEntryBackground = 0x86FCF0630EEC2F0Eull;
+  const auto *pixel_shader = static_cast<const ShaderCacheEntry *>(key.pixel_shader);
+  // Ryujinx loses the UV loads when UAM trims this shader's alpha export.
+  // The color write mask still decides which channels reach the target.
+  if ((trim & kTargetZeroAlpha) && pixel_shader && pixel_shader->hash == kNameEntryBackground && IsDeko3D())
+    trim &= ~kTargetZeroAlpha;
+#endif
+  return trim;
+}
+
 namespace {
 
 // Any thread: reads only what device creation set up.
@@ -810,8 +823,7 @@ bool DecodeRecord(const char *data, size_t size, Job &job) {
   // (the DKSH cache leaves them out): emulator runs compiled three blend-skip variants at every start.
   if (!banjo::renut_gpu::BlendSkipOn())
     job.key.blend_skip = 0;
-  if (!banjo::renut_gpu::OutputTrimOn())
-    job.key.output_trim = 0;
+  job.key.output_trim = banjo::renut_gpu::OutputTrimOn() ? AdjustOutputTrimMask(job.key, job.key.output_trim) : 0;
   if (!banjo::renut_gpu::AlphaSpecOn() && !sasrt::gpu_round::On(sasrt::gpu_round::kAlphaSpec))  // sasrt-nx (2026-11-08)
     job.key.alpha_func = 0;
   if (!banjo::renut_gpu::PlainFetchesOn())  // port 44 (sasrt_gpu_plain_fetches)

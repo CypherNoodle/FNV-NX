@@ -208,3 +208,57 @@ off and 0.92-1.02/255 with it on, with opening frames byte-identical either
 way. The code default is unchanged; the isolated player `renut.toml` and
 `renut.play.toml` set the key true so the shipped profile matches the validated
 one. This is an emulator finding, not a console measurement.
+
+## TU5 name-entry background on the ultimate rebase
+
+The installed emulator NRO and the last output of `switch_ultimate`
+had different hashes. The prior visual symptom also predates the
+rebase. In the reference PC Vulkan capture, the keyboard backdrop
+samples the room texture with UV at location 0. The corresponding
+Ryujinx draw samples the same texture with uninitialized coordinates.
+
+The rebased profile's 193-entry DKSH cache contains exactly the same
+programs as the older cache for the name-entry pipeline
+(VS `B666E5B7DB29B531`, PS `86FCF0630EEC2F0E`). Running those
+programs through the shader translator from the installed Ryujinx
+1.3.3 reproduced the failure without a live emulator. With alpha
+test specialized to Always, output trim `65528` (DKSH key
+`2a106a9fd33c8a46`) emits a fragment program with no UV input in
+either SPIR-V or GLSL. Keeping the first target's alpha export
+changes trim to `65520` (key `50a4d6b2bba7874e`) and restores
+the input in both. The generic variants `dd9d0eab68f6b600` and
+`b539232819d10d48` both retain UV.
+
+The FNV deko3d draw and prebuild paths now retain this one alpha
+export. The original render target and color write mask remain
+in force, and the corrected specialized variant is already in
+the verified cache. The capture script now targets the FNV
+profile and keeps prior logs. The post-intro console fence stall
+is a separate issue.
+
+Full validation exposed a second problem upstream of the name-entry
+draw. In `ultimate-keyboard-alpha-preserved`, frame 6388 event 7618,
+the HDR room is intact before downsample. The embedded VS writes
+TEXCOORD0 to location 4 while the downsample PS reads location 0.
+The resulting 320x180 resolve and the later name-entry source are
+flat; an alpha-only build still presents white in frame 8452.
+
+The rebased generated GLSL package had an experimental location 0/4
+swap in VS `B666E5B7DB29B531` and a location 4 input in PS
+`86FCF0630EEC2F0E`. The other 617 shaders retained their normal
+locations. Restoring the three declarations made those two GLSL
+files byte-for-byte equivalent to the original TU5 GLSL source.
+The normal shader packager rebuilt all 619 entries. The original
+generated package and NRO were archived before replacing the local
+generated package. The verified binary embeds GLSL package SHA-256
+`c71cbde6fb060fe2d88e13c196a7da83aa401d08fcd68bab33d83cd70e85c7e4`.
+
+Ryujinx Vulkan run `ultimate-keyboard-canonical` mounted TU5 and
+opened all six DLCs. In frame 9110 with the keyboard open, draw 52
+reads populated UVs at location 0, the source contains the blurred
+room and the same room is visible in final presentation event 245.
+The local rebase emulator profile uses this exact NRO (SHA-256
+`4b8ab2b2cc02415270942af00f7c843ab50be7decfdaabf4d981181ccbb27d86`).
+Eden remained active at the owner's request; this is visual
+validation only. Native Switch and the post-intro fence stall
+remain unverified by this run.
