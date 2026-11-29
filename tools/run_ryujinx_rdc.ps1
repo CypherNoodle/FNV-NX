@@ -1,47 +1,96 @@
-# katamari-nx: one emulator run with RenderDoc captures of Ryujinx's Vulkan back end (banjo-nx's method,
-# docs/deko3d-renderer.md section 12): RenderDoc 1.46's Vulkan layer enabled in Ryujinx's environment only
-# (VK_LAYER_PATH = the RenderDoc folder, ENABLE_VULKAN_RENDERDOC_CAPTURE = 1), and qrenderdoc running
-# tools/rdc_trigger.py, which connects to the target and takes captures -Times seconds after connecting.
-# The same rules as tools/run_ryujinx.ps1: no other Ryujinx running, free commit memory at least -MinCommitGB,
-# only the processes it started are stopped.
-#   powershell -File tools/run_ryujinx_rdc.ps1 -Seconds 420 -Name rdc1 -Toml out/x.toml -Times "330,345"
-param([int]$Seconds = 420, [string]$Name = "rdc", [string]$Toml = "", [string]$Times = "330", [double]$MinCommitGB = 8)
+# Capture the isolated FNV profile with RenderDoc. Supply -Ryujinx or set FNV_RYUJINX.
+# Existing logs are kept. A temporary TOML is restored only if no one changed it during the run.
+param(
+    [string]$Ryujinx = $env:FNV_RYUJINX,
+    [string]$Profile,
+    [string]$Nro,
+    [string]$TriggerScript = (Join-Path $PSScriptRoot 'rdc_trigger.py'),
+    [string]$RenderDocDir = $env:RENDERDOC_DIR,
+    [string]$Toml,
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Name = 'rdc',
+    [string]$Times = '330',
+    [int]$Seconds = 420,
+    [double]$MinCommitGB = 8,
+    [switch]$Visible
+)
+$ErrorActionPreference = 'Stop'
+if (Get-Process Ryujinx,ninja,msbuild,renut,qrenderdoc -ErrorAction SilentlyContinue) {
+    throw 'Another emulator, build or RenderDoc session is active.'
+}
+if ((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory -lt ($MinCommitGB * 1GB / 1KB)) {
+    throw 'Insufficient free system commit for the capture.'
+}
+if (!$RenderDocDir) {
+    $RenderDocDir = Join-Path $env:ProgramFiles 'RenderDoc'
+}
 $root = Split-Path -Parent $PSScriptRoot
-# renut-ultimate (2026-11-13): the RenderDoc folder from RENDERDOC_DIR, else banjo-nx's copy.
-$rdcDir = if ($env:RENDERDOC_DIR) { $env:RENDERDOC_DIR } else { "D:\Banjo kazooie port\tools\RenderDoc_1.46_64" }
-$ryu = "D:\New folder\Ryubing-src\ryubing\build\Ryujinx.exe"
-$data = "D:\New folder\ryu-data\katamari"
-$sd = Join-Path $data "sdcard\switch\katamari-nx"
-$nro = Join-Path $sd "katamari-nx.nro"
-$out = Join-Path $root "out\emu_runs\$Name"
-if (Get-Process -Name Ryujinx -ErrorAction SilentlyContinue) { Write-Output "a Ryujinx is running (another port's?): not starting"; exit 2 }
-$os = Get-CimInstance Win32_OperatingSystem
-$freeCommit = $os.FreeVirtualMemory / 1MB
-if ($freeCommit -lt $MinCommitGB) { Write-Output ("free commit memory {0:N1} GB < {1} GB: not starting" -f $freeCommit, $MinCommitGB); exit 3 }
-if ($Toml) { Copy-Item $Toml (Join-Path $sd "katamari.toml") -Force }
-New-Item -ItemType Directory -Force $out | Out-Null
-$logs = Join-Path $sd "logs"
-if (Test-Path $logs) { Remove-Item -Recurse -Force $logs }
-$env:DOTNET_ROOT = "D:\New folder\dotnet10"
-# An explicit layer through VK_LAYER_PATH: it is enabled by VK_INSTANCE_LAYERS (ENABLE_VULKAN_RENDERDOC_CAPTURE alone only
-# acts on an implicit, registered layer: the first run's trigger found no target).
-$env:VK_LAYER_PATH = $rdcDir
-$env:VK_INSTANCE_LAYERS = "VK_LAYER_RENDERDOC_Capture"
-$env:ENABLE_VULKAN_RENDERDOC_CAPTURE = "1"
-$p = Start-Process -FilePath $ryu -ArgumentList @("-r", "`"$data`"", "`"$nro`"") -PassThru -WindowStyle Minimized `
-     -RedirectStandardOutput (Join-Path $out "ryujinx_stdout.txt") -RedirectStandardError (Join-Path $out "ryujinx_stderr.txt")
-Remove-Item Env:\VK_LAYER_PATH, Env:\VK_INSTANCE_LAYERS, Env:\ENABLE_VULKAN_RENDERDOC_CAPTURE
-$env:RDC_OUT = $out
-$env:RDC_TIMES = $Times
-$q = Start-Process -FilePath (Join-Path $rdcDir "qrenderdoc.exe") -ArgumentList @("--python", "`"$(Join-Path $root 'tools\rdc_trigger.py')`"") `
-     -PassThru -WindowStyle Minimized
-Write-Output ("started Ryujinx pid {0} and qrenderdoc pid {1} (free commit {2:N1} GB)" -f $p.Id, $q.Id, $freeCommit)
-$deadline = (Get-Date).AddSeconds($Seconds)
-while ((Get-Date) -lt $deadline -and -not $p.HasExited) { Start-Sleep -Seconds 2 }
-if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; Write-Output "stopped Ryujinx pid $($p.Id) after $Seconds s" }
-Start-Sleep -Seconds 3
-if (-not $q.HasExited) { Stop-Process -Id $q.Id -Force; Write-Output "stopped qrenderdoc pid $($q.Id)" }
-if (Test-Path $logs) { Copy-Item -Recurse $logs (Join-Path $out "logs") -Force }
-$caps = Join-Path $sd "capturas"
-if (Test-Path $caps) { Get-ChildItem $caps -Filter *.png | Move-Item -Destination $out -Force -ErrorAction SilentlyContinue }
-Get-Content (Join-Path $out "trigger.txt") -ErrorAction SilentlyContinue
+if (!$Profile) {
+    $Profile = Join-Path $root 'out/ryujinx-ultimate'
+}
+if (!$Nro) {
+    $Nro = Join-Path $Profile 'sdcard/switch/fnv-nx/renut.nro'
+}
+if (!$Ryujinx) {
+    throw 'Set FNV_RYUJINX or pass -Ryujinx with the path to Ryujinx.exe.'
+}
+$windowStyle = if ($Visible) { 'Normal' } else { 'Hidden' }
+$rdcDir = (Resolve-Path -LiteralPath $RenderDocDir).Path
+$qrenderdoc = (Resolve-Path -LiteralPath (Join-Path $rdcDir 'qrenderdoc.exe')).Path
+$ryu = (Resolve-Path -LiteralPath $Ryujinx).Path
+$data = (Resolve-Path -LiteralPath $Profile).Path
+$nroPath = (Resolve-Path -LiteralPath $Nro).Path
+$trigger = (Resolve-Path -LiteralPath $TriggerScript).Path
+
+$folder = Join-Path $root "out/emu_runs/$Name"
+$run = (New-Item -ItemType Directory -Path $folder).FullName
+$settings = Join-Path (Split-Path -Parent $nroPath) "$([IO.Path]::GetFileNameWithoutExtension($nroPath)).toml"
+$staged = Join-Path $run 'renut.test.toml'
+$previous = Join-Path $run 'renut.previous.toml'
+$logFolder = Join-Path (Split-Path -Parent $nroPath) 'logs'
+$started = Get-Date
+
+try {
+    if ($Toml) {
+        Copy-Item -LiteralPath $settings -Destination $previous
+        Copy-Item -LiteralPath $Toml -Destination $staged
+        Copy-Item -LiteralPath $staged -Destination $settings -Force
+    }
+    $env:VK_LAYER_PATH = $rdcDir
+    $env:VK_INSTANCE_LAYERS = 'VK_LAYER_RENDERDOC_Capture'
+    $env:ENABLE_VULKAN_RENDERDOC_CAPTURE = '1'
+    $emu = Start-Process -FilePath $ryu -WorkingDirectory (Split-Path -Parent $ryu) -WindowStyle $windowStyle -PassThru `
+        -ArgumentList @('-r', ('"' + $data + '"'), ('"' + $nroPath + '"')) `
+        -RedirectStandardOutput (Join-Path $run 'stdout.log') -RedirectStandardError (Join-Path $run 'stderr.log')
+    Remove-Item Env:VK_LAYER_PATH,Env:VK_INSTANCE_LAYERS,Env:ENABLE_VULKAN_RENDERDOC_CAPTURE
+    $env:RDC_OUT = $run
+    $env:RDC_TIMES = $Times
+    $viewer = Start-Process -FilePath $qrenderdoc -WindowStyle Hidden -ArgumentList @('--python', ('"' + $trigger + '"')) -PassThru
+    Write-Output "Ryujinx PID $($emu.Id), RenderDoc PID $($viewer.Id). Captures in $run."
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline -and !$emu.HasExited -and !$viewer.HasExited) {
+        if (Get-Process ninja,msbuild -ErrorAction SilentlyContinue) {
+            throw 'Another build began during capture.'
+        }
+        Start-Sleep -Seconds 3
+    }
+} finally {
+    if ($emu -and !$emu.HasExited) {
+        $null = $emu.CloseMainWindow()
+        if (!$emu.WaitForExit(5000)) {
+            Stop-Process -Id $emu.Id
+            $emu.WaitForExit()
+        }
+    }
+    if ($viewer -and !$viewer.HasExited) {
+        Stop-Process -Id $viewer.Id
+    }
+    if ((Test-Path -LiteralPath $previous) -and
+        (Get-FileHash -LiteralPath $settings).Hash -eq (Get-FileHash -LiteralPath $staged).Hash) {
+        Copy-Item -LiteralPath $previous -Destination $settings -Force
+    }
+    Get-ChildItem -LiteralPath $logFolder -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $started } |
+        Copy-Item -Destination $run
+}
+Get-Content -LiteralPath (Join-Path $run 'trigger.txt') -ErrorAction SilentlyContinue
+Get-ChildItem -LiteralPath $run -Filter '*.rdc' | Select-Object Name,Length
