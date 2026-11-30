@@ -436,3 +436,71 @@ blurred room in the keyboard backdrop on the split profile.
 Frame 9841 from the no-compression run shows Doc Mitchell and
 the lit room. The native driver timeout and Switch performance
 remain unverified for both profiles.
+
+## First HDR room GPU trace (2026-11-30)
+
+The latest native run with compressed depth and 128-draw splits
+reduced the largest GPU submission from 784 to 219 GPFIFO entries.
+The first GPU fence still timed out at 06:32:23.610. The first
+D24FS8 resolve appeared at 06:32:34.362 and the separate RGBA8
+copy of its words was first sampled at 06:32:34.468. That copy
+cannot account for the earlier stall. CPU-side I/O timing alone
+does not explain the outstanding GPU work in that interval.
+
+The optional `fnv_deko3d_trace_first_room` setting arms on the first
+draw with an RGBA16F color target and D32F/S8 depth target. During
+that frame it logs the ordered draws and the GPU fence results at
+16-draw boundaries. It uses the synchronous command-list path
+only while tracing that frame. The diagnostic package also turns
+off depth compression and leaves the separate depth resolve copy
+enabled. On a native retry, the first delayed or missing fence
+can be matched to the preceding draw log and its shader hashes.
+
+Ryujinx opened the TU5 name keyboard with all six DLC packages.
+Frame 5600 logged 1,032 draws and all 64 traced GPU fences
+signalled, with two seconds or more on several lists and a
+maximum of 5,234 ms. No guest UAM compile was reported. The
+same run still measured 725.88 and 570.24 ms per frame in
+successive tutorial windows before the keyboard. Ryujinx's
+Vulkan translation and capture overhead are part of that
+measurement. The latest native log, independently, reports 8–11 s
+of GPU time per submission after the queue stall, including a
+window of only three SD reads taking 4.9 ms total.
+
+For the independent CPU work, the archived one-millisecond
+Ryujinx profile from `ultimate-perf-warm` yielded a preview of
+147 eligible machine-localized FNV functions. The current list
+has no enabled copies. The latest native log has watchdog stacks
+and timing counters, but stack sampling is disabled, so it
+cannot rank functions for hand-written replacements. The
+147-copy batch needs the PC guard and coverage check before the
+Switch build can take it.
+
+The same-NRO 4x anisotropy run observed the requested cap and
+submitted 20 traced lists. Ryujinx raised a NullReferenceException
+while translating a texture descriptor after 19 lists completed.
+The launcher also ended its capture when it detected a Ninja process
+during a build-metadata query. The comparison is incomplete and
+does not establish an improvement. The diagnostic profile keeps
+the game's anisotropy. The separate cap profile changes only that
+setting.
+
+The SD log also reports real startup hitches. The two consecutive
+22,020,096-byte reads of `Data/FalloutNV.esm` took 447.4 ms and
+283.9 ms. The read-ahead window served 19,961 of 20,241 requests
+from RAM in that first 15-second report. Exact-range reuse was
+three reads in that interval, so raising the exact-range cache
+would target very few of those requests. The existing startup
+trace and preload path can be evaluated separately for the two
+large reads and the texture archive reads.
+
+The 147-copy PC guard probe compiled in isolation. It loaded TU5
+and the six add-ons and ran the scripted opening, but logged no
+calls compared against the originals. The generated code still
+has 22,323 direct calls to 126 of those candidates across 227
+translation units. Linking the hook objects alone cannot compare
+those calls. An isolated retry has redirected the direct callers
+of one sampled candidate, `sub_82D3FEF0`, through the normal
+`direct_calls.py` pass, with the other generated lines unchanged.
+Neither probe enables the batch in the installed PC or Switch
+build.

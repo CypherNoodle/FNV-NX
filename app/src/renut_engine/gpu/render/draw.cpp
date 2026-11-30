@@ -101,6 +101,8 @@ REXCVAR_DEFINE_INT32(banjo_renut_diag_draw_log_until_s, 0, "Banjo/Renut",
                      "up to this second (0 = the two frames only); clears are logged with the draws");
 REXCVAR_DEFINE_INT32(banjo_renut_diag_draw_log_every, 6, "Banjo/Renut",
                      "Diagnostic: the draw log's window takes one frame in this many");
+REXCVAR_DEFINE_BOOL(fnv_deko3d_trace_first_room, false, "FNV/Diagnostics",
+                    "Trace the first HDR room frame and check each 16-draw list's GPU fence before continuing.");
 // katamari-nx (2026-11-24): ComputeViewportSlow's tile rule (the collection screen's columns 2 and 4).
 REXCVAR_DEFINE_BOOL(banjo_renut_tile_screen_viewports, true, "Banjo/Renut",
                     "Renut's renderer, predicated tiling: a draw predicated to one tile whose viewport overlaps that "
@@ -10339,12 +10341,18 @@ bool DrawLogFrameLocked(uint64_t frame) {
 
 // banjo-nx (2026-10-18, matching RenderDoc captures of Ryujinx to the game's shaders): banjo_renut_diag_draw_log_s
 // seconds after the first draw, every draw of the next two frames: its shaders, counts, target and state, in order.
+uint64_t g_fnv_first_room_frame = UINT64_MAX;
+
+bool FnvRoomTraceLocked() {
+  return g_fnv_first_room_frame != UINT64_MAX && g_fnv_first_room_frame == TextureFrameLocked();
+}
+
 void DrawLog(const DrawCall &call, const Geometry &geometry, const ShaderRecord *vs, const ShaderRecord *ps,
              const Targets &targets, const PipelineKey &key, const SharedConstants &sc, u32 export_count) {
   static uint32_t ordinal = 0;
   static uint64_t ordinal_frame = 0;
   const uint64_t frame = TextureFrameLocked();
-  if (!DrawLogFrameLocked(frame))
+  if (!FnvRoomTraceLocked() && !DrawLogFrameLocked(frame))
     return;
   if (frame != ordinal_frame) {
     ordinal_frame = frame;
@@ -13080,7 +13088,23 @@ uint64_t g_frame_splits = 0;
   if (!s.list_open)
     return;
   const uint32_t draws = s.list_draws;
-  detail::SubmitAndAdvance(s, nullptr, nullptr);
+#if defined(PLUME_DEKO3D)
+  if (draw_limit && FnvRoomTraceLocked()) {
+    const uint64_t list = s.list_generation;
+    const uint64_t frame = TextureFrameLocked();
+    auto *fence = static_cast<plume::Deko3DCommandFence *>(s.fences[s.frame].get());
+    RGPU_INFO("[fnv room trace] frame {} list {} submitting {} draws", frame, list, draws);
+    const auto start = std::chrono::steady_clock::now();
+    detail::SubmitAndWaitLocked(s);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const bool signalled = dkFenceWait(&fence->fence, 0) == DkResult_Success;
+    RGPU_INFO("[fnv room trace] frame {} list {} fence {} after {:.1f} ms", frame, list,
+              signalled ? "signalled" : "failed", ms);
+  } else
+#endif
+  {
+    detail::SubmitAndAdvance(s, nullptr, nullptr);
+  }
   if (!Video::EnsureCommandListLocked())
     return;
   SyncBound(s);
@@ -13927,7 +13951,8 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // sasrt-nx (2026-11-09 night, sasrt_memory_governor; port 58): at 48 MB (3 chunks) while memory is low (SASRT's
   // load frames grew the rings to 160-240 MB in its docked crashes); a frame split is submitted, the same pixels.
   static const uint32_t split_draws = IsDeko3D() ? uint32_t(REXCVAR_GET(fnv_deko3d_split_draws)) : 0;
-  const bool draw_limit = split_draws && State().list_draws >= split_draws;
+  const uint32_t list_limit = FnvRoomTraceLocked() ? 16 : split_draws;
+  const bool draw_limit = list_limit && State().list_draws >= list_limit;
   if (const size_t chunk = Video::UploadsLocked().CurrentChunk();
       draw_limit || chunk >= split_chunks ||
       (chunk >= 3 && split_chunks != ~size_t(0) && banjo::renut_gpu::MemoryLow())) [[unlikely]]
@@ -15269,7 +15294,15 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_lean_diagnostics): the draw log's check once, not a call per draw.
   static const bool draw_log = !REXCVAR_GET(banjo_renut_lean_diagnostics) ||
                                REXCVAR_GET(banjo_renut_diag_draw_log_s) > 0;
-  if (draw_log)
+  static const bool trace_room = IsDeko3D() && REXCVAR_GET(fnv_deko3d_trace_first_room);
+  if (trace_room && g_fnv_first_room_frame == UINT64_MAX && targets.depth && targets.color_count &&
+      targets.depth->format == plume::RenderFormat::D32_FLOAT_S8_UINT &&
+      targets.colors[0]->format == plume::RenderFormat::R16G16B16A16_FLOAT) {
+    g_fnv_first_room_frame = TextureFrameLocked();
+    RGPU_INFO("[fnv room trace] armed on frame {} ({}, {} draws already in list)", g_fnv_first_room_frame,
+              s.list_generation, s.list_draws);
+  }
+  if (draw_log || FnvRoomTraceLocked())
     DrawLog(call, geometry, vs, ps, targets, key, sc, export_count);
   // banjo-nx (2026-11-23, the Nutty Acres GPU work, banjo_renut_diag_tile_twins): N&B draws its sea once per predicated
   // tile (sub_82389128), the same tessellated draw twice in a row; what the twins' shaders read that differs.
