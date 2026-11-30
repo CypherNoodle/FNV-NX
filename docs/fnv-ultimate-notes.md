@@ -524,3 +524,16 @@ recorded. The profiling configuration enables per-thread
 sampling, libnx counters and timed memory and GPU reports.
 The separate I/O trace records the startup access sequence,
 including the large ESM reads, for a bounded preload test.
+
+### Guarded PC verification from a new game
+
+The isolated TU5 PC build finished linking. The first automated run
+selected Continue, and its count flag bypassed the comparison guard.
+The corrected run disabled counting, selected New and confirmed the
+new-game prompt. It reached the opening room's DLC inventory notice.
+All 147 localized copies ran. The last report recorded 64,816,313
+completed comparisons with zero reproducible differences. It also
+recorded 25 differences that did not recur on retry. Of 91,907,210
+calls that could not be compared through return, 91,907,090 stopped
+at matching stores before the comparison ended. The CPU batch is
+still isolated from the Switch build.
