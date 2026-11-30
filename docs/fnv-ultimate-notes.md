@@ -504,3 +504,23 @@ of one sampled candidate, `sub_82D3FEF0`, through the normal
 `direct_calls.py` pass, with the other generated lines unchanged.
 Neither probe enables the batch in the installed PC or Switch
 build.
+
+### Native timing priorities for the next capture
+
+At the first HDR room frame, two 7,744 KiB dedicated target
+allocations took 9.7 ms and 68.2 ms. After the stall the GPU
+reported seconds of work in intervals without further dedicated
+target allocations. The symbolized watchdog shows the game thread
+in `Drain` from the ring range hook and the render worker in
+`nvFenceWait`. In the stalled windows with 0.0–0.1 fps, total
+CPU use was 36–39% of one core. Stack sampling and the libnx call
+counters were disabled in that capture.
+
+The XMA worker took 170–225 ms of CPU per ten-second stalled
+window, with zero decoding fallbacks on the requesting thread.
+The existing idle-only wake option can be measured in an
+audio-specific comparison with decode latency and underruns
+recorded. The profiling configuration enables per-thread
+sampling, libnx counters and timed memory and GPU reports.
+The separate I/O trace records the startup access sequence,
+including the large ESM reads, for a bounded preload test.

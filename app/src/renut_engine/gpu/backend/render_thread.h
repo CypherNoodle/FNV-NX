@@ -62,10 +62,11 @@ void QueueCallbackMarker(uint64_t seq);
 uint64_t CallbacksReached();
 void CallbacksRun(uint64_t seq);
 
-// Waits up to 'timeout' for the render thread to complete another fence or
-// reach another callback. Returns false when it is not running (nothing would
-// ever complete).
-bool WaitForFenceProgress(std::chrono::milliseconds timeout);
+// Take this snapshot before checking the guest fence and running callbacks.
+uint64_t FenceProgress();
+// Waits up to 'timeout' for a fence or callback after that snapshot.
+// Returns false if the render thread has stopped or is stopping.
+bool WaitForFenceProgress(uint64_t seen, std::chrono::milliseconds timeout);
 
 // A guest frame: 'work' (the Swap) is queued; then the game thread waits while
 // more than kMaxFramesAhead frames are queued but not yet done. Returns the

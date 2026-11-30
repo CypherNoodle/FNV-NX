@@ -6,14 +6,20 @@ function order: the hot Direct3D functions sit between hot game functions at 0x8
 
    python tools/d3d/d3d_writers.py [--callers]     prints one line per function: address, instructions, why
    --callers: also the direct callers of every writer (one level), to see the entry points.
+   --game fnv-tu5: use Fallout: New Vegas TU5's verified ring helpers.
+   --gen: path to another generated tree.
 """
-import glob, os, re, sys
+import argparse, glob, os, re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 GEN = os.path.join(ROOT, 'app', 'generated')
 # Direct3D's space functions: the kick / next segment (soft limit, +56) and the "more space" of the flush writers
 # (hard limit, +52), and the inline-data allocator.
 SPACE = {'82210ab0': 'kick', '821e2940': 'more space', '8222d240': 'inline data'}
+# XDK 2.0.11626 in FNV TU5. These are the callees in the generated PPC:
+# the ring guarantee branch calls 82232918, and the hard-limit branch
+# calls 82232A20, which writes PM4 words and returns the ring pointer.
+FNV_TU5_SPACE = {'82232918': 'ring guarantee', '82232a20': 'ring hard limit'}
 DEF = re.compile(r'^DEFINE_REX_FUNC\((?:__imp__)?(\w+)\) \{$')
 BL = re.compile(r'^\s*// bl 0x([0-9a-f]{8})$')
 LOAD48 = re.compile(r'^\s*// lwz r(\d+),48\(r(\d+)\)$')
@@ -22,9 +28,9 @@ STWU4 = re.compile(r'^\s*// stwu r(\d+),4\(r(\d+)\)$')
 INSN = re.compile(r'^\s*// [a-z]')
 
 
-def scan():
+def scan(gen=GEN):
     funcs = {}
-    for f in sorted(glob.glob(GEN + '/renut_recomp.*.cpp')):
+    for f in sorted(glob.glob(os.path.join(gen, 'renut_recomp.*.cpp'))):
         cur = None
         for ln in open(f, encoding='utf-8', errors='ignore'):
             m = DEF.match(ln)
@@ -52,13 +58,13 @@ def scan():
     return funcs
 
 
-def writers(funcs):
+def writers(funcs, space=SPACE):
     out = {}
     for name, f in funcs.items():
         why = []
         for c in f['calls']:
-            if c in SPACE and SPACE[c] not in why:
-                why.append(SPACE[c])
+            if c in space and space[c] not in why:
+                why.append(space[c])
         if f['load48'] and f['store48'] and f['stwu']:
             why.append('writes after +48 (%d words in the listing)' % f['stwu'])
         if why:
@@ -67,17 +73,26 @@ def writers(funcs):
 
 
 def main():
-    funcs = scan()
-    w = writers(funcs)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gen', default=GEN)
+    parser.add_argument('--game', choices=('banjo', 'fnv-tu5'), default='banjo')
+    parser.add_argument('--callers', action='store_true')
+    args = parser.parse_args()
+    funcs = scan(args.gen)
+    space = FNV_TU5_SPACE if args.game == 'fnv-tu5' else SPACE
+    w = writers(funcs, space)
     by_addr = {}
     for name in funcs:
         m = re.match(r'sub_([0-9A-F]{8})$', name)
         if m:
             by_addr[m.group(1).lower()] = name
-    print('%d functions write the command buffer (of %d)' % (len(w), len(funcs)))
+    if args.game == 'fnv-tu5':
+        print('%d command-buffer writer candidates (of %d functions)' % (len(w), len(funcs)))
+    else:
+        print('%d functions write the command buffer (of %d)' % (len(w), len(funcs)))
     for name in sorted(w):
         print('%s  %4d instructions  %s' % (name, funcs[name]['n'], '; '.join(w[name])))
-    if '--callers' in sys.argv:
+    if args.callers:
         print()
         targets = {n[4:].lower() for n in w if n.startswith('sub_')}
         callers = {}

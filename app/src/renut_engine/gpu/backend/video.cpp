@@ -1008,7 +1008,7 @@ void WaitSlotLocked(VideoState &s, uint32_t slot) {
     banjo::renut_gpu::record::WaitStageCall(g_stage_submit[slot]);
     g_stage_submit[slot] = 0;
   }
-  NoteGpuDoneSeenLocked(slot, false);  // banjo-nx (2026-10-20): done already (seen now)
+  // The queue wait below already checks completion. Polling the same fence here only duplicates that check.
   {
     render_thread::WaitScope wait;
     s.queue->waitForCommandFence(s.fences[slot].get());

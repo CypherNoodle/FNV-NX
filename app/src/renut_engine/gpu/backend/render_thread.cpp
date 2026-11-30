@@ -248,7 +248,7 @@ uint64_t g_items_queued = 0;
 std::atomic<uint64_t> g_items_done{0};  // blur-nx (2026-11-17, audit #12): see g_done_waiters
 uint64_t g_frames_queued = 0;
 uint64_t g_frames_done = 0;
-uint64_t g_fences_done = 0;  // fence completions written, plus callbacks reached
+std::atomic<uint64_t> g_fences_done{0};  // fence completions written, plus callbacks reached
 uint64_t g_callbacks_reached = 0;
 uint64_t g_callbacks_run = 0;
 // Fence completions waiting for their callbacks, in order.
@@ -263,7 +263,7 @@ std::vector<PendingFence> g_pending_fences;
 void WriteFence(u32 completion_va, u32 fence) {
   if (auto *word = GuestPtr<be_u32>(completion_va))
     *word = fence;
-  ++g_fences_done;
+  g_fences_done.fetch_add(1, std::memory_order_release);
 }
 
 // Render thread only: time spent running work since the last frame ended, and
@@ -692,7 +692,7 @@ void QueueCallbackMarker(uint64_t seq) {
     {
       std::lock_guard lock(g_mutex);
       g_callbacks_reached = std::max(g_callbacks_reached, seq);
-      ++g_fences_done;  // wakes WaitForFenceProgress: there is a callback to run
+      g_fences_done.fetch_add(1, std::memory_order_release);  // wakes WaitForFenceProgress: there is a callback to run
       wake = g_done_waiters > 0 || DoneNotifyAll();  // banjo-nx (from sa2-nx)
     }
     if (wake)
@@ -724,16 +724,21 @@ void CallbacksRun(uint64_t seq) {
     g_done_cv.notify_all();
 }
 
-bool WaitForFenceProgress(std::chrono::milliseconds timeout) {
+uint64_t FenceProgress() {
+  return g_fences_done.load(std::memory_order_acquire);
+}
+
+bool WaitForFenceProgress(uint64_t seen, std::chrono::milliseconds timeout) {
   BeforePush();  // vivapinata-nx (2026-11-11): nothing waits on work still held back
   std::unique_lock lock(g_mutex);
   if (!g_running || g_stopping)
     return false;
-  const uint64_t seen = g_fences_done;
+  if (g_fences_done.load(std::memory_order_relaxed) != seen)
+    return true;
   WakeForWaitLocked();  // banjo-nx (from sa2-nx) (banjo_renut_wake_batch)
   ++g_done_waiters;  // banjo-nx (from sa2-nx) (banjo_renut_done_notify_waiters)
   g_done_cv.wait_for(lock, timeout,
-                     [seen] { return g_fences_done != seen || !g_running || g_stopping; });
+                     [seen] { return g_fences_done.load(std::memory_order_relaxed) != seen || !g_running || g_stopping; });
   --g_done_waiters;
   return g_running && !g_stopping;
 }

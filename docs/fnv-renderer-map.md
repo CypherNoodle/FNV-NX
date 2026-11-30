@@ -231,3 +231,53 @@ set and clear the host tiling extent around the original XDK calls.
 After regeneration, RenderDoc sampled the same geometry pass with a 1280×720
 scissor. Vulkan drew the room and the actor, with remaining artifacts visible
 on the actor during the initial conversation.
+
+## TU5 Direct3D coverage and PM4 writer census (2026-11-30)
+
+This census uses the TU5 image for Media ID `4AC955AA` and TU5's
+generated code. The earlier addresses on this page refer to the
+base executable. The current source declares 249 active Direct3D
+hook bindings. Every one has a generated definition and none
+has a direct `__imp__` call bypassing its hook.
+
+| TU5 address | Entry | Generated evidence |
+|---|---|---|
+| `822003A8` | Swap | Sole caller of `VdSwap`. Two generated calls through the hook. |
+| `8221B718` | Resolve | Six calls through the hook. This wrapper zeroes r6–r7 and is the sole direct caller of the extended resolve at `827B35A0`. |
+| `827A9228` | Initialize graphics engines | Sole caller of `VdInitializeEngines`. |
+| `827A6C78` | Set ring-buffer parameters | Sole caller of `VdInitializeRingBuffer`. |
+| `827A6C00` | Wait for 3D idle-clean | Ten calls through the hook. The guest checks the ring guarantee at device +0x38 before calling `82232918`. |
+| `8220FE00`, `82207560` | Ring range wait and reservation | Two calls each through their hooks. Both retire queued ring consumers before the guest reuses storage. |
+| `8224B360` | Guest CDevice fence wait | Reads the completion pointer at +0x2A90 and the current tag at +0x2A9C. Its low-byte no-kick flag is in r7. r5 reaches the blocker initializer at `8279A4D8`. |
+
+`tools/d3d/d3d_writers.py --game fnv-tu5 --callers` records 110
+writer candidates and 119 direct callers outside that set.
+`82232918` appears after comparisons against the device's ring
+guarantee at +0x38. `82232A20` reads the hard limit at +0x34,
+appends PM4 words, writes back +0x30 and returns the new pointer.
+This identifies the TU5 helpers for the static scan. A match on
+those calls or on the load/store pattern at +0x30 needs a function
+and runtime check before it becomes a hook.
+
+The GPU slot wait now lets the queue do its own fence check once.
+The guest `BlockOnFence` loop snapshots the render worker's
+completion counter before it checks the guest word and callbacks.
+Progress that arrives between that check and the wait now causes
+an immediate recheck instead of an unnecessary 2 ms timeout.
+The fallback timeout still covers progress without a notification.
+Physical Switch timings are pending.
+
+
+The TU5 guest fence entry at `8224B360` still runs its original.
+Its no-kick flag lives in r7, while the older native handler was
+declared with four parameters and ignores its fourth. Enabling
+that handler at the newly mapped address would not preserve the
+guest call. The latest symbolized watchdog instead places the
+main thread in `Drain` via `8220FE00` and the renderer in
+`nvFenceWait` via `WaitSlotLocked`. Returning early from that
+hardware wait would allow reuse of ring storage still in use.
+
+An isolated Windows test exercises the production wait function
+with progress before the wait, progress after waiter registration,
+the fallback timeout and renderer shutdown. All four cases pass.
+The TU5 writer scan also preserves the default Banjo-mode results.

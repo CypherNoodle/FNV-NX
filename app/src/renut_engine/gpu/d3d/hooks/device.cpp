@@ -681,10 +681,11 @@ u32 BlockOnFence_hook(u32 device_va, u32 fence, u32 /*type*/, u32 /*no_kick*/) {
   const bool hb_census = ::renut::gpu::host_batch::CensusOn();  // blur-nx (2026-11-18, the census's #8)
   const uint64_t hb_t0 = hb_census ? ::renut::gpu::host_batch::Ticks() : 0;
   for (;;) {
+    const uint64_t progress = render_thread::FenceProgress();
     RunReadyCallbacks();
     if (!FencePending(bytes, fence))
       break;
-    if (!render_thread::WaitForFenceProgress(std::chrono::milliseconds(2)))
+    if (!render_thread::WaitForFenceProgress(progress, std::chrono::milliseconds(2)))
       break;  // no render thread: nothing would complete it
   }
   if (hb_census) {
