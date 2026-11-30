@@ -128,6 +128,7 @@ struct HostTexture {
   // shaders/host/depth_resolve.hlsli) and the framebuffer over both targets.
   // 'resolves' counts the resolves into it.
   std::unique_ptr<HostTexture> words;  // a bare target: texture and layout
+  std::unique_ptr<HostTexture> words_copy;  // fallback when the same guest header samples the packed words
   std::unique_ptr<plume::RenderFramebuffer> depth_framebuffer;
   // banjo-nx (2026-10-18): a resolve destination as the target of DrawResolveCopy (draw.cpp), made at its first one.
   std::unique_ptr<plume::RenderFramebuffer> copy_framebuffer;
@@ -155,7 +156,7 @@ struct HostTexture {
   // copied from last.
   uint64_t copied_resolve = 0;
   // banjo-nx (banjo_gpu_depth_words_view, package 28): views of 'words' that the textures over the resolve's memory
-  // sample instead of a copy (one per fetch swizzle), with their bindless slots; they go with 'words'.
+  // sample (one per fetch swizzle), with their bindless slots. Owned by the image they sample.
   struct WordsView {
     u32 swizzle = 0;
     std::unique_ptr<plume::RenderTextureView> view;

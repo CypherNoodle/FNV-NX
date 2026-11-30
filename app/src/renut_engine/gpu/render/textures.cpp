@@ -944,19 +944,23 @@ void Retire(HostTexture &t) {
   Video::RetireLocked(std::move(t.level0_view));
   Video::RetireLocked(std::move(t.copy_framebuffer));  // banjo-nx (2026-10-18)
   Video::RetireLocked(std::move(t.view));
+  for (HostTexture::WordsView &v : t.words_views) {
+    if (v.slot != UINT32_MAX && v.slot != kInvalidDescriptor)
+      Video::FreeTextureSlotLocked(v.slot);
+    Video::RetireLocked(std::move(v.view));
+  }
+  t.words_views.clear();
   // blur-nx (2026-11-17, audit #4, blur_renut_texture_pool): the image Create made for it, back to the pool.
   if (t.texture && t.pool_texture == t.texture.get())
     Video::RetirePooledLocked(std::move(t.texture), t.pool_desc);
   else
     Video::RetireLocked(std::move(t.texture));
   t.pool_texture = nullptr;
+  if (t.words_copy) {
+    Retire(*t.words_copy);
+    t.words_copy.reset();
+  }
   if (t.words) {
-    for (HostTexture::WordsView &v : t.words_views) {  // banjo-nx (banjo_gpu_depth_words_view)
-      if (v.slot != UINT32_MAX && v.slot != kInvalidDescriptor)
-        Video::FreeTextureSlotLocked(v.slot);
-      Video::RetireLocked(std::move(v.view));
-    }
-    t.words_views.clear();
     Video::RetireLocked(std::move(t.depth_framebuffer));
     Retire(*t.words);
     t.words.reset();
@@ -1078,8 +1082,8 @@ HostTexture *DepthWordsSource(const TextureFetch &fetch) {
 }
 
 // The packed words of a depth resolve are RGBA8 data in a single 2D level.
-uint32_t DepthWordsViewSlot(HostTexture &source, u32 swizzle) {
-  for (const HostTexture::WordsView &v : source.words_views) {
+uint32_t DepthWordsViewSlot(HostTexture &image, u32 swizzle) {
+  for (const HostTexture::WordsView &v : image.words_views) {
     if (v.swizzle == swizzle)
       return v.slot;
   }
@@ -1087,7 +1091,7 @@ uint32_t DepthWordsViewSlot(HostTexture &source, u32 swizzle) {
   desc.componentMapping = SwizzleMapping(swizzle, false, kDepthResolveWordsFormat);
   HostTexture::WordsView v;
   v.swizzle = swizzle;
-  v.view = source.words->texture->createTextureView(desc);
+  v.view = image.texture->createTextureView(desc);
   if (!v.view)
     return UINT32_MAX;
   v.slot = Video::AllocateTextureSlotLocked();
@@ -1095,10 +1099,10 @@ uint32_t DepthWordsViewSlot(HostTexture &source, u32 swizzle) {
     Video::RetireLocked(std::move(v.view));
     return UINT32_MAX;
   }
-  Video::SetTextureSlotLocked(v.slot, source.words->texture.get(), v.view.get());
+  Video::SetTextureSlotLocked(v.slot, image.texture.get(), v.view.get());
   ++g_texture_epoch;  // banjo-nx (CPU proposal 2): a new view
-  source.words_views.push_back(std::move(v));
-  return source.words_views.back().slot;
+  image.words_views.push_back(std::move(v));
+  return image.words_views.back().slot;
 }
 
 // An independently bound header can sample the original words instead of copying them.
@@ -1107,7 +1111,7 @@ uint32_t WordsViewSlot(const HostTexture &t, HostTexture &source, u32 swizzle) {
       t.host_format != kDepthResolveWordsFormat || t.dimension != TextureDimension::Tex2D || t.stacked ||
       t.mip_levels != 1 || t.alloc_width != source.words->alloc_width || t.alloc_height != source.words->alloc_height)
     return UINT32_MAX;
-  return DepthWordsViewSlot(source, swizzle);
+  return DepthWordsViewSlot(*source.words, swizzle);
 }
 
 // Copies the depth resolve's words into 't' (of the source's scale) when it
@@ -1137,6 +1141,34 @@ void CopyDepthWords(HostTexture &t, HostTexture &source) {
                          0, 0, 0, &box);
   t.copied_resolve = source.resolves;
   t.uploaded = true;
+}
+
+HostTexture *DepthWordsCopy(HostTexture &source) {
+  if (!source.words_copy) {
+    const HostTexture &words = *source.words;
+    auto copy = std::make_unique<HostTexture>();
+    copy->width = words.width;
+    copy->height = words.height;
+    copy->scale = words.scale;
+    copy->alloc_width = words.alloc_width;
+    copy->alloc_height = words.alloc_height;
+    copy->host_format = words.host_format;
+    plume::RenderDevice *device = Video::Device();
+    copy->texture = device->createTexture(plume::RenderTextureDesc::Texture2D(
+        copy->alloc_width, copy->alloc_height, 1, copy->host_format));
+    if (!TextureCreated(copy->texture.get())) {
+      ReportDeviceLost(device);
+      return nullptr;
+    }
+    copy->texture->setName("renut sampled depth words copy");
+    source.words_copy = std::move(copy);
+    static uint32_t logged = 0;
+    if (logged++ < 8)
+      RGPU_INFO("[renut] depth words for {:08X} sampled through a separate {}x{} image",
+                source.guest_va, words.width, words.height);
+  }
+  CopyDepthWords(*source.words_copy, source);
+  return source.words_copy.get();
 }
 
 // blur-nx (2026-11-10, port 76; its key 212: blur_renut_resolve_keep_dest): colour formats a converting draw writes and
@@ -2098,15 +2130,19 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
       DepthWordsSource(fetch) == slot.get()) {
     slot->used_frame = g_frame;
     EnsureDepthWordsLocked(*slot);
-    const uint32_t words_slot = DepthWordsViewSlot(*slot, swizzle);
+    const bool direct_view = banjo::renut_gpu::DepthWordsViewOn();
+    HostTexture *sampled = direct_view ? slot->words.get() : DepthWordsCopy(*slot);
+    if (!sampled)
+      return binding;
+    const uint32_t words_slot = DepthWordsViewSlot(*sampled, swizzle);
     if (words_slot == UINT32_MAX)
       return binding;
-    TransitionTextureLocked(slot->words.get(), plume::RenderTextureLayout::SHADER_READ);
-    banjo::renut_gpu::CountDepthWords(true);
+    TransitionTextureLocked(sampled, plume::RenderTextureLayout::SHADER_READ);
+    banjo::renut_gpu::CountDepthWords(direct_view);
     if (fx) {
-      fx->transition[0] = slot->words.get();
+      fx->transition[0] = sampled;
       fx->depth_source = true;
-      fx->words_viewed = true;
+      fx->words_viewed = direct_view;
     }
     binding.slot = words_slot;
     binding.scale = slot->scale;

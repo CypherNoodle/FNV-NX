@@ -370,3 +370,35 @@ all six DLCs opened. RenderDoc frame 9718 shows the room behind
 the name keyboard and a matching location 0 at event 52.
 A result from the native queue is needed to confirm whether the
 earlier sends avoid the post-intro fault.
+
+## Native retest and depth-resolve sampling (2026-11-29)
+
+The next native log used the build with the movie read-ahead change.
+All reports counted zero partial kick submissions, so that run did
+not exercise the early-submit profile. The first room frame reported
+three resolves into the 1280x720 D24FS8 destination `5600FE1C`,
+followed by its first read of the packed words as RGBA8. The stall
+started immediately after this transition. The driver finally
+reported `FifoErrorIdleTimeout` and refused subsequent submissions,
+including an eight-word retry. The `2359-0001` stack now ends in
+`dk::detail::Queue::flush` through `SubmitAndAdvance`. This identifies
+the queue failure without establishing which command caused it.
+
+FNV's same-header branch in `BindTextureLocked` kept the depth
+resolve alive but always sampled its own image, even when
+`banjo_gpu_depth_words_view = false`. That branch now honors the
+setting. The off path owns a separate single-level RGBA8 texture
+with the resolve's dimensions and scale, updated through the
+existing `CopyDepthWords` once per new resolve. It does not replace
+the guest's depth destination. Both paths use views owned by the
+images they sample and retire their descriptors with those images.
+
+Switch NRO `4448379a0dd99d86decc7ed893be21240c658fca26efa8ad89cff33fcdaa48b6`
+passed `ultimate-native-depth-copy-fixed` in Ryujinx with TU5 and
+all six DLCs. On frame 6364 the runtime named the separate image of
+`5600FE1C` after its third resolve. The complete run counted 161
+copy binds and zero direct view binds. RenderDoc frame 7144 event
+7083 copies a 1280x720 RGBA8 image, and all 3,686,400 bytes in the
+source and destination were identical in replay. Frame 9461 shows
+the room during name entry. The update includes a same-binary
+control profile with the original view path for native testing.
