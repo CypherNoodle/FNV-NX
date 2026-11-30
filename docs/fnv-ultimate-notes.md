@@ -402,3 +402,37 @@ copy binds and zero direct view binds. RenderDoc frame 7144 event
 source and destination were identical in replay. Frame 9461 shows
 the room during name entry. The update includes a same-binary
 control profile with the original view path for native testing.
+
+## Native copy retest and independent GPU submissions (2026-11-30)
+
+The next console run used the corrected depth-copy path. Its first
+room frame (1672) named the separate image for `5600FE1C`. The logs
+counted copies and zero direct views, and then repeated the same
+784-entry submission and unsignalled fences. The driver ended with
+`FifoErrorIdleTimeout` even after retries down to one eight-word
+entry. Confined to this test, sampling the original image was ruled
+out as a necessary condition for the stall. Splitting a submission
+after the queue is already unhealthy did not recover it.
+
+Two alternatives isolate independent parts of the transition.
+`ultimate-no-depth-compression` changed only
+`banjo_deko3d_depth_compression` to false, reported uncompressed
+depth targets and zero hardware depth decompresses, and reached
+the name-entry keyboard on Ryujinx.
+
+Every native retest recorded zero partial submissions at guest
+kicks. `fnv_deko3d_split_draws` uses the existing long-frame
+submission function before recording the next draw at a configured
+list size. This works without a guest kick. It defaults to zero
+and is inactive outside deko3d. The diagnostic profile sets 128
+and retains the failing run's depth-copy and compression settings.
+The new NRO SHA-256 is
+`1c5c2e53d5683a945e7c996548e27abc53a11f0b5f48216742891b87fe129d7b`.
+In `ultimate-forced-split`, the log records three 128-draw
+submissions before the first read of `5600FE1C`, then at least
+256 splits through the tutorial. Both tests loaded TU5 and six
+DLCs and opened the keyboard. RenderDoc frame 10138 shows the
+blurred room in the keyboard backdrop on the split profile.
+Frame 9841 from the no-compression run shows Doc Mitchell and
+the lit room. The native driver timeout and Switch performance
+remain unverified for both profiles.

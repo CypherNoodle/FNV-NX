@@ -13070,11 +13070,16 @@ void FastCensusDraw(const DrawCall &call, const ShaderRecord &vs, const ShaderRe
 // (SubmitAndAdvance): the wait for the next slot holds this thread back while the GPU catches up, and that slot's ring is
 // free. Commands still run in order, on the same targets. What the fast path kept from the draw before can name the ring, so
 // it starts again; the bound state goes with the list's generation.
+REXCVAR_DEFINE_INT32(fnv_deko3d_split_draws, 0, "FNV/Diagnostics",
+                    "Limit the draws in a deko3d command list before a mid-frame submission (0 = disabled).")
+    .range(0, 4096);
+
 uint64_t g_frame_splits = 0;
-[[gnu::cold, gnu::noinline]] void SplitLongFrameLocked() {
+[[gnu::cold, gnu::noinline]] void SplitLongFrameLocked(bool draw_limit) {
   auto &s = State();
   if (!s.list_open)
     return;
+  const uint32_t draws = s.list_draws;
   detail::SubmitAndAdvance(s, nullptr, nullptr);
   if (!Video::EnsureCommandListLocked())
     return;
@@ -13082,7 +13087,8 @@ uint64_t g_frame_splits = 0;
   InvalidateFastDrawLocked();
   ++g_frame_splits;
   if (g_frame_splits <= 4 || g_frame_splits % 256 == 0)
-    RGPU_INFO("[renut] long frame split (banjo_renut_split_frame_mb): {} so far", g_frame_splits);
+    RGPU_INFO("[renut] long frame split ({}): {} draws in submitted list, {} splits so far",
+              draw_limit ? "fnv_deko3d_split_draws" : "banjo_renut_split_frame_mb", draws, g_frame_splits);
 }
 
 // sasrt-nx (2026-11-08, sasrt_gpu_skip_inert_draws; the GPU round, sasrt_gpu_round.h): whether a draw can write nothing
@@ -13920,9 +13926,12 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   }();
   // sasrt-nx (2026-11-09 night, sasrt_memory_governor; port 58): at 48 MB (3 chunks) while memory is low (SASRT's
   // load frames grew the rings to 160-240 MB in its docked crashes); a frame split is submitted, the same pixels.
+  static const uint32_t split_draws = IsDeko3D() ? uint32_t(REXCVAR_GET(fnv_deko3d_split_draws)) : 0;
+  const bool draw_limit = split_draws && State().list_draws >= split_draws;
   if (const size_t chunk = Video::UploadsLocked().CurrentChunk();
-      chunk >= split_chunks || (chunk >= 3 && split_chunks != ~size_t(0) && banjo::renut_gpu::MemoryLow())) [[unlikely]]
-    SplitLongFrameLocked();  // kameo-nx (2026-11-04)
+      draw_limit || chunk >= split_chunks ||
+      (chunk >= 3 && split_chunks != ~size_t(0) && banjo::renut_gpu::MemoryLow())) [[unlikely]]
+    SplitLongFrameLocked(draw_limit);  // kameo-nx (2026-11-04)
   // banjo-nx (2026-10-26, the record-time draw path): the lean executor first; 0: this draw is DrawStateLocked's.
   if (const int fast = FastDrawLocked(device_state, call, replay))
     return fast > 0;
