@@ -325,3 +325,48 @@ later keyboard backdrop is intact. The two timed control captures
 were at different game frames, so they do not establish the cause
 or duration of this white frame. GPU processing waits still appear
 with the player profile.
+
+## Native post-intro fault and SD reads (2026-11-29)
+
+The native run loaded all 198 DKSH entries from the index and compiled
+zero shaders. After the intro it submitted a batch of 784 GPFIFO
+entries. The queue accepted the submission but a fence timed out
+repeatedly, and deko3d reported a GPU fault after 1,949 submissions
+with 1,946 known complete. The crash report's `2359-0001` symbolizes
+to `dkQueueAcquireImage` through `Deko3DSwapChain::acquireTexture`
+and `PresentLocked`. A texture header mismatch was logged around
+the stall, but the binder already uses the recorded device fetch
+constant in that case. The log does not identify the GPU command
+responsible for the fault.
+
+The console log has 67 slow reads of `FNVIntro.bik`, 65 consecutive
+transitions and a 414.4 ms longest read. The standard 256 KiB window
+admits at most 64 KiB and the movie requests 128 KiB. The opt-in
+`fnv_io_bink_read_ahead` setting gives read-only Bink files a 512 KiB
+window. It keeps the existing short-read, failure and low-hit-rate
+fallbacks. Replaying the recorded movie ranges against the original
+file gives 17 fills and 50 hits with byte-for-byte equality.
+
+The matching Ryujinx movie intervals both contain 170 requests
+and 20.8 MiB. The original path made 166 direct reads and two fills.
+The targeted window made 43 fills, answered 127 requests already
+in RAM and needed zero direct reads in the interval. These are file
+path counters, not measurements of physical SD transactions or FPS.
+The console range-cache had zero hits in 36 entries before the
+fault, so the package disables exact-range caching and timed
+captures. BSA and ESM retain their ordinary read sizes and window.
+The console's largest slow-read totals are Textures BSA (11,067 ms),
+Meshes BSA (6,173 ms), and FalloutNV.esm (3,988 ms). Those sums cover
+the logged slow calls only, including calls on different threads.
+
+The console profile with early sends keeps the same NRO and I/O
+settings, and differs from the control only by
+`banjo_deko3d_kick_submit` and `banjo_deko3d_eager_kicks`.
+Both use the existing deko3d list boundaries. The Switch build
+`7b4cbecadf0a2cd422d155b9800ab3f1f16ceadfa1c378b5fa92f2768792737c`
+ran in Ryujinx as `ultimate-native-fault-candidate`. It logged 86
+kick submissions across its reports and zero UAM compiles. TU5 and
+all six DLCs opened. RenderDoc frame 9718 shows the room behind
+the name keyboard and a matching location 0 at event 52.
+A result from the native queue is needed to confirm whether the
+earlier sends avoid the post-intro fault.

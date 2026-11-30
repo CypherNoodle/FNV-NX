@@ -42,6 +42,9 @@
 REXCVAR_DEFINE_INT32(masseffect_io_window_kb, 256, "Filesystem",
                      "Read-ahead per file, in KB (0 = off). Read-only data only.");
 
+REXCVAR_DEFINE_BOOL(fnv_io_bink_read_ahead, false, "Filesystem",
+                    "Use at least a 512 KiB read-ahead window for read-only Bink files.");
+
 // How many windows can exist at once. A hard cap so that opening many files does not eat the RAM.
 // 128 was an arbitrary number; in a whole measured session there were never more than 10 live windows.
 REXCVAR_DEFINE_INT32(masseffect_io_windows_max, 16, "Filesystem",
@@ -648,7 +651,7 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
     : File(file_access, entry), file_handle_(std::move(file_handle)) {
   // The window is decided once, at open time. Conditions: there is a handle (it is not a directory),
   // the device is read-only, the file was not opened for writing and the cvar allows it.
-  const int32_t kb = REXCVAR_GET(masseffect_io_window_kb);
+  int32_t kb = REXCVAR_GET(masseffect_io_window_kb);
   const bool wants_write =
       (file_access & (FileAccess::kGenericWrite | FileAccess::kFileWriteData |
                       FileAccess::kFileAppendData | FileAccess::kGenericAll)) != 0;
@@ -669,6 +672,15 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
   // are never recorded or served from the preload store.
   if (file_handle_ && entry && entry->is_read_only() && !wants_write) {
     trace_tag_ = startup_trace::OnOpen(static_cast<HostPathDevice*>(entry->device()), entry->path());
+  }
+  if (file_handle_ && entry && entry->is_read_only() && !wants_write &&
+      REXCVAR_GET(fnv_io_bink_read_ahead)) {
+    const auto& name = entry->name();
+    // FNV reads the intro in consecutive 128 KiB requests, just above the
+    // default window's admission limit of 64 KiB.
+    if (name.size() >= 4 && rex::string::compare_case(name.c_str() + name.size() - 4, ".bik") == 0) {
+      kb = std::max(kb, int32_t{512});
+    }
   }
   if (file_handle_ && kb > 0 && entry && entry->is_read_only() && !wants_write) {
     const int64_t max = REXCVAR_GET(masseffect_io_windows_max);

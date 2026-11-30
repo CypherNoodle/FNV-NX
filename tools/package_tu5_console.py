@@ -70,14 +70,21 @@ def write_profiles(game):
         'banjo_cpu_profiler = false\n'
         'banjo_show_fps = false\n'
         'switch_perf_count_calls = false\n'
+        'fnv_io_bink_read_ahead = true\n'
+        'masseffect_io_ranges_mb = 0\n'
+        'nfsmw_captura_cada_s = 0\n'
     )
-    (game / "renut.toml").write_text(settings + "nfsmw_captura_cada_s = 15\nnfsmw_captura_max = 40\n", encoding="utf-8")
+    (game / "renut.toml").write_text(settings, encoding="utf-8")
     (game / "renut_play.toml").write_text(
-        settings + "nfsmw_captura_cada_s = 0\nbanjo_renut_draw_counts = false\n",
+        settings + "banjo_renut_draw_counts = false\n",
         encoding="utf-8",
     )
     (game / "renut_ab.toml").write_text(
-        settings + "nfsmw_captura_cada_s = 0\nbanjo_renut_ab_target = 10\nbanjo_renut_ab_s = 30\n",
+        settings + "banjo_renut_ab_target = 10\nbanjo_renut_ab_s = 30\n",
+        encoding="utf-8",
+    )
+    (game / "renut_gpu_test.toml").write_text(
+        settings + "banjo_deko3d_kick_submit = true\nbanjo_deko3d_eager_kicks = true\n",
         encoding="utf-8",
     )
 
@@ -96,9 +103,13 @@ def write_readme(output, validation):
         "Comprueba en consola la detección de DLC y prueba Nueva partida. Anota cuánto tarda la transición "
         "al tutorial tras omitir la cinemática y guarda los logs y capturas de `switch/fnv-nx`.\n\n"
         "El NRO lee `renut.toml`. Para cambiar de perfil, guarda tu `renut.toml` y copia el perfil elegido "
-        "con ese nombre. `renut_play.toml` desactiva las capturas y los contadores detallados del renderizado. "
+        "con ese nombre. Los perfiles desactivan las capturas automáticas. "
+        "`renut_play.toml` desactiva además los contadores detallados del renderizado. "
         "`renut_ab.toml` ejecuta el control "
         "A/B 10 de 30 segundos por mitad.\n\n"
+        "Para evaluar el bloqueo después de la cinemática, prueba `renut_gpu_test.toml` como `renut.toml`. "
+        "Usa el mismo NRO y el mismo acceso a disco que el perfil normal, con envíos de GPU más pequeños. "
+        "Guarda `deko3d.log` y `logs/` de cada prueba.\n\n"
         "Para capturar un perfil de CPU, usa `banjo_cpu_profiler = true` en `renut.toml`. El ELF, el mapa "
         "y las fuentes de esta build están en `symbols/`, fuera de la SD.\n",
         encoding="utf-8",
