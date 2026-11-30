@@ -4,10 +4,11 @@ import argparse
 import hashlib
 import os
 import shutil
+import struct
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from deko3d_variant_cache import read_cache
+from deko3d_variant_cache import TAG, read_cache
 
 
 def archive_sources(tree, destination):
@@ -36,6 +37,51 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def cache_index(variants):
+    # Match CacheIndexHead and CacheIndexRecord in banjo_renut_deko3d.cpp.
+    # read_cache retains the order of the records in the binary.
+    records = []
+    end = 24
+    for key, code in variants.items():
+        offset = end + 12
+        size = len(code)
+        if offset >= (1 << 40) or size >= (1 << 24):
+            raise ValueError("A DKSH record does not fit the cache index.")
+        records.append((key, offset, size))
+        end = offset + size
+    first_key, first_offset, first_size = records[0]
+    last_key, last_offset, last_size = records[-1]
+    header = struct.pack(
+        "<4sI16s6Q2I", b"BDKI", 1, TAG, end, len(records),
+        first_key, last_key, first_offset, last_offset, first_size, last_size,
+    )
+    return header + b"".join(struct.pack("<QQ", key, offset | (size << 40)) for key, offset, size in records)
+
+
+def write_profiles(game):
+    settings = (
+        'banjo_renderer = "renut"\n'
+        'renut_gpu_backend = "deko3d"\n'
+        'input_xbox_layout = false\n'
+        'fnv_heap_code_noop = true\n'
+        'fnv_deko3d_expand_bgra_vertices = true\n'
+        'banjo_renut_game_gamma = true\n'
+        'log_level = "info"\n'
+        'banjo_cpu_profiler = false\n'
+        'banjo_show_fps = false\n'
+        'switch_perf_count_calls = false\n'
+    )
+    (game / "renut.toml").write_text(settings + "nfsmw_captura_cada_s = 15\nnfsmw_captura_max = 40\n", encoding="utf-8")
+    (game / "renut_play.toml").write_text(
+        settings + "nfsmw_captura_cada_s = 0\nbanjo_renut_draw_counts = false\n",
+        encoding="utf-8",
+    )
+    (game / "renut_ab.toml").write_text(
+        settings + "nfsmw_captura_cada_s = 0\nbanjo_renut_ab_target = 10\nbanjo_renut_ab_s = 30\n",
+        encoding="utf-8",
+    )
+
+
 def write_readme(output, validation):
     (output / "LEEME.md").write_text(
         "# FNV-NX TU5 0.0.5.3 — prueba local de Switch\n\n"
@@ -44,11 +90,14 @@ def write_readme(output, validation):
         "Conserva una copia de tu instalación anterior si ya tienes una.\n\n"
         "Reserva al menos 11 GB libres en la SD para la copia y para que el port instale los seis DLC al iniciar. "
         "Esta carpeta contiene los datos locales del juego y el TU5.\n\n"
+        "Si el paquete incluye `deko3d_shaders.bin`, copia también su archivo `.idx` para que deko3d "
+        "cargue el índice de shaders al iniciar.\n\n"
         f"Estado de la prueba en Ryujinx: {validation} La prueba en consola física queda pendiente.\n\n"
         "Comprueba en consola la detección de DLC y prueba Nueva partida. Anota cuánto tarda la transición "
         "al tutorial tras omitir la cinemática y guarda los logs y capturas de `switch/fnv-nx`.\n\n"
         "El NRO lee `renut.toml`. Para cambiar de perfil, guarda tu `renut.toml` y copia el perfil elegido "
-        "con ese nombre. `renut_play.toml` desactiva las capturas. `renut_ab.toml` ejecuta el control "
+        "con ese nombre. `renut_play.toml` desactiva las capturas y los contadores detallados del renderizado. "
+        "`renut_ab.toml` ejecuta el control "
         "A/B 10 de 30 segundos por mitad.\n\n"
         "Para capturar un perfil de CPU, usa `banjo_cpu_profiler = true` en `renut.toml`. El ELF, el mapa "
         "y las fuentes de esta build están en `symbols/`, fuera de la SD.\n",
@@ -59,17 +108,19 @@ def write_readme(output, validation):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tree", type=Path, required=True, help="The isolated TU5 build source tree.")
+    parser.add_argument("--build-dir", type=Path, default=Path("app/out/switch_tu5"),
+                        help="Switch build directory, relative to --tree or absolute.")
     parser.add_argument("--sd-game", type=Path, required=True, help="Local test data folder with game_root, update and dlc.")
     parser.add_argument("--game-root", type=Path, help="Use a separately verified game data layout.")
     parser.add_argument("--output", type=Path, required=True, help="A new folder for the console test package.")
     parser.add_argument("--validation", required=True, help="Observed Ryujinx result for the package notes.")
-    parser.add_argument("--include-cache", action="store_true", help="Include the DKSH cache tested with the staged NRO.")
+    parser.add_argument("--include-cache", action="store_true", help="Include the tested DKSH cache and its startup index.")
     args = parser.parse_args()
     tree = args.tree.resolve(strict=True)
     data = args.sd_game.resolve(strict=True)
     game_root = args.game_root.resolve(strict=True) if args.game_root else data / "game_root"
     output = args.output.resolve()
-    build = tree / "app/out/switch_tu5"
+    build = tree / args.build_dir
     for required in (
         build / "renut.nro", build / "renut", build / "renut.map",
         game_root / "default.xex", game_root / "default.xexp",
@@ -96,9 +147,13 @@ def main():
         parser.error("The locally tested NRO differs from the build.")
     if args.include_cache:
         cache = data / "deko3d_shaders.bin"
+        if not cache.is_file():
+            parser.error("The DKSH cache is missing.")
+        cache_hash = digest(cache)
         variants = read_cache(cache)
         if not variants or cache.stat().st_size != 24 + sum(12 + len(code) for code in variants.values()):
-            parser.error("The DKSH cache is missing, incompatible or incomplete.")
+            parser.error("The DKSH cache is incompatible or incomplete.")
+        index_data = cache_index(variants)
 
     game = output / "SD/switch/fnv-nx"
     symbols = output / "symbols"
@@ -110,20 +165,7 @@ def main():
     for package in packages:
         shutil.copy2(package, game / "dlc")
 
-    settings = (
-        'banjo_renderer = "renut"\n'
-        'renut_gpu_backend = "deko3d"\n'
-        'fnv_heap_code_noop = true\n'
-        'log_level = "info"\n'
-        'banjo_cpu_profiler = false\n'
-        'banjo_show_fps = false\n'
-    )
-    (game / "renut.toml").write_text(settings + "nfsmw_captura_cada_s = 15\nnfsmw_captura_max = 40\n", encoding="utf-8")
-    (game / "renut_play.toml").write_text(settings + "nfsmw_captura_cada_s = 0\n", encoding="utf-8")
-    (game / "renut_ab.toml").write_text(
-        settings + "nfsmw_captura_cada_s = 0\nbanjo_renut_ab_target = 10\nbanjo_renut_ab_s = 30\n",
-        encoding="utf-8",
-    )
+    write_profiles(game)
     shutil.copy2(build / "renut", symbols / "renut.elf")
     shutil.copy2(build / "renut.map", symbols)
     archive_sources(tree, symbols / "source.zip")
@@ -131,8 +173,11 @@ def main():
     if args.include_cache:
         verified_files.append(game / cache.name)
         shutil.copy2(cache, game)
-        if digest(cache) != digest(game / cache.name):
+        if digest(game / cache.name) != cache_hash:
             raise ValueError("The DKSH cache changed during packaging.")
+        index = game / (cache.name + ".idx")
+        index.write_bytes(index_data)
+        verified_files.append(index)
     for file, original in (
         ("renut.nro", build / "renut.nro"),
         ("game_root/default.xex", game_root / "default.xex"),

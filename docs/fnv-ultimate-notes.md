@@ -262,3 +262,66 @@ The local rebase emulator profile uses this exact NRO (SHA-256
 Eden remained active at the owner's request; this is visual
 validation only. Native Switch and the post-intro fence stall
 remain unverified by this run.
+
+## TU5 deko3d startup cache and tutorial profile (2026-11-29)
+
+The canonical NRO stayed at SHA-256 `4b8ab2b2cc02415270942af00f7c843ab50be7decfdaabf4d981181ccbb27d86`.
+The previous 193-entry cache missed five UAM programs from the restored GLSL.
+Their keys are `8afbfafa3dc1bbb4`, `34d6268f020f08b5`, `237995ed27b517cf`,
+`e4b634573b9e4f0a` and `5f06015aa681c802`. The runtime appended all
+five. The 198-entry cache SHA-256 is
+`189b987f2f5ed612ae11ee107b541b83cf70770c64d6ea303c6af26f65a7fb03`.
+
+In `out/emu_runs/ultimate-perf-warm`, the same NRO read all 198
+entries and rebuilt the old index from its five appended entries.
+It logged zero UAM compiles, zero render waits for UAM and zero
+prebuild waits through the keyboard. TU5 `0.0.5.3` and all six
+DLC opened. RenderDoc frame 8679 shows the room in the keyboard
+background, with the UV input linked at location 0 at event 52 and
+final presentation at event 245. The next startup,
+`ultimate-perf-index`, loaded all 198 entries from the index and
+walked zero records. Both runs used temporary diagnostic settings.
+
+`tools/package_tu5_console.py --include-cache` now generates and
+checksums the matching index when packaging a verified DKSH file.
+The generated 3,248 bytes matched the runtime index byte for byte.
+A package smoke test using that real cache and fixture game files
+also checked every entry in the package checksum manifest.
+
+The tutorial still produced Ryujinx's `GPU processing thread is too
+slow` warnings with a warm cache. The full draw path handled all
+immediate draws in the room. The device snapshot report shows 625–837
+bytes kept per draw across the sampled transition, against a 12,896-byte
+full snapshot. The separate draw-source report estimates full-copy
+bytes from the number of immediate draws. The active snapshot deltas
+already avoid most of those bytes. The emulated GPU timestamp
+reports and the CPU stack samples identify work to inspect. Switch
+frame time and the post-intro hardware fence require a native test.
+
+The stack profile was symbolized against `app/out/switch_ultimate/renut`,
+the ELF for this NRO. The base's bulk selector with `--min-samples 1
+--merge` found 147 eligible guest functions. It excluded 83 small
+functions, 26 tiny leaves and one timebase reader. The selection and
+the 12 preview shards are under `out/emu_runs/ultimate-perf-warm`.
+The selector's legacy label says “console samples”, but these are
+Ryujinx samples. The preview read the finished generated tree, so
+it did not have matching liveness data. Use the normal post-codegen
+sequence and a PC guard run before enabling the candidate batch.
+
+The final local package keeps the rebased NRO, TU5, six DLCs and
+both shader-cache files. The player profiles preserve the verified
+BGRA, gamma and button settings and turn off the libnx call counters.
+`renut_play.toml` also turns off the per-draw diagnostics and timed
+screenshots. Run `ultimate-perf-play` used that file plus only the
+controller script. It again loaded 198 entries directly from the
+index with zero UAM compiles or waits. Frame 8654 shows the room in
+the keyboard backdrop. The comparison against frame 8679 had an
+RGB mean absolute difference of 3.27/255 across the full image.
+
+Earlier frame 7786 in that run presented a white image after the
+intro. The room is visible in the HDR target before event 7766,
+which writes white in the composited frame before scan-out. The
+later keyboard backdrop is intact. The two timed control captures
+were at different game frames, so they do not establish the cause
+or duration of this white frame. GPU processing waits still appear
+with the player profile.

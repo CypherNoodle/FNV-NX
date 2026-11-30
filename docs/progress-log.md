@@ -852,3 +852,14 @@ package with matching vertex and fragment interfaces. Ryujinx
 Vulkan frame 9110 verifies the blurred room in the open-keyboard
 frame and final presentation. See [the rebase notes](fnv-ultimate-notes.md#tu5-name-entry-background-on-the-ultimate-rebase)
 for the failed intermediate build and the tested NRO hash.
+
+### Ultimate rebase TU5 startup cache (2026-11-29)
+
+Repeated the tutorial in Ryujinx with the same NRO. The 198-entry DKSH
+cache removed five UAM compiles and two prebuild waits observed with
+the 193-entry cache. A separate startup loaded all 198 entries directly
+from the index. Packaging with `--include-cache` now writes and
+checksums the same index. TU5, the six DLCs and the keyboard backdrop
+were verified in the full run. The emulator still warned about GPU
+processing delays in the tutorial. See
+[the startup and profile notes](fnv-ultimate-notes.md#tu5-deko3d-startup-cache-and-tutorial-profile-2026-11-29).
