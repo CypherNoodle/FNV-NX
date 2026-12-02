@@ -1,12 +1,12 @@
 /**
  * @file    gpu/d3d/d3d_native_state.cpp
- * @brief   N&B's D3D state-setting calls, natively (see d3d_native.h).
+ * @brief   Native Direct3D state setters for Fallout: New Vegas TU5.
  *
- * The render and sampler state setters are the functions of N&B's state
+ * The render and sampler state setters follow Fallout TU5's state
  * tables (off_82E506F0, 101 render states; off_82E50BD0, 20 sampler states:
  * getter, setter, default), each ported from its disassembly. The rest are
  * D3DDevice_Set* and the CDevice internals they share. Their register
- * packets, which N&B's D3D writes into the ring, are left out.
+ * packets which the guest writes into the ring are left out.
  */
 #include "renut_engine/gpu/d3d/d3d_native.h"
 #include "renut_engine/gpu/host_batch.h"  // blur-nx (2026-11-18, the Renut host batch: the census's #35)
@@ -26,27 +26,28 @@ constexpr u32 kPendingStates = 2;   // the register packets
 constexpr u32 kPendingFetch = 3;    // fetch constants, tessellation, points
 constexpr u32 kPendingMisc = 4;     // m_MiscPacket and friends
 
-// Render state storage in the CDevice-private area (TU3: 8 bytes further on
-// than the first release from 0x2E30 to 0x3390, 4 from 0x2AC0).
-constexpr u32 kBlendState = 0x2E40;       // D3D blend: src 0-4, op 5-7, dest 8-12, alpha at 16+ (katamari-nx: 0x2E50->0x2E40)
-constexpr u32 kBlendFlags = 0x2E44;       // 31 blend enable, 30 separate alpha, HiZ fields (katamari-nx: 0x2E54->0x2E44)
+// Private CDevice state used by the Fallout: New Vegas TU5 render and sampler setters.
+constexpr u32 kBlendState = 0x2EF8;       // FNV TU5 blend-factor setters, e.g. 0x827A3518.
+constexpr u32 kBlendFlags = 0x2EFC;       // FNV TU5 alpha-blend setters 0x82230490 and 0x827A3788.
 constexpr u32 kScissorTestEnable = 0x2F00;  // FNV SetScissorRect tests this word.
-constexpr u32 kColorWriteEnable = 0x2E4C;  // [4] (katamari-nx: 0x2E5C->0x2E4C)
-constexpr u32 kZEnable = 0x2E5C;  // katamari-nx: 0x2E6C->0x2E5C
-constexpr u32 kStencilEnable = 0x2E60;  // katamari-nx: 0x2E70->0x2E60
-constexpr u32 kPointSpriteEnable = 0x2E64;  // katamari-nx: 0x2E74->0x2E64
-constexpr u32 kPointSize = 0x2E6C;  // katamari-nx: 0x2E7C->0x2E6C
-constexpr u32 kPointSizeMin = 0x2E70;  // katamari-nx: 0x2E80->0x2E70
-constexpr u32 kPointSizeMax = 0x2E74;  // katamari-nx: 0x2E84->0x2E74
-constexpr u32 kHighPrecisionBlend = 0x2EF4;  // [4] (katamari-nx: 0x2F04->0x2EF4)
-constexpr u32 kPresentInterval = 0x3504;  // katamari-nx: 0x351C->0x3504
-constexpr u32 kBehaviorFlags2 = 0x56F8;  // katamari-nx: 0x5DAC->0x56F8
-// Sampler state storage, a byte per sampler.
-constexpr u32 kMaxAnisotropy = 0x2E8C;  // katamari-nx: 0x2E9C->0x2E8C
-constexpr u32 kMaxMipLevel = 0x2EA6;  // katamari-nx: 0x2EB6->0x2EA6
-constexpr u32 kMinMipLevel = 0x2EC0;  // katamari-nx: 0x2ED0->0x2EC0
-constexpr u32 kZFilter = 0x2EDA;  // bit 0 mag, 1 min, 2 separate Z filtering (katamari-nx: 0x2EEA->0x2EDA)
-// Viewport (SetViewport's arguments, clamped) and the register image values.
+constexpr u32 kColorWriteEnable = 0x2F04;  // FNV TU5 ColorWriteEnable[4], first setter 0x82230920.
+constexpr u32 kZEnable = 0x2F14;  // FNV TU5 SetRenderState_ZEnable at 0x8220F7C0.
+constexpr u32 kStencilEnable = 0x2F18;  // FNV TU5 SetRenderState_StencilEnable at 0x82239E40.
+constexpr u32 kTiledSurfacePitch = 0x3424;  // Loaded by FNV TU5 SetDepthStencilSurface at 0x822326B4.
+constexpr u32 kPointSpriteEnable = 0x2F1C;  // FNV TU5 setter 0x827A3D80.
+constexpr u32 kPointSize = 0x2F24;  // FNV TU5 setter 0x827A3D90.
+constexpr u32 kPointSizeMin = 0x2F28;  // FNV TU5 setter 0x827A3DE8.
+constexpr u32 kPointSizeMax = 0x2F2C;  // FNV TU5 setter 0x827A3E38.
+constexpr u32 kHighPrecisionBlend = 0x2FAC;  // FNV TU5 HighPrecisionBlend[4], first setter 0x8221BBF0.
+constexpr u32 kPresentInterval = 0x35F0;  // FNV TU5 setter 0x827A4590 and getter 0x827A4598.
+constexpr u32 kBehaviorFlags2 = 0x5E88;  // FNV TU5 Buffer2Frames, setter 0x827A3A00.
+// FNV TU5 stores one byte per sampler in each of these 26-entry tables.
+constexpr u32 kMaxAnisotropy = d3d::kDeviceOffsetMaxAnisotropy;  // Setter 0x82220AC8.
+constexpr u32 kMaxMipLevel = d3d::kDeviceOffsetMaxMipLevel;  // Setter 0x827A49D0.
+constexpr u32 kMinMipLevel = d3d::kDeviceOffsetMinMipLevel;  // Setter 0x827A4A50.
+constexpr u32 kZFilter = d3d::kDeviceOffsetZFilter;  // Mag/min/separate Z, setter 0x827A46D8.
+constexpr u32 kTilePredicationInhibit = 0x304B;  // Tested by FNV TU5 SetDepthStencilSurface.
+// Fallout TU5 SetViewport (0x82215AB0) stores the clamped arguments and register images.
 constexpr u32 kViewport = d3d::kDeviceOffsetViewport;
 constexpr u32 kVportXScale = 0x2908;
 constexpr u32 kVportZScale = 0x2918;
@@ -57,9 +58,9 @@ constexpr u32 kPixelShader = d3d::kDeviceOffsetPixelShader;
 constexpr u32 kGprAllocation = 0x2AA8;
 constexpr u32 kScreenExtentQueryMode = 0x2AA4;
 
-constexpr float kInv255 = 0.003921568859368563f;  // flt_82000D08
+constexpr float kInv255 = 0.003921568859368563f;  // Fallout TU5 AlphaRef literal at 0x82000A30.
 
-// D3DMAXANISOTROPY to the fetch constant's aniso filter (dword_82003E38).
+// D3DMAXANISOTROPY to the fetch constant's anisotropy encoding.
 constexpr std::array<u32, 17> kAnisoFilter = {0, 0, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5};
 
 float AsFloat(u32 bits) {
@@ -96,7 +97,7 @@ u32 BlendControl(u32 blend, bool separate_alpha) {
 }
 
 void StoreBlendControl(Device d, u32 value, bool separate_order) {
-  // The two orders N&B's setters store in; the values are the same.
+  // The two store orders leave the same blend register values.
   if (separate_order) {
     d.SetW(off::BlendControl0, value);
     d.SetW(off::BlendControl1, value);
@@ -136,30 +137,30 @@ void SetBlendAlphaField(Device d, u32 value, u32 shift, u32 width) {
 
 void RsNone(Device, u32) {}
 
-void RsZEnable(Device d, u32 v) {  // 0x8263E920
+void RsZEnable(Device d, u32 v) {  // Fallout TU5: 0x8220F7C0
   d.SetW(kZEnable, v);
   if (!d.W(off::DepthStencil))
     v = 0;
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 1, 1));
   d.Dirty(kPendingStates, 0x800 | 0x20000);
 }
-void RsZFunc(Device d, u32 v) {  // 0x821CB040
+void RsZFunc(Device d, u32 v) {  // Fallout TU5: 0x82239E18
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 4, 3));
   d.Dirty(kPendingStates, 0x800 | 0x20000);
 }
-void RsZWriteEnable(Device d, u32 v) {  // 0x8263E960
+void RsZWriteEnable(Device d, u32 v) {  // Fallout TU5: 0x8222CC68
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 2, 1));
   d.Dirty(kPendingStates, 0x800);
 }
-void RsFillMode(Device d, u32 v) {  // 0x8225C880
+void RsFillMode(Device d, u32 v) {  // Fallout TU5: 0x827A3438
   d.SetW(off::ModeControl, Insert(d.W(off::ModeControl), v, 3, 8));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsCullMode(Device d, u32 v) {  // 0x8225C8A0
+void RsCullMode(Device d, u32 v) {  // Fallout TU5: 0x8221BA90
   d.SetW(off::ModeControl, (d.W(off::ModeControl) & ~7u) | (v & 7));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsAlphaBlendEnable(Device d, u32 v) {  // 0x821F9860
+void RsAlphaBlendEnable(Device d, u32 v) {  // Fallout TU5: 0x82230490
   const u32 flags = Insert(d.W(kBlendFlags), v, 31, 1);
   d.SetW(kBlendFlags, flags);
   u32 control = BlendControl(d.W(kBlendState), (flags & 0x40000000u) != 0);
@@ -167,7 +168,7 @@ void RsAlphaBlendEnable(Device d, u32 v) {  // 0x821F9860
     control = 0x10001;
   StoreBlendControl(d, control, false);
 }
-void RsSeparateAlphaBlendEnable(Device d, u32 v) {  // 0x821F97D8
+void RsSeparateAlphaBlendEnable(Device d, u32 v) {  // Fallout TU5: 0x827A3788
   const u32 flags = Insert(d.W(kBlendFlags), v, 30, 1);
   d.SetW(kBlendFlags, flags);
   u32 control = BlendControl(d.W(kBlendState), v != 0);
@@ -175,44 +176,44 @@ void RsSeparateAlphaBlendEnable(Device d, u32 v) {  // 0x821F97D8
     control = 0x10001;
   StoreBlendControl(d, control, true);
 }
-void RsBlendFactor(Device d, u32 v) {  // 0x8223D558
+void RsBlendFactor(Device d, u32 v) {  // Fallout TU5: 0x827A3858
   d.SetF(0x28E8, float(v & 0xFF) * kInv255);           // blue
   d.SetF(0x28E4, float((v >> 8) & 0xFF) * kInv255);    // green
   d.SetF(0x28E0, float((v >> 16) & 0xFF) * kInv255);   // red
   d.SetF(0x28EC, float(v >> 24) * kInv255);            // alpha
   d.Dirty(kPendingStates, u64(0xF) << 33);
 }
-void RsSrcBlend(Device d, u32 v) {  // 0x821FF108
+void RsSrcBlend(Device d, u32 v) {  // Fallout TU5: 0x827A3518
   SetBlendColorField(d, v, 0, 5);
 }
-void RsDestBlend(Device d, u32 v) {  // 0x821FF810
+void RsDestBlend(Device d, u32 v) {  // Fallout TU5: 0x827A35A8
   SetBlendColorField(d, v, 8, 5);
 }
-void RsBlendOp(Device d, u32 v) {  // 0x821F5458
+void RsBlendOp(Device d, u32 v) {  // Fallout TU5: 0x827A3488
   SetBlendColorField(d, v, 5, 3);
 }
-void RsSrcBlendAlpha(Device d, u32 v) {  // 0x82236038
+void RsSrcBlendAlpha(Device d, u32 v) {  // Fallout TU5: 0x827A36A8
   SetBlendAlphaField(d, v, 16, 5);
 }
-void RsDestBlendAlpha(Device d, u32 v) {  // 0x821EFB00
+void RsDestBlendAlpha(Device d, u32 v) {  // Fallout TU5: 0x827A3718
   SetBlendAlphaField(d, v, 24, 5);
 }
-void RsBlendOpAlpha(Device d, u32 v) {  // 0x821EE830
+void RsBlendOpAlpha(Device d, u32 v) {  // Fallout TU5: 0x827A3638
   SetBlendAlphaField(d, v, 21, 3);
 }
-void RsAlphaTestEnable(Device d, u32 v) {  // 0x8263E678
+void RsAlphaTestEnable(Device d, u32 v) {  // Fallout TU5: 0x8221BB50
   d.SetW(off::ColorControl, Insert(d.W(off::ColorControl), v, 3, 1));
   d.Dirty(kPendingStates, 0x200 | 0x40000);
 }
-void RsAlphaRef(Device d, u32 v) {  // 0x8263E730
+void RsAlphaRef(Device d, u32 v) {  // Fallout TU5: 0x82227730
   d.SetF(0x2904, float(v) * kInv255);
   d.Dirty(kPendingStates, 0x8000000);
 }
-void RsAlphaFunc(Device d, u32 v) {  // 0x8263E798
+void RsAlphaFunc(Device d, u32 v) {  // Fallout TU5: 0x82227668
   d.SetW(off::ColorControl, (d.W(off::ColorControl) & ~7u) | (v & 7));
   d.Dirty(kPendingStates, 0x200);
 }
-void RsStencilEnable(Device d, u32 v) {  // 0x8263E9A0
+void RsStencilEnable(Device d, u32 v) {  // Fallout TU5: 0x82239E40
   d.SetW(kStencilEnable, v);
   if (!d.W(off::DepthStencil))
     v = 0;
@@ -226,73 +227,73 @@ void RsDepthControlField(Device d, u32 v) {
   d.Dirty(kPendingStates, Bits);
 }
 
-void RsTwoSidedStencilMode(Device d, u32 v) {  // 0x8263E9E0
+void RsTwoSidedStencilMode(Device d, u32 v) {  // Fallout TU5: 0x827A3A60
   d.SetW(off::DepthControl, Insert(d.W(off::DepthControl), v, 7, 1));
   d.Dirty(kPendingStates, 0x800 | 0x20000);
 }
-void RsStencilRef(Device d, u32 v) {  // 0x8263EBB8
+void RsStencilRef(Device d, u32 v) {  // Fallout TU5: 0x822395B0
   d.SetB(0x2903, u8(v));
   d.Dirty(kPendingStates, 0x10000000);
 }
-void RsStencilMask(Device d, u32 v) {  // 0x8263EBD8
+void RsStencilMask(Device d, u32 v) {  // Fallout TU5: 0x82239698
   d.SetB(0x2902, u8(v));
   d.Dirty(kPendingStates, 0x10000000);
 }
-void RsStencilWriteMask(Device d, u32 v) {  // 0x8263EBF8
+void RsStencilWriteMask(Device d, u32 v) {  // Fallout TU5: 0x821FCB50
   d.SetB(0x2901, u8(v));
   d.Dirty(kPendingStates, 0x10000000);
 }
-void RsCCWStencilRef(Device d, u32 v) {  // 0x8263EC18
+void RsCCWStencilRef(Device d, u32 v) {  // Fallout TU5: 0x827A3BC0
   d.SetB(0x28FF, u8(v));
   d.Dirty(kPendingStates, 0x20000000);
 }
-void RsCCWStencilMask(Device d, u32 v) {  // 0x8263EC38
+void RsCCWStencilMask(Device d, u32 v) {  // Fallout TU5: 0x827A3BE0
   d.SetB(0x28FE, u8(v));
   d.Dirty(kPendingStates, 0x20000000);
 }
-void RsCCWStencilWriteMask(Device d, u32 v) {  // 0x8263EC58
+void RsCCWStencilWriteMask(Device d, u32 v) {  // Fallout TU5: 0x827A3C00
   d.SetB(0x28FD, u8(v));
   d.Dirty(kPendingStates, 0x20000000);
 }
-void RsClipPlaneEnable(Device d, u32 v) {  // 0x8225C8C0
+void RsClipPlaneEnable(Device d, u32 v) {  // Fallout TU5: 0x8223A240
   d.SetW(off::ClipControl, (d.W(off::ClipControl) & ~0x3Fu) | v);
   d.SetW(0x28B4, v ? 0x1000u : 0u);
   d.Dirty(kPendingStates, 0x80 | Bit(44));
 }
-void RsPointSize(Device d, u32 v) {  // 0x8263EEA0
+void RsPointSize(Device d, u32 v) {  // Fallout TU5: 0x827A3D90
   d.SetW(kPointSize, v);
   const u16 size = u16(TruncateToI32(AsFloat(v) * 8.0f));
   d.SetH(0x2966, size);
   d.SetH(0x2964, size);
   d.Dirty(kPendingFetch, Bit(54));
 }
-void RsPointSizeMin(Device d, u32 v) {  // 0x8263EF00
+void RsPointSizeMin(Device d, u32 v) {  // Fallout TU5: 0x827A3DE8
   d.SetW(kPointSizeMin, v);
   d.SetH(0x296A, u16(TruncateToI32(AsFloat(v) * 16.0f)));
   d.Dirty(kPendingFetch, Bit(53));
 }
-void RsPointSpriteEnable(Device d, u32 v) {  // 0x8263EE90
+void RsPointSpriteEnable(Device d, u32 v) {  // Fallout TU5: 0x827A3D80
   d.SetW(kPointSpriteEnable, v);
 }
-void RsPointSizeMax(Device d, u32 v) {  // 0x82237520
+void RsPointSizeMax(Device d, u32 v) {  // Fallout TU5: 0x827A3E38
   d.SetW(kPointSizeMax, v);
   d.SetH(0x2968, u16(TruncateToI32(AsFloat(v) * 16.0f)));
   d.Dirty(kPendingFetch, Bit(53));
 }
-void RsMultiSampleAntiAlias(Device d, u32 v) {  // 0x8263ED78
+void RsMultiSampleAntiAlias(Device d, u32 v) {  // Fallout TU5: 0x827A3D10
   d.SetW(off::ModeControl, Insert(d.W(off::ModeControl), v, 15, 1));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsMultiSampleMask(Device d, u32 v) {  // 0x8263EDA8
+void RsMultiSampleMask(Device d, u32 v) {  // Fallout TU5: 0x827A3D40
   d.SetW(0x2A00, v & 0xFFFF);
   d.Dirty(kPendingMisc, 0x80000);
 }
-void RsScissorTestEnable(Device d, u32 v) {  // 0x8263EC88
+void RsScissorTestEnable(Device d, u32 v) {  // Fallout TU5: 0x827A5018
   d.SetW(kScissorTestEnable, v);
   SetScissorRect(d, i32(d.W(off::ScissorRect)), i32(d.W(off::ScissorRect + 4)),
                  i32(d.W(off::ScissorRect + 8)), i32(d.W(off::ScissorRect + 12)));
 }
-void RsSlopeScaleDepthBias(Device d, u32 v) {  // 0x8263ECA0
+void RsSlopeScaleDepthBias(Device d, u32 v) {  // Fallout TU5: 0x827A3C38
   const float scale = AsFloat(v) * 16.0f;
   u32 mode = d.W(off::ModeControl);
   mode = Insert(mode, (scale != 0.0f || d.F(0x2A54) != 0.0f) ? 1 : 0, 11, 1);
@@ -304,7 +305,7 @@ void RsSlopeScaleDepthBias(Device d, u32 v) {  // 0x8263ECA0
   d.Dirty(kPendingMisc, Bit(45) | Bit(43));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsDepthBias(Device d, u32 v) {  // 0x821CAFA8
+void RsDepthBias(Device d, u32 v) {  // Fallout TU5: 0x82207450
   const float bias = AsFloat(v);
   u32 mode = d.W(off::ModeControl);
   mode = Insert(mode, (d.F(0x2A50) != 0.0f || bias != 0.0f) ? 1 : 0, 11, 1);
@@ -318,7 +319,7 @@ void RsDepthBias(Device d, u32 v) {  // 0x821CAFA8
 }
 
 template <u32 Target>
-void RsColorWriteEnable(Device d, u32 v) {  // 0x821CAF70, 0x8263EDD0, 0x8263EE10, 0x8263EE50
+void RsColorWriteEnable(Device d, u32 v) {  // Fallout TU5 render states 53–56.
   d.SetW(kColorWriteEnable + Target * 4, v);
   if (!d.W(off::RenderTargets + Target * 4))
     v = 0;
@@ -326,23 +327,23 @@ void RsColorWriteEnable(Device d, u32 v) {  // 0x821CAF70, 0x8263EDD0, 0x8263EE1
   d.Dirty(kPendingStates, Bit(37));
 }
 
-void RsTessellationMode(Device d, u32 v) {  // 0x8263F5A8
+void RsTessellationMode(Device d, u32 v) {  // Fallout TU5: 0x827A42C8
   d.SetW(0x2978, (d.W(0x2978) & ~3u) | (v & 3));
   d.Dirty(kPendingFetch, Bit(49));
 }
-void RsMinTessellationLevel(Device d, u32 v) {  // 0x8263F538
+void RsMinTessellationLevel(Device d, u32 v) {  // Fallout TU5: 0x827A4258
   d.SetW(0x2980, v);
   d.Dirty(kPendingFetch, Bit(47));
 }
-void RsMaxTessellationLevel(Device d, u32 v) {  // 0x8263F570
+void RsMaxTessellationLevel(Device d, u32 v) {  // Fallout TU5: 0x827A4290
   d.SetW(0x297C, v);
   d.Dirty(kPendingFetch, Bit(48));
 }
 
 // Wrap0-7 in PA_SU_WRAPPING0 (0x292C), Wrap8-15 in WRAPPING1 (0x2930). The
-// first of each word ORs the value in unmasked, as N&B's code does.
+// first of each word ORs the value in unmasked.
 template <u32 Index>
-void RsWrap(Device d, u32 v) {  // 0x8263EF68 + ...
+void RsWrap(Device d, u32 v) {  // Fallout TU5 render states 60–75.
   constexpr u32 kWord = Index < 8 ? 0x292C : 0x2930;
   constexpr u32 kShift = (Index % 8) * 4;
   u32 word = d.W(kWord);
@@ -356,7 +357,7 @@ void RsWrap(Device d, u32 v) {  // 0x8263EF68 + ...
   d.Dirty(kPendingStates, Index < 8 ? 0x2000 : 0x1000);
 }
 
-void RsViewportEnable(Device d, u32 v) {  // 0x821D53E8
+void RsViewportEnable(Device d, u32 v) {  // Fallout TU5: 0x827A41E8
   d.SetW(0x294C, v ? 0x43Fu : 0x400u);
   d.SetW(off::ClipControl, Insert(d.W(off::ClipControl), v ? 0 : 1, 16, 1));
   d.Dirty(kPendingStates, 0x20 | 0x80);
@@ -382,76 +383,76 @@ void ApplyHighPrecisionBlend(Device d, u32 slot, u32 enable) {
 }
 
 template <u32 Target>
-void RsHighPrecisionBlendEnable(Device d, u32 v) {  // 0x8263F2D8 + 0x98 * Target
+void RsHighPrecisionBlendEnable(Device d, u32 v) {  // Fallout TU5 render states 77–80.
   d.SetW(kHighPrecisionBlend + Target * 4, v);
   if (!d.W(off::RenderTargets + Target * 4))
     return;
   ApplyHighPrecisionBlend(d, Target ? Target + 1 : 0, v);
 }
 
-void RsHalfPixelOffset(Device d, u32 v) {  // 0x8263F5E0
+void RsHalfPixelOffset(Device d, u32 v) {  // Fallout TU5: 0x827A4300
   d.SetW(0x29C0, (d.W(0x29C0) & ~1u) | (v & 1));
   d.Dirty(kPendingMisc, Bit(35));
 }
-void RsPrimitiveResetEnable(Device d, u32 v) {  // 0x8263F618
+void RsPrimitiveResetEnable(Device d, u32 v) {  // Fallout TU5: 0x827A4338
   d.SetW(off::ModeControl, Insert(d.W(off::ModeControl), v, 21, 1));
   d.Dirty(kPendingStates, 0x40);
 }
-void RsPrimitiveResetIndex(Device d, u32 v) {  // 0x8263F648
+void RsPrimitiveResetIndex(Device d, u32 v) {  // Fallout TU5: 0x827A4368
   d.SetW(0x28D8, v);
   d.Dirty(kPendingStates, Bit(38));
 }
-void RsAlphaToMaskEnable(Device d, u32 v) {  // 0x8263F670
+void RsAlphaToMaskEnable(Device d, u32 v) {  // Fallout TU5: 0x827A4390
   d.SetW(off::ColorControl, Insert(d.W(off::ColorControl), v, 4, 1));
   d.Dirty(kPendingStates, 0x200);
 }
-void RsAlphaToMaskOffsets(Device d, u32 v) {  // 0x8263F6A0
+void RsAlphaToMaskOffsets(Device d, u32 v) {  // Fallout TU5: 0x827A43C0
   d.SetW(off::ColorControl, Insert(d.W(off::ColorControl), v, 24, 8));
   d.Dirty(kPendingStates, 0x200);
 }
-void RsGuardBandX(Device d, u32 v) {  // 0x8263F6C8
+void RsGuardBandX(Device d, u32 v) {  // Fallout TU5: 0x827A43E8
   d.SetW(0x29CC, v);
   d.Dirty(kPendingMisc, Bit(32));
 }
-void RsGuardBandY(Device d, u32 v) {  // 0x8263F6F8
+void RsGuardBandY(Device d, u32 v) {  // Fallout TU5: 0x827A4418
   d.SetW(0x29C4, v);
   d.Dirty(kPendingMisc, Bit(34));
 }
-void RsDiscardBandX(Device d, u32 v) {  // 0x8263F728
+void RsDiscardBandX(Device d, u32 v) {  // Fallout TU5: 0x827A4448
   d.SetW(0x29D0, v);
   d.Dirty(kPendingMisc, 0x80000000u);
 }
-void RsDiscardBandY(Device d, u32 v) {  // 0x8263F750
+void RsDiscardBandY(Device d, u32 v) {  // Fallout TU5: 0x827A4470
   d.SetW(0x29C8, v);
   d.Dirty(kPendingMisc, Bit(33));
 }
-void RsHiStencilEnable(Device d, u32 v) {  // 0x8263F7C0
+void RsHiStencilEnable(Device d, u32 v) {  // Fallout TU5: 0x827A44E0
   d.SetW(off::HiControl, Insert(d.W(off::HiControl), v, 3, 1));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsHiStencilWriteEnable(Device d, u32 v) {  // 0x8263F7F0
+void RsHiStencilWriteEnable(Device d, u32 v) {  // Fallout TU5: 0x827A4510
   d.SetW(off::HiControl, Insert(d.W(off::HiControl), v, 2, 1));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsHiStencilFunc(Device d, u32 v) {  // 0x8263F820
+void RsHiStencilFunc(Device d, u32 v) {  // Fallout TU5: 0x827A4540
   d.SetW(off::HiControl, Insert(d.W(off::HiControl), v, 5, 1));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsHiStencilRef(Device d, u32 v) {  // 0x8263F850
+void RsHiStencilRef(Device d, u32 v) {  // Fallout TU5: 0x827A4570
   d.SetB(0x2942, u8(v));
   d.Dirty(kPendingStates, 0x100);
 }
-void RsPresentInterval(Device d, u32 v) {  // 0x8263F870
+void RsPresentInterval(Device d, u32 v) {  // Fallout TU5: 0x827A4590
   d.SetW(kPresentInterval, v);
 }
-void RsPresentImmediateThreshold(Device d, u32 v) {  // 0x8263F880
+void RsPresentImmediateThreshold(Device d, u32 v) {  // Fallout TU5: 0x827A45A0
   d.SetW(kBlendFlags, Insert(d.W(kBlendFlags), v, 23, 7));
 }
-void RsHiZEnable(Device d, u32 v) {  // 0x8263F780
+void RsHiZEnable(Device d, u32 v) {  // Fallout TU5: 0x827A44A0
   d.SetW(kBlendFlags, Insert(d.W(kBlendFlags), v, 20, 3));
   d.Dirty(kPendingStates, 0x20000);
 }
-void RsHiZWriteEnable(Device d, u32 v) {  // 0x82257070
+void RsHiZWriteEnable(Device d, u32 v) {  // Fallout TU5: 0x821F57B0
   const u32 flags = Insert(d.W(kBlendFlags), v, 17, 3);
   d.SetW(kBlendFlags, flags);
   u64 predicated = d.Q(off::PredicatedPending2);
@@ -462,15 +463,15 @@ void RsHiZWriteEnable(Device d, u32 v) {  // 0x82257070
   d.SetQ(off::PredicatedPending2, predicated);
   d.Dirty(kPendingStates, 0x100);
 }
-void RsLastPixel(Device d, u32 v) {  // 0x8263E840
+void RsLastPixel(Device d, u32 v) {  // Fallout TU5: 0x827A3958
   d.SetW(0x29B8, Insert(d.W(0x29B8), v, 10, 1));
   d.Dirty(kPendingMisc, Bit(37));
 }
-void RsLineWidth(Device d, u32 v) {  // 0x8263E878
+void RsLineWidth(Device d, u32 v) {  // Fallout TU5: 0x827A3990
   d.SetH(0x296E, u16(TruncateToI64(AsFloat(v) * 8.0f)));
   d.Dirty(kPendingFetch, Bit(52));
 }
-void RsBuffer2Frames(Device d, u32 v) {  // 0x8263E8F0
+void RsBuffer2Frames(Device d, u32 v) {  // Fallout TU5: 0x827A3A00
   const u32 flags = d.W(kBehaviorFlags2);
   d.SetW(kBehaviorFlags2, v ? (flags | 1) : (flags & ~1u));
 }
@@ -575,23 +576,23 @@ void SsAddress(Device d, u32 s, u32 v, u32 shift) {
   d.SetW(Fetch(s, 0), Insert(d.W(Fetch(s, 0)), v, shift, 3));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsAddressU(Device d, u32 s, u32 v) {  // 0x8224B988
+void SsAddressU(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4B40
   SsAddress(d, s, v, 10);
 }
-void SsAddressV(Device d, u32 s, u32 v) {  // 0x821DB8C8
+void SsAddressV(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4B90
   SsAddress(d, s, v, 13);
 }
-void SsAddressW(Device d, u32 s, u32 v) {  // 0x8263FE10
+void SsAddressW(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4BE0
   SsAddress(d, s, v, 16);
 }
-void SsBorderColor(Device d, u32 s, u32 v) {  // 0x8263FD70
+void SsBorderColor(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4AD0
   d.SetW(Fetch(s, 5), (d.W(Fetch(s, 5)) & ~3u) | (v ? 1u : 0u));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
 // MagFilter (filter at dword 3 bits 19-20, aniso flag at dword 4 bit 10) and
 // MinFilter (21-22, flag at 11); the aniso filter (dword 3 bits 25-27) is set
 // while either is anisotropic.
-void SsFilter(Device d, u32 s, u32 v, bool mag) {  // 0x821FE240 / 0x821FE308
+void SsFilter(Device d, u32 s, u32 v, bool mag) {  // Fallout TU5: 0x822204B8 / 0x82220580.
   const u32 aniso = kAnisoFilter[d.B(kMaxAnisotropy + s) % kAnisoFilter.size()];
   const u32 anisotropic = v >> 2;
   const u32 dword4 = d.W(Fetch(s, 4));
@@ -619,17 +620,17 @@ void SsMagFilter(Device d, u32 s, u32 v) {
 void SsMinFilter(Device d, u32 s, u32 v) {
   SsFilter(d, s, v, false);
 }
-void SsMipFilter(Device d, u32 s, u32 v) {  // 0x8225C840
+void SsMipFilter(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4778
   d.SetW(Fetch(s, 3), Insert(d.W(Fetch(s, 3)), v, 23, 2));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsMipMapLodBias(Device d, u32 s, u32 v) {  // 0x8263FC38
+void SsMipMapLodBias(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4930
   const u32 bias = u32(TruncateToI64(AsFloat(v) * 32.0f));
   d.SetW(Fetch(s, 4), Insert(d.W(Fetch(s, 4)), bias, 12, 10));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
 // MaxMipLevel / MinMipLevel, limited to the bound texture's own mip range.
-void SsMaxMipLevel(Device d, u32 s, u32 v) {  // 0x821FE610
+void SsMaxMipLevel(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A49D0
   if (const u32 texture = d.W(off::Textures + s * 4)) {
     const auto *format = GuestPtr<const be_u32>(texture + 0x2C);
     u32 level = format ? Extract(*format, 2, 4) : 0;
@@ -640,7 +641,7 @@ void SsMaxMipLevel(Device d, u32 s, u32 v) {  // 0x821FE610
   }
   d.SetB(kMaxMipLevel + s, u8(v));
 }
-void SsMinMipLevel(Device d, u32 s, u32 v) {  // 0x8263FCF0
+void SsMinMipLevel(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4A50
   if (const u32 texture = d.W(off::Textures + s * 4)) {
     const auto *format = GuestPtr<const be_u32>(texture + 0x2C);
     u32 level = format ? Extract(*format, 6, 4) : 0;
@@ -651,7 +652,7 @@ void SsMinMipLevel(Device d, u32 s, u32 v) {  // 0x8263FCF0
   }
   d.SetB(kMinMipLevel + s, u8(v));
 }
-void SsMaxAnisotropy(Device d, u32 s, u32 v) {  // 0x8263FB18
+void SsMaxAnisotropy(Device d, u32 s, u32 v) {  // Fallout TU5: 0x82220AC8
   const u32 dword4 = d.W(Fetch(s, 4));
   if ((dword4 & 0x800) || (dword4 & 0x400)) {
     d.SetW(Fetch(s, 3), Insert(d.W(Fetch(s, 3)), kAnisoFilter[v % kAnisoFilter.size()], 25, 3));
@@ -661,7 +662,7 @@ void SsMaxAnisotropy(Device d, u32 s, u32 v) {  // 0x8263FB18
 }
 // MagFilterZ / MinFilterZ / SeparateZFilterEnable: bits 0 / 1 / 2 of the
 // sampler's Z filter state, then the fetch constant's Z filter.
-void SsZFilterState(Device d, u32 s, u32 v, u32 bit) {  // 0x8263F9B8 / 0x8263F8D8 / 0x8263FA70
+void SsZFilterState(Device d, u32 s, u32 v, u32 bit) {  // Fallout TU5 sampler states 10–12.
   const u8 z_state = u8((d.B(kZFilter + s) & ~(1u << bit)) | (v << bit));
   const u32 dword3 = d.W(Fetch(s, 3));
   d.SetW(Fetch(s, 4), (d.W(Fetch(s, 4)) & ~3u) | ZFilterBits(dword3, z_state));
@@ -677,28 +678,28 @@ void SsMinFilterZ(Device d, u32 s, u32 v) {
 void SsSeparateZFilterEnable(Device d, u32 s, u32 v) {
   SsZFilterState(d, s, v, 2);
 }
-void SsTrilinearThreshold(Device d, u32 s, u32 v) {  // 0x8263FE60
+void SsTrilinearThreshold(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4C30
   d.SetW(Fetch(s, 5), Insert(d.W(Fetch(s, 5)), v, 3, 2));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsAnisotropyBias(Device d, u32 s, u32 v) {  // 0x8263FB90
+void SsAnisotropyBias(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4888
   const u32 bias = u32(TruncateToI64(AsFloat(v) * -8.0f));
   d.SetW(Fetch(s, 5), Insert(d.W(Fetch(s, 5)), bias, 5, 4));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsHGradientExpBias(Device d, u32 s, u32 v) {  // 0x8263FEB8
+void SsHGradientExpBias(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4C88
   d.SetW(Fetch(s, 4), Insert(d.W(Fetch(s, 4)), v, 22, 5));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsVGradientExpBias(Device d, u32 s, u32 v) {  // 0x8263FF10
+void SsVGradientExpBias(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4CE0
   d.SetW(Fetch(s, 4), Insert(d.W(Fetch(s, 4)), v, 27, 5));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsWhiteBorderColorW(Device d, u32 s, u32 v) {  // 0x8263FF68
+void SsWhiteBorderColorW(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4D38
   d.SetW(Fetch(s, 5), Insert(d.W(Fetch(s, 5)), v, 2, 1));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
-void SsPointBorderEnable(Device d, u32 s, u32 v) {  // 0x8263FFC0
+void SsPointBorderEnable(Device d, u32 s, u32 v) {  // Fallout TU5: 0x827A4D90
   d.SetW(Fetch(s, 1), Insert(d.W(Fetch(s, 1)), v ? 0 : 1, 11, 1));
   d.Dirty(kPendingFetch, FetchBit(s));
 }
@@ -729,9 +730,9 @@ constexpr SamplerStateFn kSamplerStateFns[kSamplerStates] = {
 };
 
 // State tables: {getter, setter, default} per state.
-// fnv-nx: FNV's own dispatch tables (tools/renut_state_tables.py, 101 render + 20 sampler, paired by default).
-constexpr u32 kRenderStateTable = 0x8302F3D0;  // fnv-nx: was 0x82AE54B8 (another game's table)
-constexpr u32 kSamplerStateTable = 0x8302F890;  // fnv-nx: was 0x82AE5978 (another game's table)
+// All registered getter/setter addresses match these Fallout TU5 tables.
+constexpr u32 kRenderStateTable = 0x8303F7E0;  // Fallout TU5: 101 render state records.
+constexpr u32 kSamplerStateTable = 0x8303FCA0;  // Fallout TU5: 20 sampler state records.
 constexpr u32 kTextureSamplers = 26;
 
 u32 TableWord(u32 table, u32 index, u32 field) {
@@ -757,13 +758,13 @@ void SetSamplerState(Device device, u32 sampler, u32 state, u32 value) {
     kSamplerStateFns[state](device, sampler, value);
 }
 
-// The getters (0x8263E658-0x82640020), each a read of the state's storage.
+// Fallout TU5 state getters, indexed by the game's render state table.
 // Entries 0-9 of the table share a getter returning 0.
 u32 GetRenderState(Device d, u32 state) {
   if (!d)
     return 0;
   auto bits = [&d](u32 offset, u32 shift, u32 width) { return Extract(d.W(offset), shift, width); };
-  // A [0, 1] float as a byte: fmadds by 255 and 0.5 (flt_821258F4, flt_82000C74), fctidz.
+  // Convert a normalized float to a byte with a fused multiply-add and truncation.
   auto byte = [](float v) { return u32(TruncateToI64(std::fma(v, 255.0f, 0.5f))); };
   switch (state) {
     case 10: return d.W(kZEnable);
@@ -773,7 +774,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 14: return bits(off::ModeControl, 0, 3);    // CullMode
     case 15: return d.W(kBlendFlags) >> 31;          // AlphaBlendEnable
     case 16: return bits(kBlendFlags, 30, 1);        // SeparateAlphaBlendEnable
-    case 17: {  // BlendFactor (sub_8263E7C8): ARGB from the RGBA floats
+    case 17: {  // Fallout TU5 BlendFactor (0x827A38E8): ARGB from the RGBA floats.
       const u32 r = byte(d.F(0x28E0)), g = byte(d.F(0x28E4)), b = byte(d.F(0x28E8));
       const u32 a = byte(d.F(0x28EC));
       return (a << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
@@ -785,7 +786,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 22: return bits(kBlendState, 24, 5);        // DestBlendAlpha
     case 23: return bits(kBlendState, 21, 3);        // BlendOpAlpha
     case 24: return bits(off::ColorControl, 3, 1);   // AlphaTestEnable
-    case 25: return byte(d.F(0x2904));               // AlphaRef (sub_8263E768)
+    case 25: return byte(d.F(0x2904));               // Fallout TU5 AlphaRef (0x827A3820).
     case 26: return bits(off::ColorControl, 0, 3);   // AlphaFunc
     case 27: return d.W(kStencilEnable);
     case 28: return bits(off::DepthControl, 7, 1);   // TwoSidedStencilMode
@@ -811,7 +812,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 48: return bits(off::ModeControl, 15, 1);   // MultiSampleAntiAlias
     case 49: return d.W(0x2A00);                     // MultiSampleMask
     case 50: return d.W(kScissorTestEnable);
-    case 51: return std::bit_cast<u32>(d.F(0x2A50) * 0.0625f);  // SlopeScaleDepthBias (flt_82000B58)
+    case 51: return std::bit_cast<u32>(d.F(0x2A50) * 0.0625f);  // SlopeScaleDepthBias.
     case 52: return d.W(0x2A54);                     // DepthBias
     case 53: case 54: case 55: case 56:              // ColorWriteEnable0-3
       return d.W(kColorWriteEnable + (state - 53) * 4);
@@ -839,7 +840,7 @@ u32 GetRenderState(Device d, u32 state) {
     case 96: return bits(kBlendFlags, 20, 3);        // HiZEnable
     case 97: return bits(kBlendFlags, 17, 3);        // HiZWriteEnable
     case 98: return bits(0x29B8, 10, 1);             // LastPixel
-    case 99: return std::bit_cast<u32>(float(d.H(0x296E)) * 0.125f);  // LineWidth (sub_8263E8B8)
+    case 99: return std::bit_cast<u32>(float(d.H(0x296E)) * 0.125f);  // Fallout TU5 LineWidth (0x827A39D0).
     case 100: return bits(kBehaviorFlags2, 0, 1);    // Buffer2Frames
     default:
       if (state >= 60 && state <= 75) {  // Wrap0-15, a nibble each
@@ -873,7 +874,7 @@ u32 GetSamplerState(Device d, u32 s, u32 state) {
     case 12: return (d.B(kZFilter + s) >> 2) & 1;    // SeparateZFilterEnable
     case 13: return d.B(kMinMipLevel + s);
     case 14: return Extract(fetch(5), 3, 2);         // TrilinearThreshold
-    case 15:                                         // AnisotropyBias (sub_8263FBF0): -signed 4 bits / 8
+    case 15:                                         // Fallout TU5 AnisotropyBias (0x827A48E8): -signed 4 bits / 8.
       return std::bit_cast<u32>(-(float(i32(fetch(5) << 23) >> 28) * 0.125f));
     case 16: return u32(i32(fetch(4) << 5) >> 27);   // HGradientExpBias
     case 17: return u32(i32(fetch(4)) >> 27);        // VGradientExpBias
@@ -883,7 +884,7 @@ u32 GetSamplerState(Device d, u32 s, u32 state) {
   }
 }
 
-// D3D::InitializeApiState (0x8264AE50), its first part: each state's getter
+// Fallout TU5 dispatch-table setup: each state's getter
 // and setter go into the device's dispatch tables (the game's inline
 // SetRenderState calls through them, and so reaches the hooked setters), and
 // the state is set to its default; then every sampler's texture is unset.
@@ -914,13 +915,13 @@ void TagResourceFence(Device device, u32 resource, bool read_fence) {
     if (read_fence)
       header[3] = fence;  // ReadFence
   }
-  // Otherwise (a device recording a command buffer) N&B's D3D adds the
+  // While recording a command buffer, the guest adds the
   // resource to the buffer's list, which fences it when the buffer runs; the
   // buffers run on the host (command_buffers.h), so the list is left out.
 }
 
 // void D3DDevice_SetTexture(D3DDevice*, DWORD Sampler, D3DBaseTexture*,
-//     UINT64 PendingMask3) [0x821FE490]. The fetch constant takes the texture's
+//     UINT64 PendingMask3) [Fallout TU5: 0x82220938]. The fetch constant takes the texture's
 // header, keeping the sampler state bits; its mip range is narrowed by the
 // sampler's MaxMipLevel / MinMipLevel.
 void SetTexture(Device device, u32 sampler, u32 texture) {
@@ -965,7 +966,7 @@ void SetTexture(Device device, u32 sampler, u32 texture) {
 }
 
 // void D3DDevice_SetStreamSource(D3DDevice*, UINT StreamNumber, D3DVertexBuffer*,
-//     UINT OffsetInBytes, UINT Stride, UINT64 PendingMask3) [0x821F9550]
+//     UINT OffsetInBytes, UINT Stride, UINT64 PendingMask3) [Fallout TU5: 0x82222580]
 void SetStreamSource(Device device, u32 stream, u32 vertex_buffer, u32 offset, u32 stride) {
   if (!device || stream >= 16)
     return;
@@ -986,7 +987,7 @@ void SetStreamSource(Device device, u32 stream, u32 vertex_buffer, u32 offset, u
     device.Dirty(kPendingStates, 0x80000);
 }
 
-// void D3DDevice_SetIndices(D3DDevice*, D3DIndexBuffer*) [0x821DE438]
+// void D3DDevice_SetIndices(D3DDevice*, D3DIndexBuffer*) [Fallout TU5: 0x822228D8]
 void SetIndices(Device device, u32 index_buffer) {
   if (!device)
     return;
@@ -995,7 +996,7 @@ void SetIndices(Device device, u32 index_buffer) {
   device.SetW(off::IndexBuffer, index_buffer);
 }
 
-// void D3DDevice_SetVertexDeclaration(D3DDevice*, D3DVertexDeclaration*) [0x821D5060]
+// void D3DDevice_SetVertexDeclaration(D3DDevice*, D3DVertexDeclaration*) [Fallout TU5: 0x82214AF8]
 void SetVertexDeclaration(Device device, u32 declaration) {
   if (!device)
     return;
@@ -1003,7 +1004,7 @@ void SetVertexDeclaration(Device device, u32 declaration) {
   device.Dirty(kPendingStates, 0x80000);
 }
 
-// N&B's SetVertexShader/SetPixelShader (0x821F91F0 / 0x821F5810) also bind
+// Fallout TU5's SetVertexShader/SetPixelShader (0x8222C5D0 / 0x8221B778) also bind
 // the shader's microcode and literal constants. The renderer's shaders are
 // records with recompiled code that carry their literals, so only the device
 // slot (and the bound-shader flag) is kept.
@@ -1037,11 +1038,11 @@ bool TilingBoundSurfaces(Device device) {
 void UpdateTilePredicated(Device device) {
   const u8 flags = device.B(off::Flags);
   const bool predicated = !device.W(off::PredicationSet) && !(flags & 0x08) && !(flags & 0x04) &&
-                          !device.B(0x2F93) && TilingBoundSurfaces(device);  // katamari-nx: 0x2FA3->0x2F93
+                          !device.B(kTilePredicationInhibit) && TilingBoundSurfaces(device);
   device.SetB(off::Flags, u8((flags & 0xFE) | (predicated ? 1 : 0)));
 }
 
-// void D3DDevice_SetScissorRect(D3DDevice*, const RECT*) [0x821F2378]: the
+// void D3DDevice_SetScissorRect(D3DDevice*, const RECT*) [Fallout TU5: 0x822159B8]: the
 // window scissor is the rect (while ScissorTestEnable) within the viewport.
 void SetScissorRect(Device device, i32 left, i32 top, i32 right, i32 bottom) {
   if (!device)
@@ -1074,11 +1075,11 @@ void SetScissorRect(Device device, i32 left, i32 top, i32 right, i32 bottom) {
   br = Insert(br, u32(x2), 0, 15);
   device.SetW(off::WindowScissorTL, tl);
   device.SetW(off::WindowScissorBR, br);
-  // SetSurfaceClip (0x821F2470) then writes the clip into the ring only.
+  // SetSurfaceClip then writes the clip into the ring only.
 }
 
 // D3D::SetViewport(D3DDevice*, float X, Y, Width, Height, MinZ, MaxZ)
-// [0x821F2130]: clamped to the bound surface (or the tiling extent), with
+// [Fallout TU5: 0x82215AB0]: clamped to the bound surface (or the tiling extent), with
 // the PA_CL_VPORT values; nothing without a target or depth surface.
 void SetViewport(Device device, float x, float y, float width, float height, float min_z,
                  float max_z) {
@@ -1136,7 +1137,7 @@ void SetViewport(Device device, float x, float y, float width, float height, flo
   device.Dirty(kPendingStates, 0x07E00000);
 }
 
-// void D3DDevice_SetViewport(D3DDevice*, const D3DVIEWPORT9*) [0x821F2048]
+// void D3DDevice_SetViewport(D3DDevice*, const D3DVIEWPORT9*) [Fallout TU5: 0x82215D08]
 void SetViewport(Device device, u32 viewport_va) {
   const auto *v = GuestPtr<const be_u32>(viewport_va);
   if (!v)
@@ -1145,7 +1146,7 @@ void SetViewport(Device device, u32 viewport_va) {
               float(double(u32(v[2]))), float(double(u32(v[3]))), AsFloat(v[4]), AsFloat(v[5]));
 }
 
-// D3D::SetSurfaceInfo(CDevice*, D3DSurface*) [0x822495E8]: RB_SURFACE_INFO and
+// D3D::SetSurfaceInfo(CDevice*, D3DSurface*) [Fallout TU5: 0x82230CA8]: RB_SURFACE_INFO and
 // the MSAA config from the surface; the scissor and viewport reset to it.
 void SetSurfaceInfo(Device device, u32 surface) {
   const auto *s = GuestPtr<const be_u32>(surface);
@@ -1164,7 +1165,7 @@ void SetSurfaceInfo(Device device, u32 surface) {
   SetViewport(device, 0.0f, 0.0f, 65535.0f, 65535.0f, 0.0f, 1.0f);  // unk_820018DC
 }
 
-// void D3DDevice_SetRenderTarget(D3DDevice*, DWORD Index, D3DSurface*) [0x82249298]
+// void D3DDevice_SetRenderTarget(D3DDevice*, DWORD Index, D3DSurface*) [Fallout TU5: 0x82230958]
 void SetRenderTarget(Device device, u32 index, u32 surface) {
   if (!device || index >= 4)
     return;
@@ -1197,7 +1198,7 @@ void SetRenderTarget(Device device, u32 index, u32 surface) {
   device.Dirty(kPendingStates, Bit(37));
 }
 
-// void D3DDevice_SetDepthStencilSurface(D3DDevice*, D3DSurface*) [0x82249678]
+// void D3DDevice_SetDepthStencilSurface(D3DDevice*, D3DSurface*) [Fallout TU5: 0x822325A0]
 void SetDepthStencilSurface(Device device, u32 surface) {
   if (!device)
     return;
@@ -1210,7 +1211,7 @@ void SetDepthStencilSurface(Device device, u32 surface) {
     device.SetW(off::HiControl, hi_control);
     device.SetB(off::Flags2, u8(Insert(device.B(off::Flags2), hi_control, 5, 1)));
     if ((device.B(off::Flags3) & 0x20) && TilingBoundSurfaces(device))
-      device.SetW(off::SurfaceInfo, Insert(device.W(off::SurfaceInfo), device.W(0x336C), 18, 14));  // katamari-nx: 0x337C->0x336C
+      device.SetW(off::SurfaceInfo, Insert(device.W(off::SurfaceInfo), device.W(kTiledSurfacePitch), 18, 14));
     device.Dirty(kPendingStates, Bit(55) | 0x100 | 0x20000);
   } else {
     device.SetW(off::HiControl, device.W(off::HiControl) & ~0xFu);
@@ -1227,7 +1228,7 @@ void SetDepthStencilSurface(Device device, u32 surface) {
   device.Dirty(kPendingStates, 0x800 | 0x20000);
 }
 
-// void D3DDevice_SetPredication(D3DDevice*, DWORD PredicationMask) [0x821F9B60]
+// void D3DDevice_SetPredication(D3DDevice*, DWORD PredicationMask) [Fallout TU5: 0x82204F10]
 void SetPredication(Device device, u32 mask) {
   if (!device)
     return;
@@ -1246,7 +1247,7 @@ void SetPredication(Device device, u32 mask) {
 }
 
 // void D3DDevice_SetCommandBufferPredication(D3DDevice*, DWORD TilePredication,
-//     DWORD RunPredication) [0x8264A430]
+//     DWORD RunPredication)
 void SetCommandBufferPredication(Device device, u32 tile_predication, u32 run_predication) {
   if (!device)
     return;
@@ -1267,7 +1268,7 @@ void SetCommandBufferPredication(Device device, u32 tile_predication, u32 run_pr
   device.SetW(off::RunPredication, run_predication);
 }
 
-// D3D::CleanupGprAllocationSetup (0x826403E8): the state a GPR allocation
+// D3D::CleanupGprAllocationSetup: the state a GPR allocation
 // change invalidates.
 void CleanupGprAllocationSetup(Device device) {
   if (!device)
@@ -1284,7 +1285,7 @@ void CleanupGprAllocationSetup(Device device) {
 }
 
 // void D3DDevice_SetShaderGPRAllocation(D3DDevice*, DWORD Flags,
-//     DWORD VertexShaderCount, DWORD PixelShaderCount) [0x821EFD38]
+//     DWORD VertexShaderCount, DWORD PixelShaderCount)
 void SetShaderGPRAllocation(Device device, u32 flags, u32 vertex_count, u32 pixel_count) {
   if (!device)
     return;
@@ -1305,14 +1306,13 @@ void SetShaderGPRAllocation(Device device, u32 flags, u32 vertex_count, u32 pixe
 }
 
 // void D3DDevice_SetScreenExtentQueryMode(D3DDevice*, D3DSCREENEXTENTQUERYMODE)
-// [0x8264A74C]
 void SetScreenExtentQueryMode(Device device, u32 mode) {
   if (!device)
     return;
   device.SetW(kScreenExtentQueryMode, Insert(device.W(kScreenExtentQueryMode), mode, 12, 2));
 }
 
-// void D3DDevice_UnsetAll(D3DDevice*) [0x8263DDF0]: everything but the
+// void D3DDevice_UnsetAll(D3DDevice*): everything but the
 // device's own (InitializePresentationParameters') surfaces.
 void UnsetAll(Device device) {
   if (!device)
@@ -1334,7 +1334,7 @@ void UnsetAll(Device device) {
     SetTexture(device, sampler, 0);
 }
 
-// D3D::ResetAllState(CDevice*, BOOL) [0x82255C98]: besides the packets that
+// D3D::ResetAllState(CDevice*, BOOL): besides the packets that
 // restore the predication and the screen extent mode, every dirty mask set.
 void ResetAllState(Device device) {
   if (!device)
@@ -1343,7 +1343,7 @@ void ResetAllState(Device device) {
     device.SetPending(word, ~u64(0));
 }
 
-// D3D::InvalidateConstants (0x8263DD70): an invalidate packet, after which
+// D3D::InvalidateConstants: an invalidate packet, after which
 // the constants are not known to be loaded.
 void InvalidateConstants(Device device) {
   if (!device)
@@ -1352,7 +1352,7 @@ void InvalidateConstants(Device device) {
   device.SetB(off::Flags1, device.B(off::Flags1) & 0xFB);
 }
 
-// D3D::InvalidateConstants (0x8264927C): a cache flush packet, then a wait
+// D3D::InvalidateConstants: a cache flush packet, then a wait
 // for the current fence.
 void InvalidateConstantsAndWait(Device device) {
   if (!device)
@@ -1370,8 +1370,7 @@ void InvalidateConstantsAndWait(Device device) {
 namespace {
 
 // Per D3DFORMAT (low 6 bits) its format description; 0xF00 marks a float
-// depth format (word_82005200).
-constexpr u32 kFormatTable = 0x820FA9D0;  // katamari-nx: 0x82005200->0x820FA9D0
+// depth format.
 // The register packets between RB_COPY_CONTROL and RB_COPY_DEST_INFO.
 constexpr u32 kCopyControl = 0x2A18;
 constexpr u32 kCopyDestInfo = 0x2A24;
@@ -1409,7 +1408,7 @@ void DirtyAfterClear(Device d) {
   d.Dirty(kPendingStates, Bit(44));
 }
 
-// D3D::ClearRects (0x821D3D20): the dirty bits of one rect clear.
+// D3D::ClearRects: the dirty bits of one rect clear.
 void DirtyClearRects(Device d) {
   d.Dirty(kPendingFetch, 0x80000000u);
   d.Dirty(kPendingStates, Bit(57) | Bit(56));
@@ -1417,7 +1416,7 @@ void DirtyClearRects(Device d) {
   d.Dirty(kPendingStates, 0x800 | 8);
 }
 
-// D3D::ClearSurface (0x821DBFC8): one color target's clear (or, with target
+// D3D::ClearSurface: one color target's clear (or, with target
 // -1, the depth/stencil one), with the depth/stencil clear while flags have
 // it; tiled, in each tile it covers.
 void ClearSurface(Device d, u32 flags, i32 target, i32 x1, i32 y1, i32 x2, i32 y2) {
@@ -1463,12 +1462,12 @@ void ClearSurface(Device d, u32 flags, i32 target, i32 x1, i32 y1, i32 x2, i32 y
   }
 }
 
-// RB_DEPTH_CLEAR for a resolve's depth/stencil clear (sub_821C9D00): 24-bit
+// RB_DEPTH_CLEAR for a resolve's depth/stencil clear (Fallout TU5: 0x827B3170): 24-bit
 // depth, or float depth in the depth surface's (or the parameters') format.
 void SetDepthClear(Device d, u32 parameters, float z, u32 stencil) {
   bool float_depth;
   if (parameters) {
-    const auto *table = GuestPtr<const be_u16>(kFormatTable);
+    const auto *table = GuestPtr<const be_u16>(d3d::kFormatTable);
     const auto *p = GuestPtr<const be_u32>(parameters);
     float_depth = table && p && (u32(table[p[2] & 0x3F]) & 0xF00) != 0;
   } else {
@@ -1476,8 +1475,8 @@ void SetDepthClear(Device d, u32 parameters, float z, u32 stencil) {
   }
   u32 value, high;
   if (!float_depth) {
-    value = (u32(TruncateToI64(z * 16777215.0f)) << 8) | stencil;  // flt_8219F884
-    high = u32(TruncateToI64(z * 2047.0f));                         // flt_8219F880
+    value = (u32(TruncateToI64(z * 16777215.0f)) << 8) | stencil;  // Fallout TU5: 0x82095D64.
+    high = u32(TruncateToI64(z * 2047.0f));                         // Fallout TU5: 0x82095D60.
   } else {
     const u32 bits = std::bit_cast<u32>(z);
     u32 depth;
@@ -1577,7 +1576,7 @@ void Resolve(Device device, u32 flags, u32 dest_texture, float clear_z, u32 clea
   if (flags & 0x200)
     SetDepthClear(device, parameters, clear_z, clear_stencil);
   if (flags & 0x100)
-    device.Dirty(kPendingMisc, 0xC0);  // SetColorClear (0x8225EB58)
+    device.Dirty(kPendingMisc, 0xC0);  // SetColorClear.
   FlushStatePackets(device);
   device.SetB(off::Flags2, device.B(off::Flags2) & 0xF7);
   if (flags & 0x200) {
@@ -1615,11 +1614,12 @@ void Resolve(Device device, u32 flags, u32 dest_texture, float clear_z, u32 clea
 namespace {
 
 constexpr u32 kExportAddress = 0x2898;       // [Index]: the stream's GPU address
-constexpr u32 kExportCount = 0x34A8;         // BeginExports not yet ended (katamari-nx: 0x34C0->0x34A8)
-constexpr u32 kExportNanVertexDone = 0x34AC;  // katamari-nx: 0x34C4->0x34AC
-constexpr u32 kExportFlags = 0x34B0;  // katamari-nx: 0x34C8->0x34B0
-// N&B's switches for the two GPU workarounds below (dword_82E1A9E4/9E8). katamari-nx: XDK 2.0.5632 has no memexport
-// (no BeginExport / EndExport, the export hooks are not registered), so no such words: 0 = not set.
+// The native export helpers are unregistered in Fallout TU5. These offsets
+// belong to the retained implementation and need validation before use.
+constexpr u32 kExportCount = 0x34A8;
+constexpr u32 kExportNanVertexDone = 0x34AC;
+constexpr u32 kExportFlags = 0x34B0;
+// No guest addresses are configured for the two optional export workarounds.
 constexpr u32 kSkipExportNanVertex = 0;
 constexpr u32 kSkipExport512Pixels = 0;
 
@@ -1630,7 +1630,7 @@ u32 GuestWord(u32 va) {
   return p ? u32(*p) : 0;
 }
 
-// DoBeginExportNanVertex (0x82646A30): a draw of one NaN vertex, from its own
+// DoBeginExportNanVertex: a draw of one NaN vertex, from its own
 // shaders and state.
 void ExportNanVertex(Device d) {
   if (GuestWord(kSkipExportNanVertex))
@@ -1638,7 +1638,7 @@ void ExportNanVertex(Device d) {
   d.Dirty(kPendingStates, 0x80000 | Bit(41) | Bit(40) | Bit(39) | 8);
 }
 
-// DoEndExport512Pixels (0x82646B88): a 512-pixel draw, from its own shaders
+// DoEndExport512Pixels: a 512-pixel draw, from its own shaders
 // and state.
 void Export512Pixels(Device d) {
   if (GuestWord(kSkipExport512Pixels))
@@ -1682,7 +1682,7 @@ void BeginExport(Device device, u32 index, u32 resource, u32 flags) {
   device.SetW(kExportCount, device.W(kExportCount) + 1);
 }
 
-// The written range's cache invalidation (InvalidateCaches 0x8223A760) goes
+// The written range's cache invalidation (InvalidateCaches) goes
 // into the ring.
 void EndExport(Device device, u32 index, u32 resource, u32 flags) {
   if (!device || index > 51)

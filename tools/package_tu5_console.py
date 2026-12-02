@@ -66,6 +66,10 @@ def write_profiles(game):
         'fnv_heap_code_noop = true\n'
         'fnv_deko3d_expand_bgra_vertices = true\n'
         'banjo_renut_game_gamma = true\n'
+        '# Filtrado de texturas: 0 = valor del juego; 1, 2, 4, 8 o 16 = limite. Reinicia tras cambiarlo.\n'
+        'banjo_renut_anisotropy_cap = 0\n'
+        'four_core_mode = true\n'
+        'banjo_forwarder_program_id = "05FCBEFDFED8D000"\n'
         'log_level = "info"\n'
         'banjo_cpu_profiler = false\n'
         'banjo_show_fps = false\n'
@@ -74,7 +78,29 @@ def write_profiles(game):
         'masseffect_io_ranges_mb = 0\n'
         'nfsmw_captura_cada_s = 0\n'
     )
-    (game / "renut.toml").write_text(settings, encoding="utf-8")
+    (game / "fnv.toml").write_text(settings, encoding="utf-8")
+    (game / "fnv_smaa.toml").write_text(
+        settings
+        + 'banjo_renut_smaa = true\n'
+        + 'banjo_renut_smaa_after_ps = "6CCC50CFFD132933"\n'
+        + 'banjo_renut_smaa_quality = 1\n',
+        encoding="utf-8",
+    )
+    (game / "fnv_io_trace.toml").write_text(
+        settings
+        + 'masseffect_io_trace_record = true\n'
+        + 'masseffect_io_trace_record_s = 300\n'
+        + 'masseffect_io_trace_markers = "falloutnv.esm,textures.bsa,meshes.bsa,sound.bsa"\n',
+        encoding="utf-8",
+    )
+    (game / "fnv_io_preload.toml").write_text(
+        settings
+        + 'masseffect_io_preload = true\n'
+        + 'masseffect_io_preload_mb = 16\n'
+        + 'masseffect_io_preload_coalesce_kb = 256\n'
+        + 'masseffect_io_preload_opens = 0\n',
+        encoding="utf-8",
+    )
     (game / "renut_play.toml").write_text(
         settings + "banjo_renut_draw_counts = false\n",
         encoding="utf-8",
@@ -93,7 +119,7 @@ def write_readme(output, validation):
     (output / "LEEME.md").write_text(
         "# FNV-NX TU5 0.0.5.3 — prueba local de Switch\n\n"
         "Copia el contenido de `SD` a la raíz de la tarjeta. En Atmosphère, mantén R al abrir un juego "
-        "para iniciar el menú homebrew en modo aplicación. Abre `switch/fnv-nx/renut.nro`. "
+        "para iniciar el menú homebrew en modo aplicación. Abre `switch/fnv-nx/fnv.nro`. "
         "Conserva una copia de tu instalación anterior si ya tienes una.\n\n"
         "Reserva al menos 11 GB libres en la SD para la copia y para que el port instale los seis DLC al iniciar. "
         "Esta carpeta contiene los datos locales del juego y el TU5.\n\n"
@@ -102,15 +128,19 @@ def write_readme(output, validation):
         f"Estado de la prueba en Ryujinx: {validation} La prueba en consola física queda pendiente.\n\n"
         "Comprueba en consola la detección de DLC y prueba Nueva partida. Anota cuánto tarda la transición "
         "al tutorial tras omitir la cinemática y guarda los logs y capturas de `switch/fnv-nx`.\n\n"
-        "El NRO lee `renut.toml`. Para cambiar de perfil, guarda tu `renut.toml` y copia el perfil elegido "
+        "El NRO lee `fnv.toml`. Para cambiar de perfil, guarda tu `fnv.toml` y copia el perfil elegido "
         "con ese nombre. Los perfiles desactivan las capturas automáticas. "
         "`renut_play.toml` desactiva además los contadores detallados del renderizado. "
         "`renut_ab.toml` ejecuta el control "
         "A/B 10 de 30 segundos por mitad.\n\n"
-        "Para evaluar el bloqueo después de la cinemática, prueba `renut_gpu_test.toml` como `renut.toml`. "
+        "`fnv_smaa.toml` activa SMAA medio antes del HUD. Para comparar I/O, prueba primero "
+        "`fnv_io_trace.toml` desde el arranque hasta Goodsprings para generar `cache/startup_reads.bin`. "
+        "Repite el recorrido con `fnv_io_preload.toml` y compara tiempos de carga, lecturas lentas y "
+        "contadores de precarga.\n\n"
+        "Para evaluar el bloqueo después de la cinemática, prueba `renut_gpu_test.toml` como `fnv.toml`. "
         "Usa el mismo NRO y el mismo acceso a disco que el perfil normal, con envíos de GPU más pequeños. "
         "Guarda `deko3d.log` y `logs/` de cada prueba.\n\n"
-        "Para capturar un perfil de CPU, usa `banjo_cpu_profiler = true` en `renut.toml`. El ELF, el mapa "
+        "Para capturar un perfil de CPU, usa `banjo_cpu_profiler = true` en `fnv.toml`. El ELF, el mapa "
         "y las fuentes de esta build están en `symbols/`, fuera de la SD.\n",
         encoding="utf-8",
     )
@@ -170,7 +200,7 @@ def main():
     symbols = output / "symbols"
     (game / "dlc").mkdir(parents=True)
     symbols.mkdir()
-    shutil.copy2(build / "renut.nro", game)
+    shutil.copy2(build / "renut.nro", game / "fnv.nro")
     shutil.copytree(game_root, game / "game_root")
     shutil.copytree(data / "update", game / "update")
     for package in packages:
@@ -180,7 +210,7 @@ def main():
     shutil.copy2(build / "renut", symbols / "renut.elf")
     shutil.copy2(build / "renut.map", symbols)
     archive_sources(tree, symbols / "source.zip")
-    verified_files = [game / "renut.nro", symbols / "renut.elf", symbols / "renut.map", symbols / "source.zip"]
+    verified_files = [game / "fnv.nro", symbols / "renut.elf", symbols / "renut.map", symbols / "source.zip"]
     if args.include_cache:
         verified_files.append(game / cache.name)
         shutil.copy2(cache, game)

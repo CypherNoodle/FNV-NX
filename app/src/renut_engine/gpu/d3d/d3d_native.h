@@ -77,9 +77,9 @@ constexpr uint64_t TouchBits(u32 offset, u32 size) {
 // Such a write sets the field's dirty tag too (m_Pending words 2-4, D3DTAGCOLLECTION), or the GPU would never get the
 // new state: the tags pending at an op (and those cleared before it, TouchTags) count as marks. A fetch constant's tag
 // (word 3, bit 31 - n) is its chunks, its texture word and the stream words; any other tag the render state's chunks: the
-// bool and integer constants and the register packets (0x2780-0x2A7F) and the private render state (0x2E00-0x2EFF; on
-// title update 3 0x2E04-0x2F07, its CDevice 4 bytes longer from 0x2AC0 and 8 from 0x2E30).
-constexpr uint64_t kStateTagChunks = TouchBits(0x2780, 0x300) | TouchBits(0x2DF4, 0x108);  // katamari-nx: 0x2E00->0x2DF4
+// bool and integer constants and the register packets (0x2780-0x2A7F) and the private render state
+// through Fallout TU5's last HighPrecisionBlend word at 0x2FB8.
+constexpr uint64_t kStateTagChunks = TouchBits(0x2780, 0x300) | TouchBits(0x2DF4, 0x2FBC - 0x2DF4);
 struct FetchTagTable {
   uint64_t chunks[32];
 };
@@ -90,8 +90,14 @@ constexpr FetchTagTable MakeFetchTagTable() {
     // The texture word of a texture fetch constant (0x3108 + 4n on title update 3; 0x3100 on the base), and the stream
     // words and strides (0x30B4-0x3107; 0x30AC-0x30FF):
     // any fetch constant may hold vertex fetches (SetVertexFetchConstant's slot (0x5F - register) / 3).
-    if (n < d3d::kTextureFetchSlots)
+    if (n < d3d::kTextureFetchSlots) {
       t.chunks[n] |= TouchBits(d3d::kDeviceOffsetTextures + n * 4, 4);
+      // TU5's setters can update the private sampler byte along with the fetch constant.
+      t.chunks[n] |= TouchBit(d3d::kDeviceOffsetMaxAnisotropy + n) |
+                     TouchBit(d3d::kDeviceOffsetMaxMipLevel + n) |
+                     TouchBit(d3d::kDeviceOffsetMinMipLevel + n) |
+                     TouchBit(d3d::kDeviceOffsetZFilter + n);
+    }
     t.chunks[n] |= TouchBits(d3d::kDeviceOffsetStreamSources, d3d::kDeviceOffsetTextures - d3d::kDeviceOffsetStreamSources);
   }
   return t;

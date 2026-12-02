@@ -128,12 +128,10 @@ in Alice (−0x40).
    threshold/counter fields (0x35EC/0x35E8 → 0x35AC/0x35A8, and the Swap count 0x41C8 → 0x4188), and `−0x66` for
    two sampler bytes in SetTexture. These are candidates, not a complete table: each site still has to be checked
    with a getter and with a PC capture before a renderer hook uses it.
-3. Find FNV's render/sampler state dispatch tables (the base's `tools/renut_state_tables.py` needs a reference game's
-   tables) and the D3D private-field getters. **Done**: with Alice's tables as reference (render `0x832E0318` x101,
-   sampler `0x832E07D8` x20) and a new `--ref-*` option added to the tool, the scan found FNV's render table at
-   **`0x8302F3D0`** (101 records, all 101 paired by default) and sampler table at **`0x8302F890`** (20 records, all
-   20 paired). 242 getter/setter lines are in `out/renut_map/state_tables.txt` (gitignored). The getters/setters still
-   have to be checked against their bodies before a hook uses them.
+3. Find FNV's render and sampler state dispatch tables and private-field getters. Fallout TU5's render table is
+   **`0x8303F7E0`** (101 records) and its sampler table is **`0x8303FCA0`** (20 records). The guest initializer
+   at `0x827A8BC0` reads the render table, and the TU5 image matches all 182 registered render-state hooks and
+   40 sampler-state hooks at their respective indices.
 4. Extract FNV's shader containers from `default.xex` and the BSAs (`tools/renut_shader_dump.py`). **Done for the
    XEX and `Data/Shaders/shaderpackage.sdp`**: the tool found 0 containers in the XEX but 405 vertex and 384 pixel
    containers in the sdp (614 unique after dedup) in `out/renut_shader_dump` (gitignored). A `--data` option was added
@@ -281,3 +279,22 @@ An isolated Windows test exercises the production wait function
 with progress before the wait, progress after waiter registration,
 the fallback timeout and renderer shutdown. All four cases pass.
 The TU5 writer scan also preserves the default Banjo-mode results.
+
+
+### TU5 character confirmation and the HUD, 1 December 2026
+
+On hardware the 276-entry shader cache was loaded. The last full reporting
+window before character confirmation recorded 16.27 game FPS. The autosave
+header was created. Five watchdog dumps show frame 5857 stationary for
+1.1 through 9.2 seconds. The first-room ELF resolves the main thread to
+MaybeYield inside guest 8279A5D0. The caller 8224B360 polls the difference
+between the current fence tag and the completion word; 827A6170 calls that
+wait at 827A62BC while accessing a resource. Audio continued to run.
+
+The deko3d test hook handles that one resource-access call. It flushes
+deferred data, retires already submitted slots and submits and waits for
+the current list before returning to the resource owner. Other call sites
+use the original. A pending current tag when r7 prohibits kicking, or when
+the device is already kicking, stays on the guest path. The patch writes
+no synthetic completion to guest memory. The target is verified in the
+linked disassembly of 827A6170. Physical HUD validation remains pending.

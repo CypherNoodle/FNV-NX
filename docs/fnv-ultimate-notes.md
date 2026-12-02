@@ -537,3 +537,167 @@ recorded 25 differences that did not recur on retry. Of 91,907,210
 calls that could not be compared through return, 91,907,090 stopped
 at matching stores before the comparison ended. The CPU batch is
 still isolated from the Switch build.
+
+## Native fence retest after skipping the intro (2026-11-30)
+
+The console log identifies Switch build 82fde7e044, TU5 0.0.5.3 and
+198 indexed DKSH cache records. With first-room tracing off, the
+test reproduced the black screen. At 14:01:13.658 the renderer sent
+its first 128-draw split (219 GPFIFO entries). The first two-second
+fence warning followed at 14:01:15.679, before the depth resolve at
+14:01:26.383 and first read of its separate copy at 14:01:26.486.
+Later fences repeatedly waited at least 16 seconds. The worst
+reported interval had 0.02 game FPS and 10,722.91 ms of GPU time
+per completed timed interval. Another zero-FPS window had just one
+SD read taking 4.5 ms. No UAM compiles or blocking cache waits were
+reported in these windows.
+
+The missing optional Fallout INTRO Vsk.bik lookup also occurs in
+the Ryujinx trace that reached name entry. The native timing places
+the stall in the initial room submissions after skipping the movie.
+The first 16 draws in the reference Ryujinx trace use two shader
+pairs and target the same 1280x720 color and depth surfaces logged
+on Switch. A native trace is needed to attribute the wait to a
+specific draw group or an earlier operation queued with it.
+
+The follow-up overlay enables first-room tracing on the same NRO.
+Its TOML parses identically to the default except for the trace flag,
+so the change is confined to recording and synchronizing groups of
+16 draws during the first HDR frame. This profile changes submission
+timing and is for diagnosis. Native results are pending.
+
+### First-room trace on hardware
+
+The 17:13 console run loaded Switch build 82fde7e044 and traced room
+frame 1133. All 31 logged 16-draw submissions signalled. Their waits
+totalled 35.65 s with a median of 146.4 ms and a maximum of 6,638.4 ms.
+Several batches with vertex shader 55450C and pixel shaders A445FD
+or 844BAE took seconds, with other batches using the same shaders
+completing much faster. For example, lists 1227 and 1229 used the same
+shader pair with comparable index counts and took 6,435.5 and 35.9 ms.
+The trace also records 15 draws after the final timed 16-draw batch.
+
+The console continued processing frames at 0.02 to 0.04 FPS. The
+queue reported an error at 17:16:08.570. The crash stack in the
+matching ELF leads from PresentLocked through acquireTexture to
+dkQueueAcquireImage. That is where the queue error surfaced in
+presentation. The log does not identify the first faulty command.
+
+The next hardware comparison uses the same NRO and trace profile
+with the anisotropy cap set to 4x. The baseline used the game's 8x
+filtering for 245 samplers. The control tests whether lowering
+texture sampling cost reduces the fence delays. Its result is
+pending, and image quality may differ.
+
+### Native 4x filtering comparison
+
+The 17:22 run used the same build and set the anisotropy cap to 4x.
+The sampler summary still counts the guest's requested 8x values.
+The cap is applied to the host sampler descriptor after those
+counters are recorded.
+
+All 511 draw descriptions match the prior native trace. Across
+the same 31 batches, total fence waits went from 35,646.9 ms to
+35,262.9 ms (1.08% lower), and the peak went from 6,638.4 ms to
+6,575.8 ms. Paired batch timings have a correlation of 0.999996.
+The game still reported 0.03 FPS and never opened the keyboard.
+No crash report was captured in this run.
+
+The next control restores the game's default anisotropy and changes
+only the hardware depth-culling flag (Zcull) relative to the original
+trace. The same NRO and depth-testing configuration are used.
+
+### Zcull-off hardware comparison
+
+The 17:29 run reported Zcull off, with the game's filtering. The
+same 31 first-room fences completed in 35,329.8 ms total and the
+longest took 6,575.8 ms. Later intervals measured 0.02 to 0.05 FPS.
+At 17:33:35.396 the queue reported an error, with no usable fault
+address in the driver report. The crash had the same swapchain
+acquisition stack as the initial trace.
+
+Two opt-in trace settings permit one draw per submission and a
+trace continuing into following frames. Their defaults preserve
+the previous one-frame, 16-draw trace when tracing is enabled.
+The narrow submissions serialize rendering and change timing.
+The purpose is to associate the delay with a smaller amount of
+GPU work and record the following room frame.
+
+### Plume presentation and UAM cache audit
+
+The native crash points to dkQueueAcquireImage. PresentLocked
+reported the deko3d device loss but discarded the return value
+before acquiring a swapchain image. It now returns when the
+deko3d queue is already lost, and checks again after any staged
+present finishes. This handles the secondary abort without
+repairing the GPU queue or the stall that preceded it.
+
+All 198 DKSH records in the distributed cache passed the container
+check. The archived GLSL matches cached default entries for vertex
+shader 55450CAF0312902C (2,304 bytes DKSH) and fragment shaders
+A445FD7CDD438E57 (207,360 bytes DKSH) and 844BAE2F60C5E50D
+(549,632 bytes DKSH). Both large fragment sources use a loop over
+Xenos control-flow cases. The logs reported no live UAM compiles
+during the stall. The cache identifies the default programs;
+the variant log is needed to check the specialization alongside
+the narrow draw trace. The compiled size alone does not identify
+the cause of the native slowdown.
+
+Decoding the three default programs from the distributed DKSH
+cache showed 176 instructions and no scratch operations for the
+vertex shader. The two fragment shaders use 255 registers each:
+19,400 / 51,484 static instructions, of which 14,252 / 42,406
+are scratch loads and stores. These counts are static and do
+not measure which paths the hardware ran.
+
+The guest bytecode for the two fragments has a predicated skip
+around a straight-line loop body and one predicated back edge
+(9 to 6 and 14 to 10). The recompiler rejects backward jumps
+in the structured path, so each full fragment fell back to a
+program-counter dispatch loop. Preserving those finite-control
+loop shapes in the translation is a candidate for reducing
+register spills. Shader semantics and the hardware stall still
+need verification before replacing the cached fragments.
+
+### Switch lighting shader build, 30 November 2026
+
+XenosRecomp now recognizes a forward conditional guarding a straight-line EXEC
+body with a predicated back edge to the first EXEC. It emits a guarded do/while
+and retains the existing fallback for unsupported control flow. Two observed
+first-room fragment programs were regenerated. The other 617 entries in the
+embedded table were compared with the previous table and match.
+
+| Fragment | Maxwell instructions, before / after | Registers | Scratch loads and stores |
+| --- | ---: | ---: | ---: |
+| A445FD7CDD438E57 | 19,400 / 507 | 255 / 35 | 14,252 / 0 |
+| 844BAE2F60C5E50D | 51,484 / 670 | 255 / 39 | 42,406 / 0 |
+
+A desktop OpenGL comparison of the old and new GLSL tested 12,800 pixels,
+including four specialization states per shader. Discard masks agreed and
+the maximum absolute channel error was 1.1920928955078125e-7.
+The local TU5 package contains the verified embedded table and 234 DKSH
+cache entries. NRO SHA-256:
+`99bd355be3740569df0423ad083fadaabfdbe891cbb4fa3272a06b4f4f2efaac`.
+
+The initial instrumented Ryujinx run loaded all 234 cache entries and opened
+FNVIntro.bik. Ryujinx then terminated with a host stack overflow while its
+invalid-memory handler recursively tried to read a guest thread name.
+That run did not validate the first room. Console FPS and queue stability
+require a new hardware measurement.
+
+Repeating the embedded NRO test without RenderDoc produced the same host
+thread-name stack overflow near video open. In a separate control run the
+archived first-room executable played the video and accepted the skip.
+For the native test, the SD folder pairs that executable (SHA-256
+`c56415e81b7193c0143668832d796734f06674b0c58e3e2d8c1d4ff5a3e8913a`)
+with the new v1 GLSL package beside it and the 234-record DKSH cache.
+The loader gives the external v1 table priority. The embedded executable
+and its symbols are archived separately. Both executables and both shader
+artifacts remain available for diagnosis.
+
+Run 025 missed the down press and was excluded. For run 026, the input
+script held Down for 0.4 s at 111 s. The highlighted “Nueva” row and the
+“¿Comenzar una partida nueva?” prompt were both observed. The skip led to
+the in-game Classic Pack inventory notification.
+
+Run 026 rendered Doc Mitchell seated in the room after the video skip. The guest then requested the Switch name keyboard (XamShowKeyboardUI). The emulator displayed 23.60 FPS in one observed room frame. This is a single emulator sample. Native performance and keyboard background correctness remain unverified.

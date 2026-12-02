@@ -102,7 +102,13 @@ REXCVAR_DEFINE_INT32(banjo_renut_diag_draw_log_until_s, 0, "Banjo/Renut",
 REXCVAR_DEFINE_INT32(banjo_renut_diag_draw_log_every, 6, "Banjo/Renut",
                      "Diagnostic: the draw log's window takes one frame in this many");
 REXCVAR_DEFINE_BOOL(fnv_deko3d_trace_first_room, false, "FNV/Diagnostics",
-                    "Trace the first HDR room frame and check each 16-draw list's GPU fence before continuing.");
+                    "Trace the first HDR room draws and wait for each traced submission's GPU fence.");
+REXCVAR_DEFINE_INT32(fnv_deko3d_trace_room_frames, 1, "FNV/Diagnostics",
+                     "Number of consecutive frames to trace starting at the first HDR room frame.")
+    .range(1, 4);
+REXCVAR_DEFINE_INT32(fnv_deko3d_trace_room_draws, 16, "FNV/Diagnostics",
+                     "Maximum draws per traced submission in the first HDR room.")
+    .range(1, 128);
 // katamari-nx (2026-11-24): ComputeViewportSlow's tile rule (the collection screen's columns 2 and 4).
 REXCVAR_DEFINE_BOOL(banjo_renut_tile_screen_viewports, true, "Banjo/Renut",
                     "Renut's renderer, predicated tiling: a draw predicated to one tile whose viewport overlaps that "
@@ -119,7 +125,9 @@ REXCVAR_DEFINE_STRING(banjo_renut_diag_blend_skip_exclude, "", "Banjo/Renut",
 
 #if defined(FNV_RENUT_RENDERER)
 // The largest R32 scene-depth resolve of the frame, used to seed the post-composite depth target before the hair draw.
-static renut::gpu::HostTexture *g_fnv_scene_depth_resolve = nullptr;
+static uint32_t g_fnv_scene_depth_resolve_va = 0;
+static int32_t g_fnv_scene_depth_resolved_rows = 0;
+static uint64_t g_fnv_scene_depth_resolve_signature = 0;
 static uint64_t g_fnv_scene_depth_resolve_frame = 0;
 #endif
 
@@ -1040,6 +1048,7 @@ std::vector<u32> g_indices;  // scratch for index reads
 
 // SetTilesLocked / SetReplayPredicationLocked.
 std::vector<ClearRect> g_tiles;
+uint64_t g_tile_layout_revision = 0;
 u32 g_replay_predication = ~0u;
 
 // A vertex stream as a draw reads it: guest vertices through a host layout.
@@ -2218,23 +2227,44 @@ struct Targets {
 };
 
 #if defined(FNV_RENUT_RENDERER)
-// The face/hair shader also appears in earlier frames. Seed the current frame's post-composite depth once, from the
-// largest scene depth resolve seen so far, before the first draw that uses it. Both the full draw path and the fast
-// path call this after their targets are known.
-static void FnvHandoffSceneDepthLocked(const Targets &targets, const ShaderRecord *ps) {
-  static uint64_t handoff_frame = UINT64_MAX;
-  if (!ps || ps->hash != 0x55A3AF77DD65ABE1ull)
+// The capture shows the 720-line scene feeding a 736-line padded post-composite depth target.
+// Restore it before the first depth-tested draw in the HDR transparency pass.
+bool MaterialiseLocked(HostTexture &d, bool words);
+
+static void FnvHandoffSceneDepthLocked(const Targets &targets, const ShaderRecord *ps, u32 depth_control,
+                                       uint32_t vertex_count) {
+  if (!(depth_control & 2) || !targets.depth || !targets.color_count ||
+      targets.depth->width != 1280 || targets.depth->height != 736 ||
+      targets.depth->samples != plume::RenderSampleCount::COUNT_1)
     return;
-  if (!g_fnv_scene_depth_resolve || g_fnv_scene_depth_resolve_frame != TextureFrameLocked())
-    return;
-  if (!targets.depth || !targets.color_count)
+  const HostSurface &color = *targets.colors[0];
+  const bool transparency_target =
+      color.width == 1280 && color.height == 736 && color.format == plume::RenderFormat::R16G16B16A16_FLOAT;
+  if (!transparency_target && (!ps || ps->hash != 0x55A3AF77DD65ABE1ull))
     return;
   const uint64_t frame = TextureFrameLocked();
-  if (handoff_frame == frame)
+  static uint64_t handoff_frame = UINT64_MAX;
+  if (handoff_frame == frame || g_fnv_scene_depth_resolve_frame != frame || g_fnv_scene_depth_resolved_rows != 720)
+    return;
+  HostTexture *source = FindHostTextureLocked(g_fnv_scene_depth_resolve_va);
+  if (!source || source->host_format != kDepthResolveFormat ||
+      source->resolve_signature != g_fnv_scene_depth_resolve_signature || source->depth_skipped ||
+      source->scale != targets.depth->scale)
+    return;
+  if ((source->handed_from || source->held_current) && !MaterialiseLocked(*source, source->words_current)) {
+    g_fnv_scene_depth_resolve_va = 0;
+    return;
+  }
+  // The six-vertex depth initialization draw uses NEVER. At this point the
+  // target can still hold nearer depths from the previous camera view.
+  const bool initializing = transparency_target && vertex_count == 6 && (depth_control & 0x70) == 0;
+  if (!FnvSceneDepthHandoffLocked(source, targets.depth, initializing))
     return;
   handoff_frame = frame;
-  if (!FnvSceneDepthHandoffLocked(g_fnv_scene_depth_resolve, targets.depth))
-    return;
+  static uint32_t logged = 0;
+  if (LogLimited(logged, 4))
+    RGPU_INFO("[fnv scene depth] restored {:08X} into {:08X} before the transparency draw, frame {}",
+              source->guest_va, targets.depth->guest_va, frame);
   g_bound.framebuffer = nullptr;
   g_bound.pipeline = nullptr;
   g_bound.layout = false;
@@ -10270,7 +10300,22 @@ void SetTilesLocked(const ClearRect *rects, u32 count) {
       line += fmt::format(" ({},{} - {},{})", rects[i].x1, rects[i].y1, rects[i].x2, rects[i].y2);
     RGPU_INFO("[tilelog] tiles {}:{}", count, line);
   }
-  g_tiles.assign(rects, rects + (rects ? count : 0));
+  if (!rects || !count) {
+    if (!g_tiles.empty()) {
+      g_tiles.clear();
+      ++g_tile_layout_revision;
+    }
+    return;
+  }
+  if (g_tiles.size() == count &&
+      std::equal(g_tiles.begin(), g_tiles.end(), rects, [](const ClearRect &a, const ClearRect &b) {
+        return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2;
+      })) {
+    return;
+  }
+  g_tiles.assign(rects, rects + count);
+  // The scissor may change even when another pass uses the same tile count.
+  ++g_tile_layout_revision;
 }
 
 u32 SetReplayPredicationLocked(u32 mask) {
@@ -10344,7 +10389,10 @@ bool DrawLogFrameLocked(uint64_t frame) {
 uint64_t g_fnv_first_room_frame = UINT64_MAX;
 
 bool FnvRoomTraceLocked() {
-  return g_fnv_first_room_frame != UINT64_MAX && g_fnv_first_room_frame == TextureFrameLocked();
+  if (g_fnv_first_room_frame == UINT64_MAX)
+    return false;
+  static const auto frames = uint64_t(REXCVAR_GET(fnv_deko3d_trace_room_frames));
+  return TextureFrameLocked() - g_fnv_first_room_frame < frames;
 }
 
 void DrawLog(const DrawCall &call, const Geometry &geometry, const ShaderRecord *vs, const ShaderRecord *ps,
@@ -10600,7 +10648,7 @@ struct ViewportReuse {
   uint64_t seq = 0;
 
   u32 width = 0, height = 0, guest_width = 0, guest_height = 0, scale = 0, predication = 0;
-  size_t tiles = 0;
+  uint64_t tile_layout_revision = 0;
   ViewportState viewport;
 };
 ViewportReuse g_viewport_reuse;
@@ -10821,7 +10869,7 @@ struct FastState {
   uint64_t surface_epoch = 0;
   uint64_t sasrt_write_seq = 0;  // sasrt-nx (2026-10-29): g_surface_write_seq after the last draw (the EDRAM depth restore)
   ViewportState viewport;
-  size_t viewport_tiles = 0;
+  uint64_t viewport_tile_layout_revision = 0;
   u32 viewport_predication = 0;
   bool depth_only = false;
   u32 alpha_test_func = 7;
@@ -10962,7 +11010,8 @@ struct alignas(64) HostPacket {
   // Line 1: the answers' scalars.
   const ShaderCacheEntry *vs_entry = nullptr, *ps_entry = nullptr;
   uint64_t surface_epoch = 0, rs_epoch = 0;
-  u32 viewport_tiles = 0, viewport_predication = 0;
+  uint64_t viewport_tile_layout_revision = 0;
+  u32 viewport_predication = 0;
   u32 texture_mask = 0, alpha_test_func = 7;
   float alpha_threshold = 0.0f;
   bool declaration_from_va = false, depth_only = false;
@@ -11669,7 +11718,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   plume::RenderShader *draw_host_ps = depth_only ? nullptr : host_ps;
 #if defined(FNV_RENUT_RENDERER)
   // The fast path returns before DrawStateLocked, so the FNV depth handoff must happen here too.
-  FnvHandoffSceneDepthLocked(targets, device_ps);
+  FnvHandoffSceneDepthLocked(targets, device_ps, u32(device.dev().m_ControlPacket.DepthControl), call.count);
 #endif
   {
     static const bool shadow_census = REXCVAR_GET(banjo_renut_diag_shadow_census);  // banjo-nx (2026-10-27)
@@ -12006,11 +12055,11 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
 
   // The viewport.
   const bool viewport_inputs = (fields & (kFieldViewPackets | kField29C0 | kFieldPredication)) ||
-                               f.viewport_tiles != g_tiles.size() ||
+                               f.viewport_tile_layout_revision != g_tile_layout_revision ||
                                f.viewport_predication != g_replay_predication || targets_changed;
   if (viewport_inputs || verify) {
     // banjo-nx (2026-10-28, host packets): the packet's, for the same state, targets, tiles and predication.
-    const bool from_packet = pk_targets && !verify && pk->viewport_tiles == u32(g_tiles.size()) &&
+    const bool from_packet = pk_targets && !verify && pk->viewport_tile_layout_revision == g_tile_layout_revision &&
                              pk->viewport_predication == g_replay_predication;
     const ViewportState viewport = from_packet ? pk->viewport : ComputeViewport(device, targets);
     if (!viewport_inputs && std::memcmp(&viewport, &f.viewport, sizeof(viewport)) != 0) {
@@ -12019,7 +12068,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
         RGPU_WARN("banjo_renut_fast_draw_verify: the kept viewport differs from the one computed");
     }
     f.viewport = viewport;
-    f.viewport_tiles = g_tiles.size();
+    f.viewport_tile_layout_revision = g_tile_layout_revision;
     f.viewport_predication = g_replay_predication;
     SetShared(sc, sc.screen_space, u32(viewport.screen_space ? 1 : 0));
     SetShared(sc, sc.screen_scale, viewport.screen_scale);
@@ -12557,7 +12606,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   if (pk_slot) {
     const bool current = pk_slot->key == chain.packet_key && pk_slot->epoch == g_packet_epoch &&
                          pk_slot->surface_epoch == SurfaceEpochLocked() &&
-                         pk_slot->viewport_tiles == u32(g_tiles.size()) &&
+                         pk_slot->viewport_tile_layout_revision == g_tile_layout_revision &&
                          pk_slot->viewport_predication == g_replay_predication;
     if (!current) {
       HostPacket &e = *pk_slot;
@@ -12573,7 +12622,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
       e.ps_entry = device_ps ? device_ps->entry : nullptr;
       e.surface_epoch = SurfaceEpochLocked();
       e.rs_epoch = f.rs_epoch;
-      e.viewport_tiles = u32(g_tiles.size());
+      e.viewport_tile_layout_revision = g_tile_layout_revision;
       e.viewport_predication = g_replay_predication;
       e.texture_mask = texture_mask;
       e.alpha_test_func = alpha_test_func;
@@ -12645,7 +12694,7 @@ void StoreFastStateLocked(const DrawCall &call, ShaderRecord *vs, ShaderRecord *
   f.surface_epoch = SurfaceEpochLocked();
   f.sasrt_write_seq = g_surface_write_seq;  // sasrt-nx (2026-10-29): the EDRAM depth restore (FastDrawLocked)
   f.viewport = viewport;
-  f.viewport_tiles = g_tiles.size();
+  f.viewport_tile_layout_revision = g_tile_layout_revision;
   f.viewport_predication = g_replay_predication;
   f.depth_only = depth_only;
   f.alpha_test_func = alpha_test_func;
@@ -13951,7 +14000,11 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   // sasrt-nx (2026-11-09 night, sasrt_memory_governor; port 58): at 48 MB (3 chunks) while memory is low (SASRT's
   // load frames grew the rings to 160-240 MB in its docked crashes); a frame split is submitted, the same pixels.
   static const uint32_t split_draws = IsDeko3D() ? uint32_t(REXCVAR_GET(fnv_deko3d_split_draws)) : 0;
-  const uint32_t list_limit = FnvRoomTraceLocked() ? 16 : split_draws;
+  uint32_t list_limit = split_draws;
+  if (FnvRoomTraceLocked()) {
+    static const auto trace_draws = uint32_t(REXCVAR_GET(fnv_deko3d_trace_room_draws));
+    list_limit = trace_draws;
+  }
   const bool draw_limit = list_limit && State().list_draws >= list_limit;
   if (const size_t chunk = Video::UploadsLocked().CurrentChunk();
       draw_limit || chunk >= split_chunks ||
@@ -14268,7 +14321,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
 #if defined(FNV_RENUT_RENDERER)
   // FNV's post-composite pass binds a fresh 1280x736 depth that starts at 0. Seed it from the scene pass's resolved
   // depth before the hair/face draw, so the opaque face depth from that pass can reject the hair as it does on Xenos.
-  FnvHandoffSceneDepthLocked(targets, ps);
+  FnvHandoffSceneDepthLocked(targets, ps, u32(device.dev().m_ControlPacket.DepthControl), call.count);
 #endif
   // banjo-nx (2026-10-20, NOT exact, banjo_renut_fur_shells = N > 1, the user's call): the fur family's meshes are drawn
   // once a shell, shell by shell (each shell draws every part of the body: RenderDoc of Ryujinx shows the same four
@@ -14595,7 +14648,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
       !(chain.fields & (kFieldViewPackets | kField29C0 | kFieldPredication)) &&
       g_viewport_reuse.width == targets.width && g_viewport_reuse.height == targets.height &&
       g_viewport_reuse.guest_width == targets.guest_width && g_viewport_reuse.guest_height == targets.guest_height &&
-      g_viewport_reuse.scale == targets.scale.code && g_viewport_reuse.tiles == g_tiles.size() &&
+      g_viewport_reuse.scale == targets.scale.code && g_viewport_reuse.tile_layout_revision == g_tile_layout_revision &&
       g_viewport_reuse.predication == g_replay_predication;
   if (targets_reuse_on)
     CountReuse(2, viewport_reused);  // banjo-nx (2026-10-23)
@@ -14620,7 +14673,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
     g_viewport_reuse.guest_width = targets.guest_width;
     g_viewport_reuse.guest_height = targets.guest_height;
     g_viewport_reuse.scale = targets.scale.code;
-    g_viewport_reuse.tiles = g_tiles.size();
+    g_viewport_reuse.tile_layout_revision = g_tile_layout_revision;
     g_viewport_reuse.predication = g_replay_predication;
     g_viewport_reuse.viewport = viewport;
 
@@ -16493,23 +16546,6 @@ bool ResolveDepth(HostSurface *surface, HostTexture *dest, const ClearRect &src,
   if (split) [[unlikely]]
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 2));
   TransitionTextureLocked(dest, plume::RenderTextureLayout::SHADER_READ);
-#if defined(FNV_RENUT_RENDERER)
-  if (dest->host_format == kDepthResolveFormat) {
-    const uint64_t frame = TextureFrameLocked();
-    if (g_fnv_scene_depth_resolve_frame != frame) {
-      g_fnv_scene_depth_resolve_frame = frame;
-      g_fnv_scene_depth_resolve = nullptr;
-    }
-    const uint64_t area = uint64_t(dest->alloc_width) * uint64_t(dest->alloc_height);
-    const uint64_t previous =
-        g_fnv_scene_depth_resolve
-            ? uint64_t(g_fnv_scene_depth_resolve->alloc_width) * uint64_t(g_fnv_scene_depth_resolve->alloc_height)
-            : 0;
-    if (!g_fnv_scene_depth_resolve || area >= previous) {
-      g_fnv_scene_depth_resolve = dest;
-    }
-  }
-#endif
   if (split) [[unlikely]]  // the move to shader read apart from the clear and what follows
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 3));
 
@@ -17799,6 +17835,26 @@ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source
         } else {
           dest->resolve_signature = 0;
         }
+#if defined(FNV_RENUT_RENDERER)
+        // Goodsprings resolves the opaque depth in three full-width strips (256, 256, 208).
+        // Keep the cached result as well and wait for coverage of all 720 rows before reading it.
+        if (dest->width == 1280 && dest->height == 720 && dest_x == 0 && src.x2 - src.x1 == 1280) {
+          const uint64_t frame = TextureFrameLocked();
+          if (dest_y == 0) {
+            g_fnv_scene_depth_resolve_frame = frame;
+            g_fnv_scene_depth_resolve_va = dest->guest_va;
+            g_fnv_scene_depth_resolved_rows = 0;
+          }
+          if (g_fnv_scene_depth_resolve_frame == frame && g_fnv_scene_depth_resolve_va == dest->guest_va) {
+            if (!dest->depth_skipped && dest->resolve_signature && dest_y <= g_fnv_scene_depth_resolved_rows) {
+              g_fnv_scene_depth_resolved_rows = std::max(g_fnv_scene_depth_resolved_rows, dest_y + src.y2 - src.y1);
+              g_fnv_scene_depth_resolve_signature = dest->resolve_signature;
+            } else {
+              g_fnv_scene_depth_resolved_rows = 0;
+            }
+          }
+        }
+#endif
       }
     } else if (HostTexture *dest = hb_rs.Time([&] {
                  return GetResolveTextureLocked(dest_texture_va, surface->format, surface->scale, dest_format,

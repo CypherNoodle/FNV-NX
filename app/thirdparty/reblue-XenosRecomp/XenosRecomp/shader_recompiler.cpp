@@ -2699,7 +2699,8 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
 
 #ifdef RENUT_RECOMP
     // Per-instruction control flow summary for the structurizer below.
-    enum class CfKind : uint8_t { None, Cond, Uncond, LoopStart, LoopEnd };
+    enum class CfKind : uint8_t { None, Exec, Cond, Uncond, PredBack, LoopStart, LoopEnd };
+    std::unordered_set<uint32_t> predLoopHeads, predLoopTails;
     struct CfSummary
     {
         CfKind kind = CfKind::None;
@@ -2758,6 +2759,12 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
 
             case ControlFlowOpcode::CondJmp:
             {
+                if (!cfInstr.condJmp.direction && !cfInstr.condJmp.isUnconditional &&
+                    cfInstr.condJmp.isPredicated && cfInstr.condJmp.address < cfIndex)
+                {
+                    cfSummaries.push_back({ CfKind::PredBack, uint32_t(cfInstr.condJmp.address) });
+                    break;
+                }
                 if (cfInstr.condJmp.direction || cfInstr.condJmp.address <= cfIndex)
                     simpleControlFlow = false;
 
@@ -2769,7 +2776,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
             }
 
             if (cfSummaries.size() == cfIndex)
-                cfSummaries.push_back({});
+                cfSummaries.push_back({ cfInstr.opcode == ControlFlowOpcode::Exec ? CfKind::Exec : CfKind::None });
 
             if (address != 0)
                 instrSize = std::min<uint32_t>(instrSize, address * 12);
@@ -2821,7 +2828,19 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                 case CfKind::Cond:
                 {
                     const uint32_t t = summary.target;
-                    if (t > hi)
+                    // The guarded region may execute a straight-line prologue once before entering the loop.
+                    // The structurizer must consume the complete region. Every other back edge falls back.
+                    if (t <= hi && t > i + 2 && cfSummaries[t - 1].kind == CfKind::PredBack &&
+                        cfSummaries[t - 1].target > i && cfSummaries[t - 1].target < t - 1 &&
+                        std::all_of(cfSummaries.begin() + i + 1, cfSummaries.begin() + t - 1,
+                                    [](const CfSummary& entry) { return entry.kind == CfKind::Exec; }))
+                    {
+                        ++ifEndLabels[t];
+                        predLoopHeads.insert(cfSummaries[t - 1].target);
+                        predLoopTails.insert(t - 1);
+                        i = t;
+                    }
+                    else if (t > hi)
                     {
                         if (t != cont)
                             return false;
@@ -2881,6 +2900,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                     i = loopEnd->second + 1;
                     break;
                 }
+                case CfKind::PredBack:
                 case CfKind::LoopEnd:
                     return false; // reached without its LoopStart
 
@@ -3007,6 +3027,12 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                     out += "else\n";
                     indent();
                     out += "{\n";
+                    ++indentation;
+                }
+                if (predLoopHeads.count(pc))
+                {
+                    indent();
+                    out += "do {\n";
                     ++indentation;
                 }
             #endif
@@ -3150,6 +3176,15 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
 
             case ControlFlowOpcode::CondJmp:
             {
+#ifdef RENUT_RECOMP
+                if (simpleControlFlow && predLoopTails.count(pc - 1))
+                {
+                    --indentation;
+                    indent();
+                    println("}} while ({}p0);", cfInstr.condJmp.condition ? "" : "!");
+                    break;
+                }
+#endif
                 if (cfInstr.condJmp.isUnconditional)
                 {
                     // Structured mode: the then-branch exit jump was consumed by

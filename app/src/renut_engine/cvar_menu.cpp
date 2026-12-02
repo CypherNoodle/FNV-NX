@@ -2,6 +2,7 @@
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include "rex_macros.h"
+#include "../fnv_switch_config.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -328,8 +329,6 @@ static void ApplyCvarChange(const CvarRow& row, bool forward) {
 // cvars are appended. Commands are never written (they have no value). This is
 // why we don't use rex::cvar::SaveConfig(), which truncates the whole file.
 // -----------------------------------------------------------------------------
-static constexpr const char* kRenutConfigPath = "renut.toml";
-
 static std::string TomlQuote(const std::string& s) {
   std::string out = "\"";
   for (char c : s) {
@@ -352,6 +351,11 @@ static std::string TrimWs(const std::string& s) {
 // Not static: the controls overlay (overlays/mnk_controls_dialog.h) persists
 // rebinds through this too.
 void RenutSaveConfig() {
+#if REX_PLATFORM_SWITCH
+  const auto config_path = FnvSwitchConfigPath();
+#else
+  const std::filesystem::path config_path = "renut.toml";
+#endif
   // desired[name] = formatted TOML value, for every value cvar != its default.
   // managed = every value-cvar name, so we can update or drop its existing line.
   std::unordered_map<std::string, std::string> desired;
@@ -369,7 +373,7 @@ void RenutSaveConfig() {
   std::vector<std::string> out;
   bool fileExisted = false;
   {
-    std::ifstream in(kRenutConfigPath);
+    std::ifstream in(config_path);
     if (in) {
       fileExisted = true;
       std::string line;
@@ -410,9 +414,9 @@ void RenutSaveConfig() {
   for (const auto& kv : added)
     out.push_back(kv.first + " = " + kv.second);
 
-  std::ofstream f(kRenutConfigPath, std::ios::trunc);
+  std::ofstream f(config_path, std::ios::trunc);
   if (!f) {
-    REXLOG_ERROR("RenutSaveConfig: failed to open {}", kRenutConfigPath);
+    REXLOG_ERROR("RenutSaveConfig: failed to open {}", config_path.string());
     return;
   }
   for (const auto& l : out)

@@ -13,3 +13,34 @@ name = "fnvUnpublishLoadingDispatcher"
 address = 0x8255DC3C
 name = "fnvDeferLoadingFrame"
 jump_address_on_true = 0x8255DC40
+
+# Fallout TU5 VATS visibility check, immediately after projecting a body part.
+[[midasm_hook]]
+address = 0x825AF104
+name = "fnvTraceVatsProjection"
+registers = ["r1"]
+
+# Fallout TU5 writes the limb visibility flag before this join.
+[[midasm_hook]]
+address = 0x825B0038
+name = "fnvTraceVatsLimbValidation"
+registers = ["r31", "r23"]
+
+# Route B to Fallout TU5's VATS teardown while target selection is waiting
+# for the limb refresh. The normal menu handler is still used in state 2.
+[[midasm_hook]]
+address = 0x825B64DC
+name = "fnvCancelVatsDuringLimbRefresh"
+registers = ["r17", "r25"]
+jump_address_on_true = 0x825B76B0
+
+[[midasm_hook]]
+address = 0x825AE0D8
+name = "fnvTraceVatsLimbRefresh"
+registers = ["r1", "r31", "r3"]
+
+# Fallout TU5 polls D3DQuery_GetData for the two VATS visibility queries.
+[[midasm_hook]]
+address = 0x821F0000
+name = "fnvAnswerVatsOcclusion"
+registers = ["r3"]

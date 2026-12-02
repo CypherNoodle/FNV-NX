@@ -21,6 +21,6 @@ HostSurface *UiDepthAfterCompositeLocked(HostSurface *depth);
 
 // FNV only: copy a scene depth resolve into the depth target of the pass after the composite, so a later hair draw tests
 // against the opaque face depth from the scene pass instead of an empty target. The caller binds its state again.
-bool FnvSceneDepthHandoffLocked(HostTexture *source, HostSurface *target);
+bool FnvSceneDepthHandoffLocked(HostTexture *source, HostSurface *target, bool initializing);
 
 }  // namespace renut::gpu

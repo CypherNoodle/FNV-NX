@@ -51,6 +51,7 @@
 #include "renut_engine/gpu/guest/guest_records.h"
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/backend/memory_report.h"
+#include "renut_engine/gpu/backend/backend.h"
 #include "renut_engine/gpu/backend/queued.h"
 #include "renut_engine/gpu/backend/render_thread.h"
 #include "renut_engine/gpu/backend/video_internal.h"
@@ -238,7 +239,10 @@ void XenonGpuInitialize(native::Device d) {
   d.SetW(0x2AA4, 0xE);
 }
 
-// D3D::InitializeApiState (0x8264AE50).
+// Legacy native initializer, unregistered in Fallout TU5. The port runs
+// the guest's 0x827A8BC0, which reads PresentInterval at 0x35F0 and
+// Buffer2Frames at 0x5E88. This replacement still needs a TU5 layout audit
+// before it can be used with a native device allocation.
 void InitializeApiState(native::Device d) {
   const u32 present_interval = d.W(0x3504);  // katamari-nx: 0x351C->0x3504
   const u32 behavior_flags2 = d.W(0x56F8);  // katamari-nx: 0x5DAC->0x56F8
@@ -1457,6 +1461,67 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_82560568, BeginRingManual_hook);  // D3D_CDevice_B
 BANJO_RENUT_UNHOOKED_HOOK(sub_824E3600, RingBufferDeviceAllocate_hook);  // D3D_RingBufferDeviceAllocate  // katamari-nx: N&B sub_821FC390, D3D_RingBufferDeviceAllocate: sig 0.61/0.31
 BANJO_RENUT_UNHOOKED_HOOK(sub_821FC1F0, AllocateInlineData_hook);  // D3D_CDevice_AllocateInlineData  // katamari-nx: not hooked (signature too weak or ambiguous (sub_824E41A8 0.38, next 0.31))
 BANJO_RENUT_HOOK(sub_827A6C78, D3DDevice_SetRingBufferParameters_hook);  // D3DDevice_SetRingBufferParameters  // katamari-nx: N&B sub_826492FC, D3DDevice_SetRingBufferParameters: the VdInitializeRingBuffer caller; sig 0.70/0.21
+// TU5 resource lock at 827A6170 uses this wait before accessing a rendered
+// surface. Native draws bypass the guest command ring. Wait on the actual
+// renderer for this caller before publishing completion to the guest.
+BANJO_RENUT_HOOK_RAW(sub_8224B360) {
+  const u32 device = ctx.r3.u32;
+  const u32 fence = ctx.r4.u32;
+  // This TU5 caller obtained r3 from the process-specific D3D global.
+  // Video::GuestDevice is only set by the native CreateDevice replacement,
+  // which FNV does not install.
+  if (ctx.lr != 0x827A62C0 || !device || !IsDeko3D()) {
+    __imp__sub_8224B360(ctx, base);
+    return;
+  }
+  auto *bytes = GuestPtr<u8>(device);
+  if (!bytes || !fence || !FencePending(bytes, fence))
+    return;
+  const u32 tag = native::DeviceAt(device).W(d3d::kDeviceOffsetFenceTag);
+  // An unissued current fence may depend on another producer when no kick
+  // is permitted. The TU5 caller passes that flag in the low byte of r7.
+  if (tag == fence && ((ctx.r7.u32 & 0xff) || native::DeviceAt(device).W(13408))) {
+    static std::atomic<bool> reported_guest_wait{false};
+    if (!reported_guest_wait.exchange(true))
+      RGPU_INFO("[fnv] TU5 resource lock waiting on guest producer, fence {:08X}, r7 {:02X}, in kick {}",
+                fence, ctx.r7.u32 & 0xff, native::DeviceAt(device).W(13408));
+    RunReadyCallbacks();
+    __imp__sub_8224B360(ctx, base);
+    return;
+  }
+  FlushDeferredVertices(device);
+  auto completed = std::make_shared<std::atomic<bool>>(false);
+  render_thread::Queue([completed] {
+    auto &s = State();
+    if (!s.device || !s.queue)
+      return;
+    FlushVertexFillsLocked();
+    FlushTextureFillsLocked();
+    detail::WaitAllSubmitted(s);
+    detail::SubmitAndWaitLocked(s);
+    completed->store(!ReportDeviceLost(s.device.get()));
+  });
+  render_thread::Drain();
+  RunReadyCallbacks();
+  if (!completed->load()) {
+    __imp__sub_8224B360(ctx, base);
+    return;
+  }
+  // TU5 submits the current tag when this caller permits a kick. Retiring
+  // host work alone leaves later guest busy checks waiting on the old word.
+  if (tag == fence && native::DeviceAt(device).W(d3d::kDeviceOffsetFenceTag) == fence &&
+      FencePending(bytes, fence)) {
+    KickFence(bytes);
+    render_thread::Drain();
+    RunReadyCallbacks();
+  }
+  static std::atomic<bool> reported{false};
+  if (!reported.exchange(true))
+    RGPU_INFO("[fnv] TU5 resource lock after deko3d retirement, fence {:08X}, tag {:08X}, pending {}",
+              fence, native::DeviceAt(device).W(d3d::kDeviceOffsetFenceTag), FencePending(bytes, fence));
+  if (FencePending(bytes, fence))
+    __imp__sub_8224B360(ctx, base);
+}
 BANJO_RENUT_HOOK(sub_8220FE00, WaitForRingRange_hook);
 BANJO_RENUT_HOOK(sub_827A6C00, WaitFor3DIdleClean_hook);
 BANJO_RENUT_HOOK(sub_82207560, ReservePrimaryRingRange_hook);

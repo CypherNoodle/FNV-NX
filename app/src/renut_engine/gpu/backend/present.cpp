@@ -620,8 +620,9 @@ bool g_present_staged = false;  // PresentLocked made the present a stage call (
 // Records the back-buffer pass and presents. Caller holds s.mutex.
 void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolved = false) {
   g_present_staged = false;
-  // Logs, once, why the GPU stopped if an earlier submission faulted.
-  ReportDeviceLost(s.device.get());
+  // deko3d aborts on swapchain acquisition if an earlier submission faulted.
+  if (ReportDeviceLost(s.device.get()) && IsDeko3D())
+    return;
   PresentImage diag_image;
   if (image && DiagTextureImageLocked(diag_image))
     image = &diag_image;
@@ -651,6 +652,8 @@ void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolve
   // banjo-nx (2026-11-21, item 5): the stage's last present made first (the queue is one thread's at a time).
   banjo::renut_gpu::record::WaitStageCall(g_last_present_call);
   g_last_present_call = 0;
+  if (IsDeko3D() && ReportDeviceLost(s.device.get()))
+    return;
   auto acquire_image = [&] {
     render_thread::WaitScope wait;
     return s.swap_chain->acquireTexture(acquire, &image_index);

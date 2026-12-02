@@ -123,12 +123,9 @@ void FreePhysical(u32 va) {
     MmFreePhysicalMemory(0, va);
 }
 
-// The GPU format table (word_82005200): per D3D format low 6 bits, bits per
-// pixel in the low byte, flags in the high one.
-constexpr u32 kFormatTable = 0x820FA9D0;  // katamari-nx: 0x82005200->0x820FA9D0
-
+// Fallout TU5 stores bits per pixel in the low byte and format flags in the high byte.
 u16 FormatTableEntry(u32 format) {
-  const auto *table = GuestPtr<const be_u16>(kFormatTable);
+  const auto *table = GuestPtr<const be_u16>(d3d::kFormatTable);
   return table ? u16(table[format & 0x3F]) : 0;
 }
 

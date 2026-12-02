@@ -274,6 +274,10 @@ constexpr u32 kDeviceOffsetBehaviorFlags = 22264;     // Direct3D_CreateDevice a
 // Bound objects and viewport state in Fallout's XDK 2.0.11626 CDevice.
 // The guest entry points that establish these offsets are recorded in docs/fnv-renderer-map.md.
 constexpr u32 kDeviceOffsetVertexDeclaration = 0x2ED8;  // SetFVF at 0x8279DE80.
+constexpr u32 kDeviceOffsetMaxAnisotropy = 0x2F44;
+constexpr u32 kDeviceOffsetMaxMipLevel = 0x2F5E;
+constexpr u32 kDeviceOffsetMinMipLevel = 0x2F78;
+constexpr u32 kDeviceOffsetZFilter = 0x2F92;
 constexpr u32 kDeviceOffsetFvfDeclaration = 0x3050;
 constexpr u32 kDeviceOffsetFvf = 0x3140;
 constexpr u32 kDeviceOffsetIndexBuffer = 0x3144;
@@ -286,6 +290,7 @@ constexpr u32 kDeviceOffsetViewport = 0x3218;
 constexpr u32 kDeviceOffsetScissorRect = 0x3234;
 constexpr u32 kDeviceOffsetPixelShader = 0x3244;
 constexpr u32 kDeviceOffsetVertexShader = 0x3248;
+constexpr u32 kFormatTable = 0x82001DB8;  // TU5 format properties, indexed by 0x827B3170 and 0x827B3290.
 // In m_TessellatorPacket, which holds registers 0x2280 on: VGT_HOS_CNTL
 // (tessellation mode in bits 0-1: 0 discrete, 1 continuous, 2 adaptive) and
 // the float VGT_HOS_MAX_TESS_LEVEL / VGT_HOS_MIN_TESS_LEVEL.

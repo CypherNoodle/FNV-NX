@@ -33,6 +33,8 @@
 REXCVAR_DEFINE_BOOL(input_diag_users, false, "Input",
                     "Diagnostic: every 10 s, XamInputGetState's calls by the user asked for (0-3, any) with how "
                     "many found a controller and how many had a button or trigger held");
+REXCVAR_DEFINE_BOOL(fnv_diag_vats_input, false, "FNV/Diagnostics",
+                    "Log changes to the controls returned to Fallout while VATS is open");
 
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
@@ -198,6 +200,23 @@ u32 XamInputGetState_entry(u32 user_index, u32 flags, ppc_ptr_t<X_INPUT_STATE> i
     if (input_state && (uint16_t(input_state->gamepad.buttons) || uint8_t(input_state->gamepad.left_trigger) ||
                         uint8_t(input_state->gamepad.right_trigger)))
       counts[slot][2].fetch_add(1, std::memory_order_relaxed);
+    if (actual_user_index == 0 && input_state && REXCVAR_GET(fnv_diag_vats_input)) {
+      const auto* state_address = REX_KERNEL_MEMORY()->TranslateVirtual(0x8303E148);
+      const uint32_t vats_state = rex::memory::load_and_swap<uint32_t>(state_address);
+      const auto& pad = input_state->gamepad;
+      const uint16_t buttons = pad.buttons;
+      const uint8_t rt = pad.right_trigger;
+      const int16_t lx = pad.thumb_lx, ly = pad.thumb_ly;
+      const uint64_t sample = (uint64_t(buttons) << 48) | (uint64_t(rt) << 40) |
+                              (uint64_t(uint16_t(lx)) << 24) | (uint64_t(uint16_t(ly)) << 8) |
+                              (vats_state & 0xff);
+      static std::atomic<uint64_t> previous{0};
+      if (previous.exchange(sample, std::memory_order_relaxed) != sample && vats_state != 0) {
+        REXKRNL_INFO("[fnv vats] state {} B {} RB {} RT {} left stick {},{}",
+                     vats_state, (buttons & rex::input::X_INPUT_GAMEPAD_B) != 0,
+                     (buttons & rex::input::X_INPUT_GAMEPAD_RIGHT_SHOULDER) != 0, unsigned(rt), lx, ly);
+      }
+    }
   }
   const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
                           std::chrono::steady_clock::now().time_since_epoch()).count();
