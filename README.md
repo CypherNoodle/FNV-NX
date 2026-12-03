@@ -32,7 +32,7 @@ Extract `tu00000003_00000000` with an STFS extractor, such as [the tool in this 
 
 The current build reads those extracted files when it starts and cannot load TU5 directly from the STFS package. Optional DLC packages can stay intact in `dlc/`. If you are using a prepared local test package and those three files are already in place, skip the extraction step.
 
-The TU5 executable patch must match the build. Keep a separate copy of `fnv.toml` before replacing it with another test profile. Texture filtering can follow the game defaults, and the port exposes separate handheld and docked render heights. On Switch, a handheld render height of 900 sets the 3D scene to 1600×900 with a 1280×720 output.
+The TU5 executable patch must match the build. Keep a separate copy of `fnv.toml` before replacing it with another test profile. Texture filtering can follow the game defaults, and the port exposes separate handheld and docked render heights. On Switch, a handheld render height of 720 sets the 3D scene to 1280×720 output.
 
 ## Building
 
