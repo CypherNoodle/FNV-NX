@@ -19,12 +19,18 @@ Copy the contents of `SD/` to the SD card root. Launch the Homebrew Menu in appl
 | --- | --- |
 | `fnv.nro` | Switch gameplay build, including builds optimized with PGO |
 | `fnv.toml` | Runtime settings |
-| `game_root/` | Xbox 360 executable, matching TU5 patch, and `Data/` files |
-| `update/` | TU5 content |
+| `game_root/` | Xbox 360 `default.xex`, extracted `default.xexp`, and `Data/` files |
+| `update/` | Extracted `Update.esm` and `Update.bsa` from TU5 |
 | `dlc/` | Optional DLC packages |
 | `deko3d_glsl.bin` | Shader library required by builds with external shaders |
 | `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` | Precompiled shaders and their startup index |
 | `pipeline_list.bin` and `cache/vfs_index_game_root.bin` | Optional pipeline warmup list and game-file index |
+
+### Extracting Title Update 5
+
+Extract `tu00000003_00000000` with an STFS extractor, such as [the tool in this repository](tools/stfs_extract.py). Put `default.xexp` beside `default.xex` in `game_root/`, and put `Update.esm` and `Update.bsa` in `update/`.
+
+The current build reads those extracted files when it starts and cannot load TU5 directly from the STFS package. Optional DLC packages can stay intact in `dlc/`. If you are using a prepared local test package and those three files are already in place, skip the extraction step.
 
 The TU5 executable patch must match the build. Keep a separate copy of `fnv.toml` before replacing it with another test profile. Texture filtering can follow the game defaults, and the port exposes separate handheld and docked render heights. On Switch, a handheld render height of 900 sets the 3D scene to 1600×900 with a 1280×720 output.
 
