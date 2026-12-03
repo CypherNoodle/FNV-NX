@@ -11,6 +11,8 @@ The current test target is **Title Update 5 (0.0.5.3)** for Title ID `425307E0` 
 
 ## Installation
 
+The [FNV-NX web installer](https://github.com/CypherNoodle/FNV-NX-installer) can assemble the SD card ZIP in a browser from a compatible disc or extracted folder, the original TU5 package and a matching FNV-NX build kit. It also accepts the extracted update and optional DLC packages.
+
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
 Copy the contents of `SD/` to the SD card root. Launch the Homebrew Menu in application mode, then open `switch/fnv-nx/fnv.nro`. Keep these files together:
