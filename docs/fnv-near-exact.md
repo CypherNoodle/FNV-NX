@@ -68,3 +68,10 @@ Run again after the final address remaps:
   tree did not register them either, and no validated scene reached a call
   through one. They stay candidates until a scene proves the pointer is used.
   Output: `out/ptrscan/final-fixpoint/`.
+
+The December 3 Switch logs exercise `0x826297F0`. TU5 disassembly shows an
+eight-instruction virtual-call thunk, ending at `0x8262980C`, that adjusts
+the interface pointer by 164 bytes and dispatches vtable slot 272. Register
+this entry in `app/overrides_tu5_audited.toml`. The logs show the skipped
+call during regular gameplay and near the armour slowdown. Whether
+executing the thunk resolves that slowdown still needs a console test.

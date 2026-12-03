@@ -117,7 +117,13 @@
 // there). A clean (dc cvac, plume Deko3DBuffer::unmap) can be repeated and run on two cores at once: the render thread
 // cleans that range itself instead of waiting for the thread to finish it (RingCleaner::Wait).
 // banjo-nx (2026-11-21, the next batch's item 5): banjo_renut_record.h StageCall.
-REXCVAR_DEFINE_BOOL(banjo_deko3d_stage_submit, true, "Banjo/Enhancements",
+// Fallout keeps command recording on the worker, with queue submission and presentation on the render thread.
+#if defined(FNV_RENUT_RENDERER) && REX_PLATFORM_SWITCH
+constexpr bool kDefaultDeko3DStageSubmit = false;
+#else
+constexpr bool kDefaultDeko3DStageSubmit = true;
+#endif
+REXCVAR_DEFINE_BOOL(banjo_deko3d_stage_submit, kDefaultDeko3DStageSubmit, "Banjo/Enhancements",
                     "deko3d command stage (banjo_deko3d_command_stage): the stage ends the frame's list, submits it "
                     "(once the ring cleaner has its ranges) and presents, in stream order: the render thread hands the "
                     "frame over and goes on, instead of waiting for the stage to play the frame's last commands. "

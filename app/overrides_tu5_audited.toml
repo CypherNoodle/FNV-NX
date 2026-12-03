@@ -5,6 +5,11 @@
 
 [functions]
 
+# Console logs exercise this TU5 virtual-call thunk. It adjusts the interface
+# pointer by -164 and dispatches vtable slot 272. Eight instructions ending
+# in bctr at 0x8262980C, immediately before the next function at 0x82629810.
+"0x826297F0" = { }
+
 # Observed indirect target in doc5. The TU5 leaf has two local list walks,
 # returns with blr at 0x82DCE1D0/0x82DCE1E4, and ends before the next prologue.
 "0x82DCE160" = { }
