@@ -145,6 +145,8 @@ def write_readme(output, validation, nro_name):
         f"Estado de la prueba en Ryujinx: {validation} La prueba en consola física queda pendiente.\n\n"
         "Comprueba en consola la detección de DLC y prueba Nueva partida. Anota cuánto tarda la transición "
         "al tutorial tras omitir la cinemática y guarda los logs y capturas de `switch/fnv-nx`.\n\n"
+        "Fallos conocidos: falta la cara de Víctor en su monitor y las miniaturas de guardado "
+        "pueden verse negras o corruptas.\n\n"
         "El NRO lee `fnv.toml`. Para cambiar de perfil, guarda tu `fnv.toml` y copia el perfil elegido "
         "con ese nombre. Los perfiles desactivan las capturas automáticas. "
         "`renut_play.toml` desactiva además los contadores detallados del renderizado. "
@@ -159,7 +161,10 @@ def write_readme(output, validation, nro_name):
         "Usa el mismo NRO y el mismo acceso a disco que el perfil normal, con envíos de GPU más pequeños. "
         "Guarda `deko3d.log` y `logs/` de cada prueba.\n\n"
         "Para capturar un perfil de CPU, usa `banjo_cpu_profiler = true` en `fnv.toml`. El ELF, el mapa "
-        "y las fuentes de esta build están en `symbols/`, fuera de la SD.\n",
+        "y las fuentes de esta build están en `symbols/`, fuera de la SD.\n\n"
+        "FNV-NX es un port de Cyphernoodle. Gracias a ChanseyIsTheBest por publicar "
+        "[Renut Ultimate y su guía de porting](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/main/docs/porting-a-360-game-prompt.md). "
+        "Consulta `THIRD_PARTY_NOTICES.md` para los demás créditos.\n",
         encoding="utf-8",
     )
 

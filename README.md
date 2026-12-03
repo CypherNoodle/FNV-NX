@@ -50,7 +50,8 @@ The [build guide](docs/building.md) covers the toolchain and PGO. The [Fallout n
 
 - **FNV-NX port and maintenance** — Cyphernoodle.
 - **Original game** — Obsidian Entertainment developed Fallout: New Vegas and Bethesda Softworks published it. [Official game page](https://www.obsidian.net/games/fallout-new-vegas)
-- **Porting base and renderer** — Renut Ultimate and the reNut renderer contributors. [Renut Ultimate](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) · [reNut](https://github.com/masterspike52/reNut)
+- **Porting base and guide** — ChanseyIsTheBest for publishing Renut Ultimate and its guide to porting Xbox 360 games to Switch. [Renut Ultimate](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) · [Porting guide](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/main/docs/porting-a-360-game-prompt.md)
+- **Direct3D renderer** — masterspike52 and the reNut contributors. [reNut](https://github.com/masterspike52/reNut)
 - **Recompilation and graphics** — Tom Clay and the ReXGlue SDK contributors, the Xenia contributors, hedge-dev and the XenosRecomp contributors, and the Plume and devkitPro contributors. [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 See the [project license](LICENSE) for the port code. Fallout: New Vegas and its assets belong to their respective rights holders.
