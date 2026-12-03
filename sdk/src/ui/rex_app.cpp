@@ -133,6 +133,8 @@ system::AchievementManager& ReXApp::achievements() const {
 bool ReXApp::OnInitialize() {
   if (!SetupEnvironment())
     return false;
+  if (!OnValidateStartupPaths(resolved_defaults_))
+    return false;
   if (!SetupPresentation())
     return false;
 
@@ -212,6 +214,14 @@ bool ReXApp::SetupEnvironment() {
     rex::cvar::LoadConfigString(built_in, "built-in defaults");
   if (std::filesystem::exists(config_path_))
     rex::cvar::LoadConfig(config_path_);
+  if (const auto configured = REXCVAR_GET(game_data_root); !configured.empty()) {
+    game_data_root_ = configured;
+    resolved_defaults_.game_data_root = game_data_root_;
+  }
+  if (const auto configured = REXCVAR_GET(update_data_root); !configured.empty()) {
+    update_data_root_ = configured;
+    resolved_defaults_.update_data_root = update_data_root_;
+  }
 #if REX_PLATFORM_SWITCH
   // banjo-nx (2026-10-27): the four-core mode's keys as the toml sets them (main read them before the toml was loaded:
   // the command line's and the defaults only), and the forwarder's NPDM for the toml's program id.

@@ -39,8 +39,6 @@ constexpr u32 kPointSize = 0x2F24;  // FNV TU5 setter 0x827A3D90.
 constexpr u32 kPointSizeMin = 0x2F28;  // FNV TU5 setter 0x827A3DE8.
 constexpr u32 kPointSizeMax = 0x2F2C;  // FNV TU5 setter 0x827A3E38.
 constexpr u32 kHighPrecisionBlend = 0x2FAC;  // FNV TU5 HighPrecisionBlend[4], first setter 0x8221BBF0.
-constexpr u32 kPresentInterval = 0x35F0;  // FNV TU5 setter 0x827A4590 and getter 0x827A4598.
-constexpr u32 kBehaviorFlags2 = 0x5E88;  // FNV TU5 Buffer2Frames, setter 0x827A3A00.
 // FNV TU5 stores one byte per sampler in each of these 26-entry tables.
 constexpr u32 kMaxAnisotropy = d3d::kDeviceOffsetMaxAnisotropy;  // Setter 0x82220AC8.
 constexpr u32 kMaxMipLevel = d3d::kDeviceOffsetMaxMipLevel;  // Setter 0x827A49D0.
@@ -443,7 +441,7 @@ void RsHiStencilRef(Device d, u32 v) {  // Fallout TU5: 0x827A4570
   d.Dirty(kPendingStates, 0x100);
 }
 void RsPresentInterval(Device d, u32 v) {  // Fallout TU5: 0x827A4590
-  d.SetW(kPresentInterval, v);
+  d.SetW(d3d::kDeviceOffsetPresentInterval, v);
 }
 void RsPresentImmediateThreshold(Device d, u32 v) {  // Fallout TU5: 0x827A45A0
   d.SetW(kBlendFlags, Insert(d.W(kBlendFlags), v, 23, 7));
@@ -472,8 +470,8 @@ void RsLineWidth(Device d, u32 v) {  // Fallout TU5: 0x827A3990
   d.Dirty(kPendingFetch, Bit(52));
 }
 void RsBuffer2Frames(Device d, u32 v) {  // Fallout TU5: 0x827A3A00
-  const u32 flags = d.W(kBehaviorFlags2);
-  d.SetW(kBehaviorFlags2, v ? (flags | 1) : (flags & ~1u));
+  const u32 flags = d.W(d3d::kDeviceOffsetBehaviorFlags2);
+  d.SetW(d3d::kDeviceOffsetBehaviorFlags2, v ? (flags | 1) : (flags & ~1u));
 }
 
 using RenderStateFn = void (*)(Device, u32);
@@ -835,13 +833,13 @@ u32 GetRenderState(Device d, u32 state) {
     case 91: return bits(off::HiControl, 2, 1);      // HiStencilWriteEnable
     case 92: return bits(off::HiControl, 5, 1);      // HiStencilFunc
     case 93: return d.B(off::HiControl + 2);         // HiStencilRef
-    case 94: return d.W(kPresentInterval);
+    case 94: return d.W(d3d::kDeviceOffsetPresentInterval);
     case 95: return bits(kBlendFlags, 23, 7);        // PresentImmediateThreshold
     case 96: return bits(kBlendFlags, 20, 3);        // HiZEnable
     case 97: return bits(kBlendFlags, 17, 3);        // HiZWriteEnable
     case 98: return bits(0x29B8, 10, 1);             // LastPixel
     case 99: return std::bit_cast<u32>(float(d.H(0x296E)) * 0.125f);  // Fallout TU5 LineWidth (0x827A39D0).
-    case 100: return bits(kBehaviorFlags2, 0, 1);    // Buffer2Frames
+    case 100: return bits(d3d::kDeviceOffsetBehaviorFlags2, 0, 1);    // Buffer2Frames
     default:
       if (state >= 60 && state <= 75) {  // Wrap0-15, a nibble each
         const u32 wrap = state - 60;

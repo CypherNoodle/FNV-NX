@@ -114,6 +114,10 @@ class ReXApp : public ui::WindowedApp, public ui::WindowListener, public ui::Win
   /// Override to adjust game/user/update data paths programmatically.
   virtual void OnConfigurePaths(PathConfig& paths) { (void)paths; }
 
+  /// Called after config and logging are initialized, before creating the renderer.
+  /// Return false after reporting a startup error to stop initialization.
+  virtual bool OnValidateStartupPaths(const PathConfig&) { return true; }
+
   /// Called after SetupPresentation returns (window and ImGui drawer are live)
   /// and before Runtime construction. Override to resolve paths from user
   /// input shown through an ImGui dialog.

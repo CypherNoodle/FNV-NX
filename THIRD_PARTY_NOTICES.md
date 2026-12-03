@@ -1,13 +1,14 @@
 # Third-party notices
 
-This port is built on the work of other projects. Their licenses apply to their code and to the parts of this repository
-derived from it. New code written for this port is copyright (c) 2026 ChanseyIsTheBest and is under the license of the
-folder it is in (see below).
+FNV-NX is maintained by Cyphernoodle. It is based on Renut Ultimate, which incorporates code from the projects listed
+below. Their licenses and copyright notices continue to apply to the code derived from them.
+Code inherited from Renut Ultimate retains its upstream attribution, including copyright (c) 2026 ChanseyIsTheBest.
 
 ## Projects this port is derived from
 
 | Project | Used for | License |
 |---|---|---|
+| [Renut Ultimate](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) | Shared Switch porting base, renderer changes, build tools and documentation | GPL-3.0 and component licences |
 | [renut-nx](https://github.com/ChanseyIsTheBest/renut-nx) (banjo-nx: Banjo-Kazooie: Nuts & Bolts) by ChanseyIsTheBest | The tree this port started from: the SDK fork, the app, the tools, the renderer's adaptation, plume's deko3d back end, the shader passes | GPL-3.0 |
 | [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx), [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx), Peggle 2's and Sonic & All-Stars Racing Transformed's ports by ChanseyIsTheBest | CPU rounds, built-in settings, release shader files, fixes | GPL-3.0 |
 | [masseffect-nx](https://github.com/nebadasSwifty/masseffect-nx) by NebadasSwifty | The structure of `app/`, `app/src/me` | GPL-3.0 |
@@ -72,15 +73,14 @@ Catch2 (BSL-1.0).
 Everything needed to rebuild and relink the NRO with a modified version of either library is in this repository and in
 [docs/building.md](docs/building.md).
 
-## The installer page
+## Installer tooling
 
-The installer page is its own repository, [katamari-nx-installer](https://github.com/ChanseyIsTheBest/katamari-nx-installer).
-Its WebAssembly shader translator is built from `app/thirdparty/reblue-XenosRecomp` and `tools/renut_hlsl_frontend.cpp` of
-this repository (with [Emscripten](https://emscripten.org): MIT and the University of Illinois/NCSA license); its other
-components are listed in its `NOTICES.md`.
+The upstream [Renut Ultimate installer template](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer)
+uses a WebAssembly shader translator built from `app/thirdparty/reblue-XenosRecomp` and
+`tools/renut_hlsl_frontend.cpp` with [Emscripten](https://emscripten.org).
 
 ## Trademarks
 
-Beautiful Katamari is a trademark of Bandai Namco Entertainment; the icon (`tools/switch/icon/katamari_icon.jpg`,
-`app/icon/app.ico`) is its cover artwork, © Bandai Namco. Nintendo Switch is a trademark of Nintendo. Xbox 360 is a
-trademark of Microsoft. This project is not affiliated with or endorsed by any of them.
+Fallout: New Vegas was developed by Obsidian Entertainment and published by Bethesda Softworks. Fallout branding and
+Vault Boy artwork belong to their respective rights holders. The upstream example artwork for Beautiful Katamari belongs
+to Bandai Namco. Nintendo Switch is a trademark of Nintendo. Xbox 360 is a trademark of Microsoft.

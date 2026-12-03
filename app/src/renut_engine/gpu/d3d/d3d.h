@@ -314,6 +314,8 @@ constexpr u32 kDeviceOffsetVerticesRingEnd = 0x3554;  // FNV EndVertices at 0x82
 // Swap bookkeeping (FNV D3DDevice_Swap at 0x822003A8).
 constexpr u32 kDeviceOffsetSwapCount = 0x4188;
 constexpr u32 kDeviceOffsetFenceTag = 0x2A9C;         // current fence tag
+constexpr u32 kDeviceOffsetPresentInterval = 0x35F0;  // FNV TU5 Set/GetPresentationInterval.
+constexpr u32 kDeviceOffsetBehaviorFlags2 = 0x5E88;    // FNV TU5 SetBuffer2Frames.
 constexpr u32 kDeviceOffsetSwapFenceTag = 0x2AB0;     // fence tag at the last Swap
 constexpr u32 kDeviceOffsetPresentFenceTag = 0x3B30;  // fence tag of the last presented frame
 constexpr u32 kDeviceOffsetSwapFlags = 0x2ABD;

@@ -303,14 +303,6 @@ set_source_files_properties(src/build_stamp.cpp PROPERTIES SKIP_PRECOMPILE_HEADE
 # (the game runs but the screen stays black).
 rexglue_setup_target(renut GPU_PLUGINS xenos)
 
-# banjo-nx (2026-10-17): Ryujinx starts NROs without argv[0]; the SDK then takes the NRO's usual place on the SD
-# (sdk/src/core/filesystem_posix.cpp). A console's hbloader always passes the path, so nothing changes there.
-# fnv-nx: the fallback must name this game's NRO, or the config and game/user/update roots come from the base game's
-# folder: the rebased NRO then ran with defaults and stopped at "--game_data_root was not provided" in Ryujinx.
-if(REXGLUE_PLATFORM_SWITCH AND TARGET rexcore)
-    target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/fnv-nx/renut.nro")
-endif()
-
 # banjo-nx (2026-10-16): Renut's Direct3D-level renderer as a second renderer, chosen at boot (banjo_renderer = "renut";
 # cmake/banjo_renut_gpu.cmake, docs/renut-renderer-port.md). OFF builds banjo-nx's own renderer only.
 option(BANJO_RENUT_RENDERER "Build Renut's native renderer in (banjo_renderer = renut)" ON)
@@ -995,19 +987,28 @@ if(REXGLUE_PLATFORM_SWITCH)
     endif()
 endif()
 
-# Nintendo Switch: renut.nro next to the ELF. On the SD card it goes in
-# sdmc:/switch/banjo-nx/ with the extracted disc in game_root/ beside it.
+# Install the Fallout NRO under sdmc:/switch/fnv-nx/ beside fnv.toml and game_root/.
 if(REXGLUE_PLATFORM_SWITCH)
+    set(FNV_NRO_BASENAME fnv)
+    if(BANJO_PGO STREQUAL "generate")
+        set(FNV_NRO_BASENAME fnv_pgo)
+    endif()
+    # Ryujinx starts NROs without argv[0], so the SDK finds the same filename on the SD.
+    target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/fnv-nx/${FNV_NRO_BASENAME}.nro")
     # Link map: which object each function came from, for ranking the profiler's samples per function
     # (tools/switch-cpu-profile.py). It must come from the same build as the NRO that was profiled.
     target_link_options(renut PRIVATE "LINKER:-Map=${CMAKE_BINARY_DIR}/renut.map")
     target_compile_definitions(rexglue_switch_startup PRIVATE REX_SWITCH_CONFIG_FILENAME="fnv.toml")
+    if(BANJO_RENUT_RELEASE_SHADERS)
+        set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS FNV_EXTERNAL_DEKO3D_SHADERS=1)
+    endif()
     set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/fnv_icon.jpg")
     set(RENUT_ICON_ARG)
     if(EXISTS "${RENUT_ICON}")
         set(RENUT_ICON_ARG ICON "${RENUT_ICON}")
     endif()
     rexglue_switch_add_nro(renut
+        BASENAME "${FNV_NRO_BASENAME}"
         NAME "${RENUT_GAME_NAME}"  # port 193: set once, above
         AUTHOR "Cyphernoodle"
         VERSION "1.0.2"

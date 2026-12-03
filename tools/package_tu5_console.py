@@ -66,6 +66,12 @@ def write_profiles(game):
         'fnv_heap_code_noop = true\n'
         'fnv_deko3d_expand_bgra_vertices = true\n'
         'banjo_renut_game_gamma = true\n'
+        'banjo_gpu_depth_words_view = false\n'
+        'fnv_deko3d_split_draws = 128\n'
+        'banjo_deko3d_depth_compression = false\n'
+        'audio_switch_frames_in_queue = 16\n'
+        'banjo_renut_alpha_to_mask_test = false\n'
+        'banjo_renut_draw_counts = false\n'
         '# Filtrado de texturas: 0 = valor del juego; 1, 2, 4, 8 o 16 = limite. Reinicia tras cambiarlo.\n'
         'banjo_renut_anisotropy_cap = 0\n'
         'four_core_mode = true\n'
@@ -78,12 +84,23 @@ def write_profiles(game):
         'masseffect_io_ranges_mb = 0\n'
         'nfsmw_captura_cada_s = 0\n'
     )
-    (game / "fnv.toml").write_text(settings, encoding="utf-8")
-    (game / "fnv_smaa.toml").write_text(
+    play = (
         settings
         + 'banjo_renut_smaa = true\n'
         + 'banjo_renut_smaa_after_ps = "6CCC50CFFD132933"\n'
-        + 'banjo_renut_smaa_quality = 1\n',
+        + 'banjo_renut_smaa_quality = 1\n'
+        + 'banjo_renut_dynamic_resolution_handheld = false\n'
+        + 'banjo_renut_dynamic_resolution_docked = false\n'
+        + 'banjo_renut_render_height_handheld = 720\n'
+        + 'banjo_renut_render_height_docked = 720\n'
+        + 'banjo_renut_display_height_docked = 720\n'
+    )
+    (game / "fnv.toml").write_text(play, encoding="utf-8")
+    (game / "fnv_smaa.toml").write_text(play, encoding="utf-8")
+    (game / "fnv_calidad.toml").write_text(
+        play.replace("render_height_handheld = 720", "render_height_handheld = 900")
+        .replace("render_height_docked = 720", "render_height_docked = 1080")
+        .replace("display_height_docked = 720", "display_height_docked = 1080"),
         encoding="utf-8",
     )
     (game / "fnv_io_trace.toml").write_text(
@@ -102,11 +119,11 @@ def write_profiles(game):
         encoding="utf-8",
     )
     (game / "renut_play.toml").write_text(
-        settings + "banjo_renut_draw_counts = false\n",
+        play,
         encoding="utf-8",
     )
     (game / "renut_ab.toml").write_text(
-        settings + "banjo_renut_ab_target = 10\nbanjo_renut_ab_s = 30\n",
+        play + "banjo_renut_ab_target = 10\nbanjo_renut_ab_s = 30\n",
         encoding="utf-8",
     )
     (game / "renut_gpu_test.toml").write_text(
@@ -115,11 +132,11 @@ def write_profiles(game):
     )
 
 
-def write_readme(output, validation):
+def write_readme(output, validation, nro_name):
     (output / "LEEME.md").write_text(
         "# FNV-NX TU5 0.0.5.3 — prueba local de Switch\n\n"
         "Copia el contenido de `SD` a la raíz de la tarjeta. En Atmosphère, mantén R al abrir un juego "
-        "para iniciar el menú homebrew en modo aplicación. Abre `switch/fnv-nx/fnv.nro`. "
+        f"para iniciar el menú homebrew en modo aplicación. Abre `switch/fnv-nx/{nro_name}`. "
         "Conserva una copia de tu instalación anterior si ya tienes una.\n\n"
         "Reserva al menos 11 GB libres en la SD para la copia y para que el port instale los seis DLC al iniciar. "
         "Esta carpeta contiene los datos locales del juego y el TU5.\n\n"
@@ -133,7 +150,8 @@ def write_readme(output, validation):
         "`renut_play.toml` desactiva además los contadores detallados del renderizado. "
         "`renut_ab.toml` ejecuta el control "
         "A/B 10 de 30 segundos por mitad.\n\n"
-        "`fnv_smaa.toml` activa SMAA medio antes del HUD. Para comparar I/O, prueba primero "
+        "`fnv.toml` usa SMAA medio antes del HUD y 720p. `fnv_calidad.toml` prueba 900p internos "
+        "en portátil y 1080p en dock. Para comparar I/O, prueba primero "
         "`fnv_io_trace.toml` desde el arranque hasta Goodsprings para generar `cache/startup_reads.bin`. "
         "Repite el recorrido con `fnv_io_preload.toml` y compara tiempos de carga, lecturas lentas y "
         "contadores de precarga.\n\n"
@@ -162,8 +180,18 @@ def main():
     game_root = args.game_root.resolve(strict=True) if args.game_root else data / "game_root"
     output = args.output.resolve()
     build = tree / args.build_dir
+    cmake_cache = build / "CMakeCache.txt"
+    if not cmake_cache.is_file():
+        parser.error(f"Switch build cache missing: {cmake_cache}")
+    cache_lines = cmake_cache.read_text(encoding="utf-8").splitlines()
+    basename = "fnv_pgo" if "BANJO_PGO:STRING=generate" in cache_lines else "fnv"
+    nro = build / f"{basename}.nro"
+    shader_library = data / "deko3d_glsl.bin"
+    external_shaders = "BANJO_RENUT_RELEASE_SHADERS:BOOL=ON" in cache_lines
+    if external_shaders and not shader_library.is_file():
+        parser.error(f"Required shader library missing: {shader_library}")
     for required in (
-        build / "renut.nro", build / "renut", build / "renut.map",
+        nro, build / "renut", build / "renut.map", data / nro.name,
         game_root / "default.xex", game_root / "default.xexp",
         data / "update/Update.esm", data / "update/Update.bsa",
     ):
@@ -180,11 +208,11 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     game_files_size = sum(path.stat().st_size for folder in (game_root, data / "update")
                           for path in folder.rglob("*") if path.is_file())
-    build_files_size = sum((build / name).stat().st_size for name in ("renut.nro", "renut", "renut.map"))
+    build_files_size = nro.stat().st_size + (build / "renut").stat().st_size + (build / "renut.map").stat().st_size
     package_size = game_files_size + build_files_size + sum(path.stat().st_size for path in packages)
     if shutil.disk_usage(output.parent).free < package_size + 1024**3:
         parser.error("Insufficient space for the game files, build and source snapshot.")
-    if digest(build / "renut.nro") != digest(data / "renut.nro"):
+    if digest(nro) != digest(data / nro.name):
         parser.error("The locally tested NRO differs from the build.")
     if args.include_cache:
         cache = data / "deko3d_shaders.bin"
@@ -200,17 +228,20 @@ def main():
     symbols = output / "symbols"
     (game / "dlc").mkdir(parents=True)
     symbols.mkdir()
-    shutil.copy2(build / "renut.nro", game / "fnv.nro")
+    shutil.copy2(nro, game / nro.name)
     shutil.copytree(game_root, game / "game_root")
     shutil.copytree(data / "update", game / "update")
     for package in packages:
         shutil.copy2(package, game / "dlc")
 
     write_profiles(game)
-    shutil.copy2(build / "renut", symbols / "renut.elf")
-    shutil.copy2(build / "renut.map", symbols)
+    shutil.copy2(build / "renut", symbols / f"{basename}.elf")
+    shutil.copy2(build / "renut.map", symbols / f"{basename}.map")
     archive_sources(tree, symbols / "source.zip")
-    verified_files = [game / "fnv.nro", symbols / "renut.elf", symbols / "renut.map", symbols / "source.zip"]
+    verified_files = [game / nro.name, symbols / f"{basename}.elf", symbols / f"{basename}.map", symbols / "source.zip"]
+    if external_shaders:
+        shutil.copy2(shader_library, game)
+        verified_files.append(game / shader_library.name)
     if args.include_cache:
         verified_files.append(game / cache.name)
         shutil.copy2(cache, game)
@@ -220,7 +251,7 @@ def main():
         index.write_bytes(index_data)
         verified_files.append(index)
     for file, original in (
-        ("renut.nro", build / "renut.nro"),
+        (nro.name, nro),
         ("game_root/default.xex", game_root / "default.xex"),
         ("game_root/default.xexp", game_root / "default.xexp"),
         ("update/Update.esm", data / "update/Update.esm"),
@@ -235,7 +266,7 @@ def main():
     repository = Path(__file__).resolve().parents[1]
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copy2(repository / name, output)
-    write_readme(output, args.validation)
+    write_readme(output, args.validation, nro.name)
     print(output)
 
 

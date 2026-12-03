@@ -11,8 +11,9 @@ the Ryujinx profile:
 
 | Path | Meaning | Rebased build |
 |---|---|---|
-| `sdmc:/switch/fnv-nx/renut.nro` | the running executable | Keep this exact folder and name. Do not adopt the base's Katamari NRO name. |
-| `sdmc:/switch/fnv-nx/renut.toml` | the only toml the NRO reads | Keep this exact name. `renut_play.toml` and `renut_ab.toml` are profiles copied over it, not extra config files read directly. |
+| `sdmc:/switch/fnv-nx/fnv.nro` | gameplay build, including PGO-optimized builds | Use this name for releases. |
+| `sdmc:/switch/fnv-nx/fnv_pgo.nro` | instrumented training build | This build writes streams in `pgo/`. |
+| `sdmc:/switch/fnv-nx/fnv.toml` | config for both NROs | To activate an alternate profile, save it under this name. |
 | `sdmc:/switch/fnv-nx/deko3d_shaders.bin` | optional DKSH cache beside the NRO | Keep the name and the cache format produced by the base's current `tools/deko3d_variant_cache.py`. |
 | `sdmc:/switch/fnv-nx/game_root/` | `default.xex` and the patched `default.xexp` | Keep the layout consumed by the current manifest and the TU5 patcher. |
 | `sdmc:/switch/fnv-nx/update/`, `sdmc:/switch/fnv-nx/dlc/` | TU5 and the six official packages | Keep the recursive discovery and title-frame preservation behaviour. |
@@ -195,7 +196,8 @@ The rebuilt PC verify run `rebase-vulkan-verify-v0` (180 s, Vulkan, guard on eve
 
 `app/CMakeLists.txt` keeps the base's Ryujinx fallback only as a shared
 mechanism; the value is game-specific and is now FNV's
-`/switch/fnv-nx/renut.nro`. Reason: Ryujinx starts an NRO without argv, and with
+`/switch/fnv-nx/fnv.nro` for gameplay or `/switch/fnv-nx/fnv_pgo.nro` for
+training. Ryujinx starts an NRO without argv, and with
 the base Katamari value the rebased NRO read no config, reported
 `--game_data_root was not provided` and never reached gameplay. The first
 failed run's evidence is in `out/runs/rebase-deko3d-doc1`. hbloader on a console

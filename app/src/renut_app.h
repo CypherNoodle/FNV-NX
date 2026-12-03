@@ -4,6 +4,7 @@
 #include <rex/filesystem.h>
 #include <rex/platform.h>
 #include <rex/rex_app.h>
+#include <rex/system.h>
 #include "renut_engine/overlays/fps_overlay_dialog.h"
 #include "renut_engine/renut_logging.h"
 #include "renut_engine/overlays/renut_logging_overlay.h"
@@ -41,6 +42,7 @@ void Enable();  // blur-nx (2026-11-17, #220; renut-ultimate port 151): src/blur
 #include <rex/ui/window.h>
 //#include <rex/discord_rpc.h>
 #include <cstdlib>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -56,6 +58,10 @@ REXCVAR_DECLARE(bool, banjo_renut_linked_stages);  // renut_engine/gpu/banjo_ren
 REXCVAR_DECLARE(bool, banjo_gpu_zcull_greater);
 #if REX_PLATFORM_SWITCH
 extern "C" {
+#include <switch/applets/error.h>
+#include <switch/runtime/devices/console.h>
+#include <switch/runtime/pad.h>
+#include <switch/services/applet.h>
 void RexSwitchApmRequestGpuMhz(int mhz);  // sdk/src/ui/switch_apm.cpp
 void RexSwitchApmApply(void);
 }
@@ -279,7 +285,7 @@ public:
             if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) {
                 paths.game_data_root = extracted;
             } else {
-                const auto fallback = std::filesystem::path("sdmc:/switch/renut-nx/game_root");
+                const auto fallback = std::filesystem::path("/switch/fnv-nx/game_root");
                 if (std::filesystem::is_directory(fallback, ec)) {
                     paths.game_data_root = fallback;
                 }
@@ -287,6 +293,64 @@ public:
         }
         renut::dlc::SetUserDataRoot(paths.user_data_root);  // the folder the DLC installer checks for installed ones
     }
+
+#if REX_PLATFORM_SWITCH
+    bool OnValidateStartupPaths(const rex::PathConfig& paths) override {
+        const auto folder = rex::filesystem::GetExecutableFolder();
+        const auto root = paths.game_data_root.empty()
+                              ? (folder.empty() ? std::filesystem::path("/switch/fnv-nx") : folder) / "game_root"
+                              : paths.game_data_root;
+        const auto update = paths.update_data_root.empty() ? root.parent_path() / "update" : paths.update_data_root;
+        std::string missing;
+        auto has_file = [](const std::filesystem::path& path) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(path, ec))
+                return false;
+            const auto size = std::filesystem::file_size(path, ec);
+            return !ec && size != 0;
+        };
+        auto require = [&](const std::filesystem::path& path, bool packed = false) {
+            if (has_file(path) || (packed && has_file(path.string() + ".lz4b")))
+                return;
+            REXLOG_ERROR("Fallout TU5: missing or empty file: {}", path.string());
+            missing += "\n" + path.string();
+        };
+        require(root / "default.xex");
+        require(root / "default.xexp");
+        require(root / "Data/FalloutNV.esm");
+        for (const char* archive : {"Meshes", "Misc", "Sound", "Textures", "Voices1"}) {
+            require(root / ("Data/Fallout - " + std::string(archive) + ".bsa"), true);
+        }
+        require(update / "Update.esm");
+        require(update / "Update.bsa", true);
+#ifdef FNV_EXTERNAL_DEKO3D_SHADERS
+        require((folder.empty() ? std::filesystem::path("/switch/fnv-nx") : folder) / "deko3d_glsl.bin");
+#endif
+        if (missing.empty())
+            return true;
+        const auto details = "Revisa las rutas y copia los archivos que faltan:\n" + missing;
+        if (appletGetAppletType() == AppletType_Application) {
+            ErrorApplicationConfig error{};
+            if (R_SUCCEEDED(errorApplicationCreate(&error, "Faltan archivos de Fallout TU5.", details.c_str())) &&
+                R_SUCCEEDED(errorApplicationShow(&error)))
+                return false;
+        }
+        rex::ShowSimpleMessageBox(rex::SimpleMessageBoxType::Error, details);
+        auto* console = consoleInit(nullptr);
+        std::printf("Faltan archivos de Fallout TU5.\n%s\n\nPulsa A para salir.\n", details.c_str());
+        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+        PadState pad{};
+        padInitializeDefault(&pad);
+        while (appletMainLoop()) {
+            padUpdate(&pad);
+            if (padGetButtonsDown(&pad) & HidNpadButton_A)
+                break;
+            consoleUpdate(console);
+        }
+        consoleExit(console);
+        return false;
+    }
+#endif
 
 #if !REX_PLATFORM_SWITCH
     std::optional<rex::PathConfig> OnFinalizePaths(

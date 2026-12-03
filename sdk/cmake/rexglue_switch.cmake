@@ -153,7 +153,10 @@ function(rexglue_switch_configure_target target_name)
 endfunction()
 
 function(rexglue_switch_add_nro target_name)
-    cmake_parse_arguments(ARG "" "NAME;AUTHOR;VERSION;ICON" "" ${ARGN})
+    cmake_parse_arguments(ARG "" "NAME;AUTHOR;VERSION;ICON;BASENAME" "" ${ARGN})
+    if(NOT ARG_BASENAME)
+        set(ARG_BASENAME "${target_name}")
+    endif()
     if(NOT ARG_NAME)
         set(ARG_NAME "${target_name}")
     endif()
@@ -178,12 +181,12 @@ function(rexglue_switch_add_nro target_name)
     set(_dir "$<TARGET_FILE_DIR:${target_name}>")
     add_custom_command(TARGET ${target_name} POST_BUILD
         COMMAND "${REXGLUE_NACPTOOL}" --create "${ARG_NAME}" "${ARG_AUTHOR}" "${ARG_VERSION}"
-            "${_dir}/${target_name}.nacp"
+            "${_dir}/${ARG_BASENAME}.nacp"
         COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:${target_name}>"
-            "${_dir}/${target_name}.stripped.elf"
-        COMMAND "${CMAKE_STRIP}" --strip-all "${_dir}/${target_name}.stripped.elf"
-        COMMAND "${REXGLUE_ELF2NRO}" "${_dir}/${target_name}.stripped.elf"
-            "${_dir}/${target_name}.nro" "--nacp=${_dir}/${target_name}.nacp" "--icon=${ARG_ICON}"
-        COMMENT "Packaging ${target_name}.nro"
+            "${_dir}/${ARG_BASENAME}.stripped.elf"
+        COMMAND "${CMAKE_STRIP}" --strip-all "${_dir}/${ARG_BASENAME}.stripped.elf"
+        COMMAND "${REXGLUE_ELF2NRO}" "${_dir}/${ARG_BASENAME}.stripped.elf"
+            "${_dir}/${ARG_BASENAME}.nro" "--nacp=${_dir}/${ARG_BASENAME}.nacp" "--icon=${ARG_ICON}"
+        COMMENT "Packaging ${ARG_BASENAME}.nro"
         VERBATIM)
 endfunction()

@@ -809,6 +809,7 @@ struct Bound {
   // rr6-nx (2026-11-03, rr6_depth_bias): the device words SetDrawDepthBias last set.
   bool depth_bias_set = false;
   u32 depth_bias_scale = 0, depth_bias_offset = 0, depth_bias_float24 = 0;
+  float depth_bias_render_scale = 1.0f;
   float blend_constant[4] = {};
 
   // State as the draws last set it on the list, which most draws in a row
@@ -964,7 +965,7 @@ void SetIndexBuffer(plume::RenderCommandList *cmd, const plume::RenderIndexBuffe
 // the pipeline key (Ridge Racer 6 sets a fresh slope for about 13 draws a frame: keyed, that made about 770 pipelines a second).
 // Set only when its words change. The units are the emulated GPU's (draw_util's GetD3D10IntegerPolygonOffset, pipeline_cache's
 // slope): the slope register is in 1/16 subpixels; the constant is in the depth format's units, rounded away from 0.
-void SetDrawDepthBias(plume::RenderCommandList *cmd, const d3d::Device &dev) {
+void SetDrawDepthBias(plume::RenderCommandList *cmd, const d3d::Device &dev, float render_scale) {
   static const bool on = banjo::renut_gpu::DepthBiasOn() && Video::Device()->getCapabilities().dynamicDepthBias;
   if (!on)
     return;
@@ -977,19 +978,21 @@ void SetDrawDepthBias(plume::RenderCommandList *cmd, const d3d::Device &dev) {
   }
   const u32 float24 = (u32(dev.m_DestinationPacket.DepthInfo) >> 16) & 1;  // RB_DEPTH_INFO: D24FS8
   if (g_bound.depth_bias_set && g_bound.depth_bias_scale == scale && g_bound.depth_bias_offset == offset &&
-      g_bound.depth_bias_float24 == float24)
+      g_bound.depth_bias_float24 == float24 && g_bound.depth_bias_render_scale == render_scale)
     return;
   g_bound.depth_bias_set = true;
   g_bound.depth_bias_scale = scale;
   g_bound.depth_bias_offset = offset;
   g_bound.depth_bias_float24 = float24;
+  g_bound.depth_bias_render_scale = render_scale;
   const float polygon_offset = std::bit_cast<float>(offset);
   const float magnitude = std::fabs(polygon_offset);
   int32_t constant = float24 ? int32_t(std::ceil(magnitude * float(1u << 21))) << 3
                              : int32_t(std::ceil(magnitude * float((1u << 24) - 1)));
   if (polygon_offset < 0.0f)
     constant = -constant;
-  cmd->setDepthBias(float(constant), 0.0f, std::bit_cast<float>(scale) * (1.0f / 16.0f));
+  // The host measures the depth slope per host pixel. Convert it back to a guest pixel's slope.
+  cmd->setDepthBias(float(constant), 0.0f, std::bit_cast<float>(scale) * (render_scale / 16.0f));
 }
 
 // The blend constant (RB_BLEND_RED..ALPHA) the draw's blend controls read, or
@@ -12486,9 +12489,11 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   // round's #31): not called when the bias set is still bound and none of the packets it reads changed since the draw
   // before in the chain (its mode control in the view packets, its words in the point packet, kFieldMisc, the depth
   // info in the destination packet): it would read three cold lines of the snapshot to set what is set.
-  if (!(g_bound.depth_bias_set && !(fields & (kFieldDest | kFieldViewPackets | kFieldMisc)) &&
+  const float bias_render_scale = targets.scale.Factor();
+  if (!(g_bound.depth_bias_set && g_bound.depth_bias_render_scale == bias_render_scale &&
+        !(fields & (kFieldDest | kFieldViewPackets | kFieldMisc)) &&
         sasrt::gpu_round::On(sasrt::gpu_round::kRt3DepthBiasFields)))
-    SetDrawDepthBias(cmd, dev);
+    SetDrawDepthBias(cmd, dev, bias_render_scale);
   else
     sasrt::gpu_round::Count(sasrt::gpu_round::kRt3DepthBiasFields);
   float blend_constant[4];
@@ -15253,7 +15258,7 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
     if (IsVulkan())
       g_bound.blend_constant_set = false;
   }
-  SetDrawDepthBias(cmd, dev);  // rr6-nx (2026-11-03, rr6_depth_bias)
+  SetDrawDepthBias(cmd, dev, targets.scale.Factor());  // rr6-nx (2026-11-03, rr6_depth_bias)
   float blend_constant[4];
   if (DrawBlendConstant(dev, key, blend_constant) &&
       !(g_bound.blend_constant_set &&

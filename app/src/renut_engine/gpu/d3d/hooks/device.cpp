@@ -38,6 +38,7 @@
 #include "renut_engine/gpu/banjo_renut_select.h"
 #include <rex/kernel/xboxkrnl/video.h>
 #include <rex/ppc.h>
+#include <rex/system/xthread.h>
 #include <rex/system/xvideo.h>
 #include <rex/types.h>
 
@@ -72,8 +73,8 @@ std::atomic<bool> g_game_gamma_is_pwl{false};
 
 // banjo-nx (2026-10-20, from sa2-nx): the SDK's Switch core layout (sdk/src/system/xthread.cpp).
 extern "C" uint32_t RexSetGuestThreadCoreLayout(int main_core, uint32_t others_mask, int others_preferred);
-void renutFrameLimit();  // katamari_keys.cpp: the player's frame_cap
-extern std::atomic<uint64_t> g_banjo_game_frames;  // katamari_keys.cpp: game frames swapped (D3DDevice_Swap_hook)
+void renutFrameLimit();  // fnv_keys.cpp applies the player's frame_cap.
+extern std::atomic<uint64_t> g_banjo_game_frames;  // Counts Fallout guest swaps.
 
 // Port 169 (from fnxf_xiii): see D3DDevice_Swap_hook. Accuracy, so off by default.
 REXCVAR_DEFINE_BOOL(banjo_renut_scaler_crop, false, "Banjo/Enhancements",
@@ -105,9 +106,6 @@ REXCVAR_DEFINE_BOOL(banjo_renut_core_layout, false, "Banjo/Enhancements",
 using namespace renut::gpu;
 
 // Kernel exports the device code uses.
-// katamari-nx: Beautiful Katamari's GetCurrentThreadId is sub_824C5920 (`lwz r11,256(r13); lwz r3,332(r11); blr`,
-// N&B's rex_GetCurrentThreadId 0x8220F498 byte for byte).
-REX_IMPORT(__imp__sub_824C5920, GuestGetCurrentThreadId, u32());
 REX_IMPORT(__imp__RtlInitializeCriticalSection, RtlInitializeCriticalSection, void(u32));
 REX_IMPORT(__imp__KeQueryPerformanceFrequency, KeQueryPerformanceFrequency, u32());
 REX_IMPORT(__imp__KeGetCurrentProcessType, KeGetCurrentProcessType, u32());
@@ -140,8 +138,8 @@ constexpr u32 kDeviceOffsetFlags2 = 10941;
 constexpr u8 kDeviceFlagImmediateFences = 0x02;
 // Pointer to the completed-fence word IsFencePending / BlockOnFence read.
 constexpr u32 kDeviceOffsetFenceCompletion = 10896;
-// Nonzero while a KickOff is in progress (BlockOnFence does not kick then).
-constexpr u32 kDeviceOffsetInKickOff = 13216;  // katamari-nx: 13232->13216
+// TU5's BlockOnFence at 0x8224B360 reads this word before it kicks the ring.
+constexpr u32 kDeviceOffsetInKickOff = 0x3460;
 // Side buffer (0x12C0 bytes) every device gets.
 constexpr u32 kDeviceOffsetSideBuffer = 16704;  // katamari-nx: 16728->16704
 constexpr u32 kSideBufferSize = 0x12C0;
@@ -184,6 +182,12 @@ u32 LoadGuestU32(u32 va) {
 // The newest fence queued for completion (the title device's).
 std::atomic<u32> g_queued_fence{0};
 
+void QueueDeviceFence(const u8 *bytes, u32 fence) {
+  const u32 completion = *reinterpret_cast<const be_u32 *>(bytes + kDeviceOffsetFenceCompletion);
+  g_queued_fence.store(fence, std::memory_order_release);
+  render_thread::QueueFenceCompletion(completion, fence, LastCallback());
+}
+
 // What CDevice::SetFence (0x82246A50) does at a KickOff: the current fence
 // covers the work issued so far, and the device moves on to the next. The
 // fence completes when the render thread has read that work's data (and
@@ -191,10 +195,8 @@ std::atomic<u32> g_queued_fence{0};
 // Without completing no resource tagged with a fence would stop being busy.
 void KickFence(u8 *bytes) {
   const u32 fence = *reinterpret_cast<const be_u32 *>(bytes + d3d::kDeviceOffsetFenceTag);
-  const u32 completion = *reinterpret_cast<const be_u32 *>(bytes + kDeviceOffsetFenceCompletion);
   WriteU32(bytes, d3d::kDeviceOffsetFenceTag, fence + 2);
-  g_queued_fence.store(fence, std::memory_order_release);
-  render_thread::QueueFenceCompletion(completion, fence, LastCallback());
+  QueueDeviceFence(bytes, fence);
 }
 
 // IsFencePending's test.
@@ -244,8 +246,8 @@ void XenonGpuInitialize(native::Device d) {
 // Buffer2Frames at 0x5E88. This replacement still needs a TU5 layout audit
 // before it can be used with a native device allocation.
 void InitializeApiState(native::Device d) {
-  const u32 present_interval = d.W(0x3504);  // katamari-nx: 0x351C->0x3504
-  const u32 behavior_flags2 = d.W(0x56F8);  // katamari-nx: 0x5DAC->0x56F8
+  const u32 present_interval = d.W(d3d::kDeviceOffsetPresentInterval);
+  const u32 behavior_flags2 = d.W(d3d::kDeviceOffsetBehaviorFlags2);
   native::InitializeStateTables(d);
   d.SetW(0x2F98, 5);  // katamari-nx: 0x2FA8->0x2F98
   d.SetW(0x2F9C, 1);  // katamari-nx: 0x2FAC->0x2F9C
@@ -267,9 +269,9 @@ void InitializeApiState(native::Device d) {
   // The default vertex declaration is the device's own, at +0x2FA8.
   d.SetW(d3d::kDeviceOffsetVertexDeclaration, d.va + 0x2F98);  // katamari-nx: 0x2FA8->0x2F98
   d.Dirty(2, 0x80000);
-  d.SetW(0x3504, present_interval);  // katamari-nx: 0x351C->0x3504
-  const u32 flags2 = d.W(0x56F8);  // katamari-nx: 0x5DAC->0x56F8
-  d.SetW(0x56F8, (behavior_flags2 & 1) ? (flags2 | 1) : (flags2 & ~1u));  // katamari-nx: 0x5DAC->0x56F8
+  d.SetW(d3d::kDeviceOffsetPresentInterval, present_interval);
+  const u32 flags2 = d.W(d3d::kDeviceOffsetBehaviorFlags2);
+  d.SetW(d3d::kDeviceOffsetBehaviorFlags2, (behavior_flags2 & 1) ? (flags2 | 1) : (flags2 & ~1u));
   d.SetW(native::off::PredicationSet, 0);
   native::UpdateTilePredicated(d);
   d.SetW(native::off::Predication, ~0u);
@@ -460,7 +462,7 @@ u32 Direct3D_CreateDevice_hook(u32 /*adapter*/, u32 device_type, u32 /*unused*/,
   // Fields every device gets.
   WriteU32(bytes, kDeviceOffsetGlobalQword, LoadGuestU32(kGlobalQwordVa));
   WriteU32(bytes, kDeviceOffsetGlobalQword + 4, LoadGuestU32(kGlobalQwordVa + 4));
-  WriteU32(bytes, d3d::kDeviceOffsetCreationThreadId, GuestGetCurrentThreadId());
+  WriteU32(bytes, d3d::kDeviceOffsetCreationThreadId, rex::system::XThread::GetCurrentThreadId());
   WriteU32(bytes, d3d::kDeviceOffsetIsTitleProcess, 0);  // KeGetCurrentProcessType() != 2
   WriteU32(bytes, kDeviceOffsetSideBuffer, side_buffer_va);
   WriteU32(bytes, kDeviceOffsetFenceCompletion, fence_va);
@@ -1136,7 +1138,7 @@ u32 D3DDevice_AddRef_hook(u32 device_va) {
 void D3DDevice_AcquireThreadOwnership_hook(u32 device_va) {
   native::Device d = native::DeviceAt(device_va);
   if (d)
-    d.SetW(kDeviceOffsetOwnerThread, GuestGetCurrentThreadId());
+    d.SetW(kDeviceOffsetOwnerThread, rex::system::XThread::GetCurrentThreadId());
 }
 
 // void D3DDevice_ReleaseThreadOwnership(D3DDevice*) [0x8263DD60]
@@ -1364,10 +1366,13 @@ void D3DDevice_SetPWLGamma_hook(u32 device_va, u32 pwl_va) {
   g_game_gamma_is_pwl.store(true, std::memory_order_relaxed);
 }
 
-// The D3D internals Direct3D_CreateDevice and D3DDevice_Release run, for any
-// other caller.
-void D3D_XenonGpu_Initialize_hook(u32 device) {
-  XenonGpuInitialize(native::DeviceAt(device));
+// TU5's 0x827A9228 clears device +0x4220 and returns TRUE. The guest
+// device initializer tests r3 immediately after the call.
+u32 D3D_XenonGpu_Initialize_hook(u32 device) {
+  auto d = native::DeviceAt(device);
+  XenonGpuInitialize(d);
+  d.SetW(0x4220, 0);
+  return 1;
 }
 void D3D_InitializeApiState_hook(u32 device) {
   InitializeApiState(native::DeviceAt(device));
@@ -1448,7 +1453,7 @@ BANJO_RENUT_UNHOOKED_HOOK(sub_824E23B0, D3DDevice_SetGammaRamp_hook);  // D3DDev
 BANJO_RENUT_UNHOOKED_HOOK(sub_824E2490, D3DDevice_SetPWLGamma_hook);  // D3DDevice_SetPWLGamma  // katamari-nx: N&B sub_826401F8, D3DDevice_SetPWLGamma: as above
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D4610, Direct3D_CreateDevice_hook);  // Direct3D_CreateDevice  // katamari-nx: N&B sub_8263DB70, Direct3D_CreateDevice: allocates the 0x5700 device (li r3,22272 / 128 alignment, sub_824D40EC), calls the device init sub_824E5B10 (XenonGpu_Initialize, InitializePresentationParameters, InitializeApiState); sig 0.39 because N&B inlines that init
 BANJO_RENUT_UNHOOKED_HOOK(sub_824D0368, D3DDevice_Release_hook);  // D3DDevice_Release  // katamari-nx: N&B sub_8263DCC8, signature 1.00 (next 0.59)
-BANJO_RENUT_HOOK(sub_827A9228, D3D_XenonGpu_Initialize_hook);  // D3D_XenonGpu_Initialize  // katamari-nx: N&B sub_82654AF8, D3D_XenonGpu_Initialize: called by the device init sub_824E5B10 after the -1 words; sig 0.66/0.23
+BANJO_RENUT_HOOK(sub_827A9228, D3D_XenonGpu_Initialize_hook);  // TU5 calls VdInitializeEngines here.
 // FNV's original initializer builds its embedded vertex declaration through
 // SetFVF and initializes the XDK 11626 state tables.
 BANJO_RENUT_UNHOOKED_HOOK(sub_827A8BC0, D3D_InitializeApiState_hook);
@@ -1478,13 +1483,15 @@ BANJO_RENUT_HOOK_RAW(sub_8224B360) {
   if (!bytes || !fence || !FencePending(bytes, fence))
     return;
   const u32 tag = native::DeviceAt(device).W(d3d::kDeviceOffsetFenceTag);
+  const u32 in_kick_off = native::DeviceAt(device).W(kDeviceOffsetInKickOff);
+  const bool no_kick = (ctx.r7.u32 & 0xff) != 0;
   // An unissued current fence may depend on another producer when no kick
   // is permitted. The TU5 caller passes that flag in the low byte of r7.
-  if (tag == fence && ((ctx.r7.u32 & 0xff) || native::DeviceAt(device).W(13408))) {
+  if (tag == fence && (no_kick || in_kick_off)) {
     static std::atomic<bool> reported_guest_wait{false};
     if (!reported_guest_wait.exchange(true))
       RGPU_INFO("[fnv] TU5 resource lock waiting on guest producer, fence {:08X}, r7 {:02X}, in kick {}",
-                fence, ctx.r7.u32 & 0xff, native::DeviceAt(device).W(13408));
+                fence, ctx.r7.u32 & 0xff, in_kick_off);
     RunReadyCallbacks();
     __imp__sub_8224B360(ctx, base);
     return;
@@ -1509,18 +1516,38 @@ BANJO_RENUT_HOOK_RAW(sub_8224B360) {
   }
   // TU5 submits the current tag when this caller permits a kick. Retiring
   // host work alone leaves later guest busy checks waiting on the old word.
-  if (tag == fence && native::DeviceAt(device).W(d3d::kDeviceOffsetFenceTag) == fence &&
-      FencePending(bytes, fence)) {
-    KickFence(bytes);
-    render_thread::Drain();
-    RunReadyCallbacks();
+  const auto d = native::DeviceAt(device);
+  const u32 retired_tag = d.W(d3d::kDeviceOffsetFenceTag);
+  if (FencePending(bytes, fence)) {
+    if (tag == fence && retired_tag == fence) {
+      KickFence(bytes);
+      render_thread::Drain();
+      RunReadyCallbacks();
+    } else if (!no_kick && !in_kick_off && !d.W(kDeviceOffsetInKickOff) &&
+               retired_tag == tag && retired_tag == fence + 2 &&
+               int32_t(fence - g_queued_fence.load(std::memory_order_acquire)) > 0) {
+      // The guest ring advanced past this fence without queuing it on the
+      // native renderer. The resource's host work retired above. Publish the
+      // issued tag with the usual callback ordering, without issuing it again.
+      QueueDeviceFence(bytes, fence);
+      render_thread::Drain();
+      RunReadyCallbacks();
+      static std::atomic<bool> reported_recovery{false};
+      if (!FencePending(bytes, fence) && !reported_recovery.exchange(true)) {
+        RGPU_INFO("[fnv] TU5 resource lock retired guest fence {:08X} without issuing it twice", fence);
+      }
+    }
   }
-  static std::atomic<bool> reported{false};
-  if (!reported.exchange(true))
-    RGPU_INFO("[fnv] TU5 resource lock after deko3d retirement, fence {:08X}, tag {:08X}, pending {}",
-              fence, native::DeviceAt(device).W(d3d::kDeviceOffsetFenceTag), FencePending(bytes, fence));
-  if (FencePending(bytes, fence))
+  if (FencePending(bytes, fence)) {
+    static std::atomic<unsigned> reports{0};
+    if (reports.fetch_add(1, std::memory_order_relaxed) < 8) {
+      RGPU_INFO("[fnv] TU5 resource lock still pending after deko3d retirement: device {:08X}, fence {:08X}, "
+                "tag {:08X}, completion {:08X}, native queued {:08X}, no kick {}, in kick {}",
+                device, fence, d.W(d3d::kDeviceOffsetFenceTag), LoadGuestU32(d.W(kDeviceOffsetFenceCompletion)),
+                g_queued_fence.load(std::memory_order_acquire), no_kick, in_kick_off);
+    }
     __imp__sub_8224B360(ctx, base);
+  }
 }
 BANJO_RENUT_HOOK(sub_8220FE00, WaitForRingRange_hook);
 BANJO_RENUT_HOOK(sub_827A6C00, WaitFor3DIdleClean_hook);

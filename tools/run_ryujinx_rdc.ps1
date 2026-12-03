@@ -28,7 +28,7 @@ if (!$Profile) {
     $Profile = Join-Path $root 'out/ryujinx-ultimate'
 }
 if (!$Nro) {
-    $Nro = Join-Path $Profile 'sdcard/switch/fnv-nx/renut.nro'
+    $Nro = Join-Path $Profile 'sdcard/switch/fnv-nx/fnv.nro'
 }
 if (!$Ryujinx) {
     throw 'Set FNV_RYUJINX or pass -Ryujinx with the path to Ryujinx.exe.'
@@ -43,7 +43,7 @@ $trigger = (Resolve-Path -LiteralPath $TriggerScript).Path
 
 $folder = Join-Path $root "out/emu_runs/$Name"
 $run = (New-Item -ItemType Directory -Path $folder).FullName
-$settings = Join-Path (Split-Path -Parent $nroPath) "$([IO.Path]::GetFileNameWithoutExtension($nroPath)).toml"
+$settings = Join-Path (Split-Path -Parent $nroPath) 'fnv.toml'
 $staged = Join-Path $run 'renut.test.toml'
 $previous = Join-Path $run 'renut.previous.toml'
 $logFolder = Join-Path (Split-Path -Parent $nroPath) 'logs'
