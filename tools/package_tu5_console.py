@@ -141,7 +141,8 @@ def write_readme(output, validation, nro_name):
         "Reserva al menos 11 GB libres en la SD para la copia y para que el port instale los seis DLC al iniciar. "
         "Esta carpeta contiene los datos locales del juego y el TU5.\n\n"
         "Si el paquete incluye `deko3d_shaders.bin`, copia también su archivo `.idx` para que deko3d "
-        "cargue el índice de shaders al iniciar.\n\n"
+        "cargue el índice de shaders al iniciar. Si están presentes, conserva `pipeline_list.bin` "
+        "y `cache/vfs_index_game_root.bin` para reutilizar los pipelines y el índice de archivos.\n\n"
         f"Estado de la prueba en Ryujinx: {validation} La prueba en consola física queda pendiente.\n\n"
         "Comprueba en consola la detección de DLC y prueba Nueva partida. Anota cuánto tarda la transición "
         "al tutorial tras omitir la cinemática y guarda los logs y capturas de `switch/fnv-nx`.\n\n"
@@ -255,6 +256,15 @@ def main():
         index = game / (cache.name + ".idx")
         index.write_bytes(index_data)
         verified_files.append(index)
+        for relative in ("pipeline_list.bin", "cache/vfs_index_game_root.bin"):
+            source = data / relative
+            if source.is_file():
+                target = game / relative
+                target.parent.mkdir(exist_ok=True)
+                shutil.copy2(source, target)
+                if digest(target) != digest(source):
+                    raise ValueError(f"Cache changed during packaging: {relative}")
+                verified_files.append(target)
     for file, original in (
         (nro.name, nro),
         ("game_root/default.xex", game_root / "default.xex"),

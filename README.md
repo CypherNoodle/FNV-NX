@@ -24,6 +24,7 @@ Copy the contents of `SD/` to the SD card root. Launch the Homebrew Menu in appl
 | `dlc/` | Optional DLC packages |
 | `deko3d_glsl.bin` | Shader library required by builds with external shaders |
 | `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` | Precompiled shaders and their startup index |
+| `pipeline_list.bin` and `cache/vfs_index_game_root.bin` | Optional pipeline warmup list and game-file index |
 
 The TU5 executable patch must match the build. Keep a separate copy of `fnv.toml` before replacing it with another test profile. Texture filtering can follow the game defaults, and the port exposes separate handheld and docked render heights. On Switch, a handheld render height of 900 sets the 3D scene to 1600×900 with a 1280×720 output.
 
