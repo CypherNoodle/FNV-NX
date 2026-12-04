@@ -4,6 +4,8 @@
 
 The current test target is **Title Update 5 (0.0.5.3)** for Title ID `425307E0` and Media ID `4AC955AA`, with support for the six official DLC packages. FNV-NX is in active development. Performance and compatibility are still being tested on physical hardware.
 
+The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
+
 ## Known issues
 
 - Victor's monitor renders, but his face is missing.
