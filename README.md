@@ -2,7 +2,7 @@
 
 **Fallout: New Vegas on Nintendo Switch.** FNV-NX brings the Xbox 360 version to Switch through static recompilation with ReXGlue and a native deko3d renderer. The Windows Vulkan build is used to verify gameplay and renderer changes during development.
 
-FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC955AA`, TU5 `0.0.5.3`) and English disc (`6470401C`, TU5 `0.0.5.1`) produce the same patched executable image and share the v1.0 build. The six Xbox 360 DLC packages are optional. Performance and compatibility are still being tested on physical hardware.
+FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC955AA`, TU5 `0.0.5.3`), English disc (`6470401C`, TU5 `0.0.5.1`), and French disc (`78FF7252`, TU5 `0.0.5.5`) produce the same patched executable image and share the v1.0 build. The six Xbox 360 DLC packages are optional. Performance and compatibility are still being tested on physical hardware.
 
 The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
 
@@ -13,7 +13,7 @@ The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested S
 
 ## Installation
 
-The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA` or `tu00000001_00000000` with version `0.0.5.1` for `6470401C`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Choose the `switch/fnv-nx` folder from the [v1.0 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.0) to use the optimized shader cache.
+The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, or `tu00000005_00000000` for `78FF7252`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.0 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.0) to use the optimized shader cache.
 
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
