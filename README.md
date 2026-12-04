@@ -36,7 +36,24 @@ For a manual install, extract the TU5 package for the disc's Media ID with an ST
 
 The current build reads those extracted files when it starts and cannot load TU5 directly from the STFS package. Optional DLC packages can stay intact in `dlc/`. If you are using a prepared local test package and those three files are already in place, skip the extraction step.
 
-The TU5 executable patch must match the build. Keep a separate copy of `fnv.toml` before replacing it with another test profile. Texture filtering can follow the game defaults, and the port exposes separate handheld and docked render heights. On Switch, a handheld render height of 720 sets the 3D scene to 1280×720 output.
+The TU5 executable patch must match the build.
+
+### Runtime settings in `fnv.toml`
+
+Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. These values are from the v1.0 Switch release.
+
+| Setting | What it does |
+| --- | --- |
+| `banjo_renut_render_height_handheld` / `banjo_renut_render_height_docked` | Set the 3D render height in each mode. The release uses `720` handheld and `1080` docked. Lower values can reduce GPU load. |
+| `banjo_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
+| `banjo_renut_dynamic_resolution_handheld` / `banjo_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are `false` in v1.0, so the fixed render heights apply. |
+| `banjo_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The release uses `0` to follow the game's original filtering. |
+| `banjo_renut_smaa` / `banjo_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
+| `banjo_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
+| `audio_switch_frames_in_queue` | Sets the Switch audio buffer. The release uses `16`. A longer queue can reduce dropouts during stalls and adds latency. |
+| `input_xbox_layout` | `false` maps face buttons by letter. `true` maps by position, so the Switch's bottom `B` button acts as Xbox `A`. |
+| `four_core_mode` | Enables access to all four CPU cores on the next launch of the forwarder identified by `banjo_forwarder_program_id`. The release enables it. |
+| `banjo_show_fps` | Shows the FPS and frame timing overlay when set to `true`. Off in v1.0. |
 
 ## Building
 
