@@ -24,7 +24,9 @@ def main():
     magic, version, count, dict_size, table, data_off, r0, r1 = struct.unpack_from('<4s7I', data, 0)
     if magic != b'BDKG':
         sys.exit('not a BDKG package: %r' % magic)
-    zd = zstd.ZstdDict(data[32:32 + dict_size]) if dict_size else None
+    dictionary = data[32:32 + dict_size]
+    # ZSTD_createDDict in the runtime accepts both trained and raw dictionaries.
+    zd = zstd.ZstdDict(dictionary, is_raw=not dictionary.startswith(b'\x37\xa4\x30\xec')) if dict_size else None
     os.makedirs(out, exist_ok=True)
     stages = {0: 'vs', 4: 'ps'}
     done = 0
