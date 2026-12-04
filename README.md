@@ -2,7 +2,7 @@
 
 **Fallout: New Vegas on Nintendo Switch.** FNV-NX brings the Xbox 360 version to Switch through static recompilation with ReXGlue and a native deko3d renderer. The Windows Vulkan build is used to verify gameplay and renderer changes during development.
 
-The current test target is **Title Update 5 (0.0.5.3)** for Title ID `425307E0` and Media ID `4AC955AA`, with support for the six official DLC packages. FNV-NX is in active development. Performance and compatibility are still being tested on physical hardware.
+FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC955AA`, TU5 `0.0.5.3`) and English disc (`6470401C`, TU5 `0.0.5.1`) produce the same patched executable image and share the v1.0 build. The six Xbox 360 DLC packages are optional. Performance and compatibility are still being tested on physical hardware.
 
 The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
 
@@ -13,7 +13,7 @@ The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested S
 
 ## Installation
 
-The [FNV-NX web installer](https://github.com/CypherNoodle/FNV-NX-installer) can assemble the SD card ZIP in a browser from a compatible disc or extracted folder, the original TU5 package and a matching FNV-NX build kit. It also accepts the extracted update and optional DLC packages.
+The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA` or `tu00000001_00000000` with version `0.0.5.1` for `6470401C`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Choose the `switch/fnv-nx` folder from the [v1.0 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.0) to use the optimized shader cache.
 
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
@@ -32,7 +32,7 @@ Copy the contents of `SD/` to the SD card root. Launch the Homebrew Menu in appl
 
 ### Extracting Title Update 5
 
-Extract `tu00000003_00000000` with an STFS extractor, such as [the tool in this repository](tools/stfs_extract.py). Put `default.xexp` beside `default.xex` in `game_root/`, and put `Update.esm` and `Update.bsa` in `update/`.
+For a manual install, extract the TU5 package for the disc's Media ID with an STFS extractor, such as [the tool in this repository](tools/stfs_extract.py). Put `default.xexp` beside `default.xex` in `game_root/`, and put `Update.esm` and `Update.bsa` in `update/`.
 
 The current build reads those extracted files when it starts and cannot load TU5 directly from the STFS package. Optional DLC packages can stay intact in `dlc/`. If you are using a prepared local test package and those three files are already in place, skip the extraction step.
 
