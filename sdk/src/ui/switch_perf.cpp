@@ -1651,8 +1651,9 @@ static bool AsyncPresentOn() {
   int state = a.state.load(std::memory_order_acquire);
   if (state == 0) [[unlikely]] {
     const std::string value = rex::cvar::GetFlagByName("banjo_async_present");
+    const std::string frame_generation = rex::cvar::GetFlagByName("fnv_lsfg");
     state = -1;
-    if (value == "true" || value == "1") {
+    if (frame_generation != "true" && frame_generation != "1" && (value == "true" || value == "1")) {
       // Cores 0 and 2 (not the feed thread's core 1), at the top priority the process may use: it runs for
       // microseconds between its waits.
       if (R_SUCCEEDED(threadCreate(&a.thread, AsyncPresentMain, nullptr, nullptr, 0x10000, 0x2C, 2))) {

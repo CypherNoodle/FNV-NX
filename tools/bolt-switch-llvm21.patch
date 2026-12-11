@@ -1,0 +1,70 @@
+diff --git a/bolt/lib/Core/BinaryContext.cpp b/bolt/lib/Core/BinaryContext.cpp
+--- a/bolt/lib/Core/BinaryContext.cpp
++++ b/bolt/lib/Core/BinaryContext.cpp
+@@ -2110,7 +2110,10 @@ BinarySection &BinaryContext::registerSection(BinarySection *Section) {
+   (void)Res;
+   assert(Res.second && "can't register the same section twice.");
+ 
+-  // Only register allocatable sections in the AddressToSection map.
+-  if (Section->isAllocatable() && Section->getAddress())
++  // Include real input sections at address zero, as used by libnx. Synthetic
++  // sections with no assigned address must still stay out of the map.
++  if (Section->isAllocatable() &&
++      (Section->getAddress() ||
++       (Section->hasSectionRef() && Section->getSize())))
+     AddressToSection.insert(std::make_pair(Section->getAddress(), Section));
+   NameToSection.insert(
+diff --git a/bolt/lib/Rewrite/RewriteInstance.cpp b/bolt/lib/Rewrite/RewriteInstance.cpp
+--- a/bolt/lib/Rewrite/RewriteInstance.cpp
++++ b/bolt/lib/Rewrite/RewriteInstance.cpp
+@@ -949,7 +949,12 @@
+       continue;
+ 
+     StringRef SymName = cantFail(Symbol.getName(), "cannot get symbol name");
+-    if (SymbolAddress == 0) {
++    // The libnx entry point is a defined assembly symbol at address zero.
++    // Keep it so relocations in the startup code have a containing function.
++    if (SymbolAddress == 0 &&
++        ((SymbolType != SymbolRef::ST_Function &&
++          SymbolType != SymbolRef::ST_Unknown) ||
++         (SymbolFlags & SymbolRef::SF_Absolute))) {
+       if (opts::Verbosity >= 1 && SymbolType == SymbolRef::ST_Function)
+         BC->errs() << "BOLT-WARNING: function with 0 address seen\n";
+       continue;
+@@ -2141,6 +2146,6 @@
+-  if (opts::UseOldText && !BC->OldTextSectionAddress) {
++  if (opts::UseOldText && !BC->OldTextSectionSize) {
+     BC->errs()
+         << "BOLT-WARNING: cannot use old .text as the section was not found"
+            "\n";
+     opts::UseOldText = false;
+   }
+diff --git a/bolt/lib/Target/AArch64/AArch64MCSymbolizer.cpp b/bolt/lib/Target/AArch64/AArch64MCSymbolizer.cpp
+--- a/bolt/lib/Target/AArch64/AArch64MCSymbolizer.cpp
++++ b/bolt/lib/Target/AArch64/AArch64MCSymbolizer.cpp
+@@ -134,14 +134,16 @@
+   // Note that ADRP relaxation described above cannot happen for TLS relocation.
+   // Since TLS relocations may not even have a valid symbol (not supported by
+   // BOLT), we explicitly exclude them from the check.
+-  if (BC.MIB->isADRP(Inst) && Rel.Addend == 0 && !Relocation::isTLS(Rel.Type)) {
+-    ErrorOr<uint64_t> SymbolValue = BC.getSymbolValue(*Rel.Symbol);
+-    assert(SymbolValue && "Symbol value should be set");
+-    const uint64_t SymbolPageAddr = *SymbolValue & ~0xfffULL;
+-
+-    if (SymbolPageAddr == Rel.Value &&
+-        !isPageAddressValidForGOT(SymbolPageAddr)) {
+-      AdjustedRel.Type = ELF::R_AARCH64_ADR_PREL_PG_HI21;
+-      return AdjustedRel;
++  // When the input symbol was unavailable, retain the encoded GOT reference
++  // and let FixRelaxationPass handle it using the usual fallback below.
++  if (BC.MIB->isADRP(Inst) && Rel.Addend == 0 && Rel.Symbol &&
++      !Relocation::isTLS(Rel.Type)) {
++    if (ErrorOr<uint64_t> SymbolValue = BC.getSymbolValue(*Rel.Symbol)) {
++      const uint64_t SymbolPageAddr = *SymbolValue & ~0xfffULL;
++      if (SymbolPageAddr == Rel.Value &&
++          !isPageAddressValidForGOT(SymbolPageAddr)) {
++        AdjustedRel.Type = ELF::R_AARCH64_ADR_PREL_PG_HI21;
++        return AdjustedRel;
++      }
+     }
+   }

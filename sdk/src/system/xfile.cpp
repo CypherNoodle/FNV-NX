@@ -301,6 +301,11 @@ X_STATUS XFile::SetLength(size_t length) {
   return file_->SetLength(length);
 }
 
+X_STATUS XFile::CommitPendingWrites() {
+  std::lock_guard<std::mutex> lock(file_lock_);
+  return file_->CommitPendingWrites();
+}
+
 X_STATUS XFile::Rename(const std::filesystem::path& file_path) {
   std::lock_guard<std::mutex> lock(file_lock_);
   return file_->Rename(file_path);

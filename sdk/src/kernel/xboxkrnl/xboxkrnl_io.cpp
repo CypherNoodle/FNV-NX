@@ -60,6 +60,8 @@ REXCVAR_DEFINE_INT32(masseffect_io_us_per_kb, 0, "Filesystem",
                      "emulate the Switch SD card (~100 = 13 ms per 128 KiB); 0 = off.");
 REXCVAR_DEFINE_INT32(masseffect_io_summary_s, 15, "Filesystem",
                      "How many seconds between [io] summaries (0 = never).");
+REXCVAR_DEFINE_BOOL(fnv_save_io_trace, false, "Filesystem",
+                    "Log guest writes and flushes while profiling Fallout save stalls.");
 
 namespace rex::kernel::xboxkrnl {
 using namespace rex::system;
@@ -331,11 +333,11 @@ void MaybeSummaryIo(uint64_t now_us) {
   const uint64_t ranges_total = ranges.hits + ranges.failures;
   REXKRNL_INFO(
       "[io] range-cache: {} hits / {} misses ({:.0f} %), {:.1f} MB from RAM against {:.1f} MB "
-      "from the SD; {} live entries ({:.1f} MB of {} cap), {} evictions; not cached: {} below the "
+      "from the SD; {} subrange hits; {} live entries ({:.1f} MB of {} cap), {} evictions; not inserted: {} below the "
       "floor of {} KB, {} above the ceiling, {} from the load sweep ({:.1f} MB){}",
       ranges.hits, ranges.failures,
       ranges_total ? 100.0 * double(ranges.hits) / double(ranges_total) : 0.0,
-      ranges.bytes_ram / (1024.0 * 1024.0), ranges.bytes_disk / (1024.0 * 1024.0), ranges.inputs,
+      ranges.bytes_ram / (1024.0 * 1024.0), ranges.bytes_disk / (1024.0 * 1024.0), ranges.subreads, ranges.inputs,
       ranges.bytes_live / (1024.0 * 1024.0), ranges.cap_mb, ranges.cap_drops, ranges.low_floor,
       ranges.floor_kb, ranges.over_ceiling, ranges.sequential,
       ranges.sequential_bytes / (1024.0 * 1024.0), ranges.no_memory ? " [OFF: out of memory]" : "");
@@ -803,9 +805,16 @@ u32 NtWriteFile_entry(u32 file_handle, u32 event_handle, u32 apc_routine, mapped
     if (true || file->is_synchronous()) {
       // Synchronous request.
       uint32_t bytes_written = 0;
+      const bool trace_write = REXCVAR_GET(fnv_save_io_trace);
+      const uint64_t write_start = trace_write ? NowUs() : 0;
       result = file->Write(buffer.guest_address(), buffer_length,
                            byte_offset_ptr ? static_cast<uint64_t>(*byte_offset_ptr) : -1,
                            &bytes_written, apc_context.guest_address());
+      if (trace_write) {
+        REXKRNL_INFO("[save timing] write '{}' {} of {} B in {:.3f} ms (status {:08X})",
+                     file->path(), bytes_written, buffer_length, (NowUs() - write_start) / 1000.0,
+                     uint32_t(result));
+      }
 
       if (io_status_block) {
         io_status_block->status = result;
@@ -1013,11 +1022,13 @@ u32 NtFlushBuffersFile_entry(u32 file_handle, ppc_ptr_t<X_IO_STATUS_BLOCK> io_st
   if (!file) {
     result = X_STATUS_INVALID_HANDLE;
   } else {
+    const uint64_t flush_start = NowUs();
     result = file->Flush();
     static std::atomic<uint32_t> warnings{0};
-    if (warnings.fetch_add(1, std::memory_order_relaxed) < 16) {
-      REXKRNL_INFO("[save] NtFlushBuffersFile: {} flushed to disk (result {:08X})",
-                   file->path(), uint32_t(result));
+    if (REXCVAR_GET(fnv_save_io_trace) ||
+        warnings.fetch_add(1, std::memory_order_relaxed) < 16) {
+      REXKRNL_INFO("[save timing] flush '{}' in {:.3f} ms (status {:08X})",
+                   file->path(), (NowUs() - flush_start) / 1000.0, uint32_t(result));
     }
   }
 

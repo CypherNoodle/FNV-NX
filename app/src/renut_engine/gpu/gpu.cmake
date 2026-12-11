@@ -79,6 +79,7 @@ endif()
 function(renut_host_shader TARGET STEM PROFILE)
     set(src "${RENUT_GPU_DIR}/shaders/host/${STEM}.hlsl")
     file(GLOB host_includes "${RENUT_GPU_DIR}/shaders/host/*.hlsli")
+    list(APPEND host_includes ${ARGN})
 
     set(formats spirv)
     if(WIN32)
@@ -311,6 +312,9 @@ function(renut_gpu_setup TARGET)
     # banjo-nx (2026-10-21, internal resolution): the 3D image scaled to the display's resolution (render/ui_scale.cpp).
     renut_host_shader(${TARGET} ui_upscale_ps ps_6_0)
     renut_host_shader(${TARGET} ui_upscale_bicubic_ps ps_6_0)
+    renut_host_shader(${TARGET} fnv_fsr1_easu_ps ps_6_0
+        "${RENUT_GPU_DIR}/shaders/host/ffx_fsr1/ffx_a.h"
+        "${RENUT_GPU_DIR}/shaders/host/ffx_fsr1/ffx_fsr1.h")
     renut_host_shader(${TARGET} ui_depth_upscale_ps ps_6_0)
     renut_host_shader(${TARGET} rectangle_list_gs gs_6_0)
     renut_host_shader(${TARGET} point_sprite_gs gs_6_0)

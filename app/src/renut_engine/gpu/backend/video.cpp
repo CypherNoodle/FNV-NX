@@ -793,6 +793,8 @@ uint64_t g_stage_submit[kFramesInFlight] = {};
 bool StageSubmitOn(VideoState &s) {
 #if defined(PLUME_DEKO3D)
   static const bool on = REXCVAR_GET(banjo_deko3d_stage_submit);
+  if (!plume::Deko3DGetOptions().lsfgDllPath.empty())
+    return false;
   return on && banjo::renut_gpu::record::IsProxy(s.command_list) && UseRingCleaner() &&
          !banjo::renut_gpu::LatencyTrimOn() && banjo::renut_gpu::g_ab_off_plain != 183;
 #else

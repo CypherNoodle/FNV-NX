@@ -9,6 +9,7 @@ Code inherited from Renut Ultimate retains its upstream attribution, including c
 | Project | Used for | License |
 |---|---|---|
 | [Renut Ultimate](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) | Shared Switch porting base, renderer changes, build tools and documentation | GPL-3.0 and component licences |
+| [F3NX](https://github.com/YottaImoto/F3NX/commit/454e0336a7972425f00088a636ee886e22b161d9) by YottaImoto | GPU readback for save thumbnails, adapted to New Vegas TU5 | GPL-3.0 |
 | [renut-nx](https://github.com/ChanseyIsTheBest/renut-nx) (banjo-nx: Banjo-Kazooie: Nuts & Bolts) by ChanseyIsTheBest | The tree this port started from: the SDK fork, the app, the tools, the renderer's adaptation, plume's deko3d back end, the shader passes | GPL-3.0 |
 | [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx), [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx), Peggle 2's and Sonic & All-Stars Racing Transformed's ports by ChanseyIsTheBest | CPU rounds, built-in settings, release shader files, fixes | GPL-3.0 |
 | [masseffect-nx](https://github.com/nebadasSwifty/masseffect-nx) by NebadasSwifty | The structure of `app/`, `app/src/me` | GPL-3.0 |
@@ -29,6 +30,8 @@ this repository (`app/`, `tools/`, `docs/`) is GPL-3.0 (`LICENSE`).
   `app/src/renut_engine/gpu`, through banjo-nx's adaptation. reNut has no licence file; its author permits the user's
   ports to reuse it.
 - **plume** (`app/thirdparty/plume`): MIT; its deko3d back end (`plume_deko3d*`) is banjo-nx's, under the same licence.
+- **Native LSFG** (`app/thirdparty/lsfg-deko3d`): PalindromicBreadLoaf and the Dolphin NX contributors. The presentation adapter in `plume_deko3d_lsfg.inc` is adapted from [NetherSX2 NX](https://github.com/NaGaa95/NetherSX2_nx/blob/main/source/deko3d/dk_lsfg.cpp) and is licensed GPL-3.0-or-later.
+- **AMD FidelityFX Super Resolution 1**: the EASU kernel uses [AMD's FSR 1 headers](https://github.com/GPUOpen-Effects/FidelityFX-FSR/tree/master/ffx-fsr), with the MIT license kept in `shaders/host/ffx_fsr1/LICENSE.txt`.
 - **uam** (`app/thirdparty/uam`): zlib (uam), MIT (the Mesa files it imports), MPL-2.0 (SwitchWakerHD's patches).
 - **reblue-XenosRecomp** (`app/thirdparty/reblue-XenosRecomp`): MIT, with its own third-party folder (zstd, xxHash,
   smol-v, DXC) under their licences.

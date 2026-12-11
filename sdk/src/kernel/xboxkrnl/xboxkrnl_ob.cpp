@@ -13,6 +13,7 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
 #include <rex/assert.h>
+#include <rex/cvar.h>
 #include <rex/kernel/xboxkrnl/private.h>
 #include <rex/logging.h>
 #include <rex/hook.h>
@@ -20,10 +21,15 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/util/string_utils.h>
 #include <rex/system/xevent.h>
+#include <rex/system/xfile.h>
 #include <rex/system/xobject.h>
 #include <rex/system/xsemaphore.h>
 #include <rex/system/xthread.h>
 #include <rex/system/xtypes.h>
+
+#if REX_PLATFORM_SWITCH
+REXCVAR_DECLARE(bool, fnv_io_batch_save_writes);
+#endif
 
 namespace rex::kernel::xboxkrnl {
 using namespace rex::system;
@@ -221,7 +227,20 @@ u32 NtDuplicateObject_entry(u32 handle, mapped_u32 new_handle_ptr, u32 options) 
 
 u32 NtClose_entry(u32 handle) {
   REXKRNL_IMPORT_TRACE("NtClose", "handle={:#x}", (uint32_t)handle);
+#if REX_PLATFORM_SWITCH
+  X_STATUS commit = X_STATUS_SUCCESS;
+  if (REXCVAR_GET(fnv_io_batch_save_writes)) {
+    if (auto file = REX_KERNEL_OBJECTS()->LookupObject<XFile>(handle)) {
+      commit = file->CommitPendingWrites();
+    }
+  }
+#endif
   auto result = REX_KERNEL_OBJECTS()->ReleaseHandle(handle);
+#if REX_PLATFORM_SWITCH
+  if (XSUCCEEDED(result) && XFAILED(commit)) {
+    result = commit;
+  }
+#endif
   REXKRNL_IMPORT_RESULT("NtClose", "{:#x}", result);
   return result;
 }

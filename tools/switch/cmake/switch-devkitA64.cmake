@@ -73,9 +73,37 @@ if(NOT EXISTS "${_SWITCH_SPECS_SOURCE}")
     message(FATAL_ERROR "libnx linker specs not found: ${_SWITCH_SPECS_SOURCE}")
 endif()
 file(READ "${_SWITCH_SPECS_SOURCE}" _SWITCH_SPECS_CONTENT)
+set(_SWITCH_LINK_SCRIPT "${DEVKITPRO}/libnx/switch.ld")
+if(BANJO_SWITCH_BOLT_PREPARE)
+    file(READ "${_SWITCH_LINK_SCRIPT}" _SWITCH_LD_CONTENT)
+    set(_STARTUP_PATTERN "\\.text[ \t\r\n]*:[ \t\r\n]*\\{[ \t\r\n]*KEEP \\(\\*\\(\\.crt0\\)\\)")
+    set(_RODATA_MARKER "/* =========== RODATA section =========== */")
+    string(FIND "${_SWITCH_LD_CONTENT}" "${_RODATA_MARKER}" _RODATA_OFFSET)
+    if(NOT _SWITCH_LD_CONTENT MATCHES "${_STARTUP_PATTERN}" OR _RODATA_OFFSET EQUAL -1)
+        message(FATAL_ERROR "The installed libnx linker script has an unexpected layout for BOLT")
+    endif()
+    string(REGEX REPLACE "${_STARTUP_PATTERN}"
+        ".nx-start : { KEEP (*(.crt0)) } :code\n\t.text :\n\t{"
+        _SWITCH_LD_CONTENT "${_SWITCH_LD_CONTENT}")
+    # BOLT emits new code and unwind data into this file-backed part of the
+    # existing RX segment. elf2nro only maps the first three load segments.
+    string(REPLACE "${_RODATA_MARKER}" [=[
+.bolt.reserve ALIGN(0x1000) :
+    {
+        __bolt_reserved_start = .;
+        BYTE(0)
+        . += 0x800000 - 1;
+        __bolt_reserved_end = .;
+    } :code
+
+    /* =========== RODATA section =========== */
+]=] _SWITCH_LD_CONTENT "${_SWITCH_LD_CONTENT}")
+    set(_SWITCH_LINK_SCRIPT "${CMAKE_BINARY_DIR}/switch-bolt.ld")
+    file(CONFIGURE OUTPUT "${_SWITCH_LINK_SCRIPT}" CONTENT "${_SWITCH_LD_CONTENT}" @ONLY)
+endif()
 string(REPLACE
     "%:getenv(DEVKITPRO /libnx/switch.ld)"
-    "${DEVKITPRO}/libnx/switch.ld"
+    "${_SWITCH_LINK_SCRIPT}"
     _SWITCH_SPECS_CONTENT
     "${_SWITCH_SPECS_CONTENT}")
 set(_SWITCH_SPECS_CONFIGURED "${CMAKE_BINARY_DIR}/switch.specs")

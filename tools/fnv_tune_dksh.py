@@ -5,8 +5,10 @@ import functools
 import os
 import shutil
 import struct
+import subprocess
+import tempfile
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import deko3d_shader_stats as stats
@@ -26,10 +28,32 @@ def improves(old, new):
             and (new[0] < old[0] or (new[1]+7)//8 < (old[1]+7)//8 or new[2] < old[2]))
 
 
+def compile_with_flags(key, stage, text, flags):
+    """Compile a reference variant with a specific UAM pass set."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "variant.glsl"
+        out = Path(tmp) / "variant.dksh"
+        src.write_bytes(text)
+        env = os.environ.copy()
+        env["UAM_BANJO_FLAGS"] = str(flags)
+        result = subprocess.run([cache.UAM, "-s", stage, "-o", str(out), str(src)],
+                                capture_output=True, text=True, env=env)
+        if result.returncode != 0 or not out.is_file():
+            return key, None, (result.stdout + result.stderr).strip()[:300]
+        return key, out.read_bytes(), ""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("baseline", "sources", "exclude", "manifest", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument(
+        "--candidate-flags",
+        nargs="*",
+        type=lambda value: int(value, 0),
+        default=[1471 | 512 | 2048 | 8192],
+        help="additional UAM pass sets to compare against the cache (accepts decimal or 0x-prefixed values)",
+    )
     args = parser.parse_args()
     stats.TABLE = stats.opcode_table()
     stats.classify = functools.lru_cache(maxsize=65536)(stats.classify)
@@ -54,7 +78,8 @@ def main():
     report = (args.output / "uam.tsv").open("w", newline="")
     writer = csv.writer(report, delimiter="\t")
     labels = ["instr", "gprs", "scratch", "tex", "mem", "scratch_ops", "ldc"]
-    writer.writerow(["shader", "key", "selected", *["old_"+k for k in labels], *["new_"+k for k in labels]])
+    writer.writerow(["shader", "key", "selected", "baseline", "best_flags",
+                     *["old_"+k for k in labels], *["new_"+k for k in labels]])
 
     def compare(item):
         name, spec = item
@@ -62,22 +87,39 @@ def main():
                           for i, v in (p.split("=") for p in spec.split(",") if p))
         text = cache.variant_text(sources[name], defines).encode()
         key = cache.fnv1a64(text)
-        before = base[key]
-        _, after, error = cache.compile_one((key, "vert" if name.startswith("vs_") else "frag", text))
-        if not after:
-            raise RuntimeError(f"{name} {key:016X}: {error}")
-        return name, key, metrics(before), metrics(after), after
+        before = base.get(key)
+        baseline = "cache"
+        if before is None:
+            # Pipeline manifests include specializations not yet encountered at runtime. Compile their
+            # reference with the runtime's default pass set instead of aborting the entire batch.
+            _, before, error = compile_with_flags(key, "vert" if name.startswith("vs_") else "frag", text, 1471)
+            if not before:
+                raise RuntimeError(f"baseline {name} {key:016X}: {error}")
+            baseline = "compiled"
+        old = metrics(before)
+        best, best_code, best_flags = old, None, "cache"
+        stage = "vert" if name.startswith("vs_") else "frag"
+        for flags in sorted(set(args.candidate_flags)):
+            _, candidate, error = compile_with_flags(key, stage, text, flags)
+            if not candidate:
+                raise RuntimeError(f"{name} {key:016X} flags={flags}: {error}")
+            candidate_metrics = metrics(candidate)
+            if improves(best, candidate_metrics):
+                best, best_code, best_flags = candidate_metrics, candidate, str(flags)
+        return name, key, baseline, best_flags, old, best, best_code
 
     def run(pool, batch):
         selected = set()
         print(f"Comparando {len(batch)} variantes", flush=True)
-        for i, (name, key, old, new, code) in enumerate(pool.map(compare, batch), 1):
+        futures = [pool.submit(compare, item) for item in batch]
+        for i, future in enumerate(as_completed(futures), 1):
+            name, key, baseline, best_flags, old, new, code = future.result()
             take = improves(old, new)
             if take:
                 selected.add(name)
                 updated[key] = code
-            writer.writerow([name, f"{key:016X}", int(take), *old, *new])
-            if i % 100 == 0:
+            writer.writerow([name, f"{key:016X}", int(take), baseline, best_flags, *old, *new])
+            if i % 10 == 0 or i == len(batch):
                 report.flush()
                 print(f"{i}/{len(batch)}, mejoras acumuladas {len(updated)}", flush=True)
         return selected
@@ -93,7 +135,7 @@ def main():
     bin_path = sd / "deko3d_shaders.bin"
     with bin_path.open("wb") as out:
         out.write(b"BDKC" + struct.pack("<I", 1) + cache.TAG)
-        for key, old in base.items():
+        for key, old in (base | updated).items():
             code = updated.get(key, old)
             out.write(struct.pack("<QI", key, len(code)) + code)
     verified = cache.read_cache(str(bin_path))

@@ -8,6 +8,7 @@
 #include <bit>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include "renut_engine/gpu/sasrt_gpu_round.h"  // sasrt-nx (2026-11-08): the GPU round
 #include <condition_variable>
 #include <cstdlib>
@@ -22,6 +23,7 @@
 #include "renut_engine/gpu/backend/gpu_profile.h"
 #include "renut_engine/gpu/backend/native_window.h"
 #include "renut_engine/gpu/render/draw.h"
+#include "renut_engine/gpu/render/surfaces.h"
 #include "renut_engine/gpu/render/textures.h"
 #include "renut_engine/gpu/log.h"
 #if defined(PLUME_DEKO3D)
@@ -37,6 +39,9 @@
 #include "renut_engine/gpu/banjo_renut_capture.h"
 #if defined(PLUME_DEKO3D)
 #include <plume_deko3d.h>  // banjo-nx: banjo_renut_capture_raw's format check
+#endif
+#if defined(__SWITCH__) && defined(PLUME_DEKO3D)
+extern "C" void RexSwitchPerfPresentQuiesce(plume::RenderWindow window);
 #endif
 
 // banjo-nx (2026-10-17, deko3d renderer tests): the captures copy the game's frame texture as it is (4-byte formats only,
@@ -57,6 +62,24 @@ REXCVAR_DEFINE_STRING(banjo_renut_diag_show_texture, "", "Banjo/Renut",
                       "resolve lines name them) instead of the frame, on screen and in captures");
 REXCVAR_DEFINE_DOUBLE(banjo_renut_diag_show_gamma, 1.0, "Banjo/Renut",
                       "Diagnostic: banjo_renut_diag_show_texture's exponent (depth near 1 shows with 64 or so)");
+
+// The menu writes on the UI thread while scan-out reads on the render thread.
+static std::atomic<double> g_fnv_gamma{1.0};
+static const rex::cvar::FlagRegistrar kFnvGamma({
+    .name = "fnv_gamma",
+    .type = rex::cvar::FlagType::Double,
+    .category = "FNV/Graphics",
+    .description = "Output gamma exponent: 1.0 is neutral, lower brightens, higher darkens (0.5 to 2.0)",
+    .setter = [](std::string_view value) {
+      double gamma;
+      if (!rex::cvar::ParseDouble(value, gamma) || !std::isfinite(gamma) || gamma < 0.5 || gamma > 2.0)
+        return false;
+      g_fnv_gamma.store(gamma, std::memory_order_relaxed);
+      return true;
+    },
+    .getter = [] { return std::to_string(g_fnv_gamma.load(std::memory_order_relaxed)); },
+    .default_value = "1.000000",
+});
 
 // banjo-nx (2026-10-20): see GameGamma below.
 REXCVAR_DEFINE_BOOL(banjo_renut_game_gamma, false, "Banjo/Renut",
@@ -616,13 +639,21 @@ struct StagePresentArgs {
 void StagePresentCall(const void *a);
 uint64_t g_last_present_call = 0;
 bool g_present_staged = false;  // PresentLocked made the present a stage call (Video::Present: the fence is its)
+bool g_keyboard_presentation_paused = false;  // guarded by VideoState::mutex
 
 // Records the back-buffer pass and presents. Caller holds s.mutex.
-void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolved = false) {
+void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolved = false,
+                   bool overlay_only = false) {
   g_present_staged = false;
   // deko3d aborts on swapchain acquisition if an earlier submission faulted.
   if (ReportDeviceLost(s.device.get()) && IsDeko3D())
     return;
+  if (g_keyboard_presentation_paused) {
+    // Keep guest GPU work moving without acquiring the app window.
+    if (s.list_open)
+      detail::SubmitAndAdvance(s, nullptr, nullptr);
+    return;
+  }
   PresentImage diag_image;
   if (image && DiagTextureImageLocked(diag_image))
     image = &diag_image;
@@ -636,8 +667,12 @@ void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolve
     return;
   }
   ApplyVsync(s);
-  if (s.swap_chain->needsResize() || s.resize_requested.exchange(false, std::memory_order_acq_rel))
+  const bool window_resized = s.resize_requested.exchange(false, std::memory_order_acq_rel);
+  // Deko3D owns the output size. A window notification can describe a different
+  // display mode even when the configured swapchain size is identical.
+  if (s.swap_chain->needsResize() || (window_resized && !IsDeko3D()))
     RebuildSwapChain(s);
+  s.output_gamma = float(g_fnv_gamma.load(std::memory_order_relaxed));
   PrepareGameGammaLocked(s);     // banjo-nx (2026-10-20, banjo_renut_game_gamma)
   ServeCaptureLocked(s, image);  // banjo-nx: test captures (banjo_renut_capture.h)
   if (s.swap_framebuffers.empty()) {
@@ -678,6 +713,25 @@ void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolve
   const uint32_t out_w = s.swap_chain->getWidth();
   const uint32_t out_h = s.swap_chain->getHeight();
 
+#if defined(PLUME_DEKO3D)
+  if (IsDeko3D() && !plume::Deko3DGetOptions().lsfgDllPath.empty()) {
+    auto &chain = static_cast<plume::Deko3DSwapChain &>(*s.swap_chain);
+    chain.lsfgSource = {};
+    if (scan_out && !overlay_only && image != &diag_image && !OverlayDrawer::HasLatest()) {
+      chain.lsfgSource = {
+          image->source_width ? image->source_width : image->width,
+          image->source_height ? image->source_height : image->height,
+          ResolutionScale().Size(720),
+          std::bit_cast<uint32_t>(s.output_gamma),
+          g_gamma.param != 0.0f ? g_gamma.uploaded : 0,
+          true,
+      };
+    }
+  }
+#else
+  (void)overlay_only;
+#endif
+
   cmd->barriers(plume::RenderBarrierStage::GRAPHICS,
                 plume::RenderTextureBarrier(back, plume::RenderTextureLayout::COLOR_WRITE));
   cmd->setFramebuffer(back_fb);
@@ -693,8 +747,30 @@ void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolve
   if (!covers)
     cmd->clearColor(0, plume::RenderColor(0.0f, 0.0f, 0.0f, 1.0f));
 
-  if (scan_out)
+  if (scan_out) {
     RecordScanOut(s, *image, out_w, out_h);
+#if defined(PLUME_DEKO3D)
+    if (IsDeko3D()) {
+      const uint32_t src_w = image->source_width ? image->source_width : image->width;
+      const uint32_t src_h = image->source_height ? image->source_height : image->height;
+      const bool override_gamma = image->gamma > 0.0f;
+      const float exponent = override_gamma ? image->gamma : s.output_gamma;
+      const uint32_t ramp = override_gamma || std::bit_cast<uint32_t>(g_gamma.param) == 0 ? 0 : g_gamma.uploaded;
+      const std::array key{src_w, src_h, out_w, out_h, ramp, std::bit_cast<uint32_t>(exponent),
+                           uint32_t(g_scanout_used_lut)};
+      static std::array<uint32_t, 7> last_key{};
+      static uint32_t logs = 0;
+      if (key != last_key) {
+        last_key = key;
+        if (logs < 48) {
+          ++logs;
+          RGPU_INFO("[renut] Scan-out {}x{} to {}x{}, gamma {:.3f}, ramp version {}, {} path", src_w, src_h, out_w,
+                    out_h, exponent, ramp, g_scanout_used_lut ? "lookup table" : "standard");
+        }
+      }
+    }
+#endif
+  }
 
   cmd->setViewports(plume::RenderViewport(0.0f, 0.0f, float(out_w), float(out_h)));
   cmd->setScissors(plume::RenderRect(0, 0, int32_t(out_w), int32_t(out_h)));
@@ -731,6 +807,26 @@ void PresentLocked(VideoState &s, const PresentImage *image, bool keep_unresolve
 }
 
 } // namespace
+
+#if defined(__SWITCH__) && defined(PLUME_DEKO3D)
+extern "C" void RexSwitchKeyboardPausePresentation(bool paused) {
+  auto &s = State();
+  std::lock_guard lock(s.mutex);
+  if (!s.host_ready || !IsDeko3D() || g_keyboard_presentation_paused == paused)
+    return;
+  g_keyboard_presentation_paused = paused;
+  if (paused) {
+    // Finish the last staged present and return any buffer dequeued ahead
+    // while the application still owns the display.
+    banjo::renut_gpu::record::WaitStageCall(g_last_present_call);
+    g_last_present_call = 0;
+    plume::RenderWindow window = s.swap_chain->getWindow();
+    if (window || GetNativeRenderWindow(window))
+      RexSwitchPerfPresentQuiesce(window);
+  }
+  RGPU_INFO("[renut] Switch keyboard presentation {}", paused ? "paused" : "resumed");
+}
+#endif
 
 namespace {
 
@@ -854,7 +950,7 @@ void Video::Present(const PresentImage *image) {
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)
   // The frame just submitted: the slot before the one SubmitAndAdvance moved to. (The stage's present records it
   // after its submit: banjo-nx 2026-11-21, item 5.)
-  if (!g_present_staged)
+  if (!g_present_staged && !g_keyboard_presentation_paused)
     NotePresentFence(s.fences[(s.frame + kFramesInFlight - 1) % kFramesInFlight].get());
 }
 
@@ -868,7 +964,8 @@ void Video::PresentOverlayOnly() {
   // The render thread holds the mutex while it waits on the UI thread for the
   // overlay, so never block on it here.
   std::unique_lock lock(s.mutex, std::try_to_lock);
-  if (!lock.owns_lock() || !s.host_ready || s.shutting_down.load(std::memory_order_acquire))
+  if (!lock.owns_lock() || !s.host_ready || s.shutting_down.load(std::memory_order_acquire) ||
+      g_keyboard_presentation_paused)
     return;
   // banjo-nx (2026-10-19, the colour flash): while the guest stalls (loading) with nothing of the overlay to show,
   // nothing is presented: the display keeps the last frame, as the console's does. The re-present of the last front
@@ -885,7 +982,7 @@ void Video::PresentOverlayOnly() {
   PresentImage image = s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
   if (image.texture && !force && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
     image = PresentImage{};
-  PresentLocked(s, image.texture ? &image : nullptr);
+  PresentLocked(s, image.texture ? &image : nullptr, false, true);
 }
 
 bool CaptureFrame(rex::ui::RawImage &out, int timeout_ms) {

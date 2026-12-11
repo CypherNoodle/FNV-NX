@@ -527,7 +527,15 @@ void WriteCompare(uint64_t frame) {
 
 }  // namespace
 
-bool SmaaAfterPs(uint64_t ps_hash) {
+bool SmaaAfterPs(uint64_t ps_hash, const HostSurface &surface) {
+#if defined(FNV_RENUT_RENDERER)
+  // TU5 reuses the composite shader on a 512x512 save capture. SMAA belongs
+  // on the scene target and switching sizes rebuilds all four scratch textures.
+  if (surface.width == 512 && surface.height == 512)
+    return false;
+#else
+  (void)surface;
+#endif
   return banjo::renut_gpu::SmaaOn() && !g_smaa.failed && CompositePs(ps_hash);
 }
 

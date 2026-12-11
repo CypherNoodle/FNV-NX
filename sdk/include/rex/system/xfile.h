@@ -104,6 +104,7 @@ class XFile : public XObject {
 
   // What NtFlushBuffersFile asks for. It does not touch the file position or state.
   X_STATUS Flush() { return file_->Flush(); }
+  X_STATUS CommitPendingWrites();
 
   void RegisterIOCompletionPort(uint32_t key, object_ref<XIOCompletion> port);
   void RemoveIOCompletionPort(uint32_t key);

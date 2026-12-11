@@ -106,6 +106,7 @@ static std::mutex g_stfs_read_mutex;
 X_STATUS StfsContainerFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
                                      size_t* out_bytes_read) {
   std::lock_guard<std::mutex> lock(g_stfs_read_mutex);
+  *out_bytes_read = 0;
   if (byte_offset >= entry_->size()) {
     return X_STATUS_END_OF_FILE;
   }
@@ -113,13 +114,54 @@ X_STATUS StfsContainerFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offs
   // the one above (port 57) covers the read-ahead too.
 
   const size_t length = std::min(buffer.size(), entry_->size() - byte_offset);
-  if (length >= kReadAhead) {
+  if (!length) {
+    return X_STATUS_SUCCESS;
+  }
+  const auto holds_read = [byte_offset, length](size_t offset, size_t bytes) {
+    return byte_offset >= offset && length <= bytes &&
+           byte_offset - offset <= bytes - length;
+  };
+  auto* device = static_cast<StfsContainerDevice*>(entry_->device());
+  const bool archive = device->header().metadata.volume_type == XContentVolumeType::kStfs &&
+                       std::string_view(entry_->name()).ends_with(".bsa");
+  if (length > kReadAhead || (length == kReadAhead && !archive)) {
     *out_bytes_read = ReadRuns(buffer.data(), byte_offset, length);
+  } else if (archive) {
+    // Fallout alternates between distant ranges of a BSA. Keep up to 1 MiB
+    // per DLC package, including across closes and reopens of the guest file.
+    auto& windows = device->archive_windows_;
+    auto window = std::find_if(windows.begin(), windows.end(), [&](const auto& item) {
+      return item.entry == entry_ && holds_read(item.offset, item.bytes.size());
+    });
+    if (window != windows.end()) {
+      const uint64_t hits = ++device->archive_window_hits_;
+      device->archive_window_hit_bytes_ += length;
+      if ((hits & (hits - 1)) == 0) {
+        REXFS_INFO("[stfs] archive read-ahead: {} hits, {} B from RAM, {} window fills, latest '{}'",
+                   hits, device->archive_window_hit_bytes_, device->archive_window_fills_,
+                   entry_->name());
+      }
+    } else {
+      window = std::min_element(windows.begin(), windows.end(), [](const auto& a, const auto& b) {
+        return a.last_used < b.last_used;
+      });
+      window->entry = entry_;
+      window->offset = byte_offset;
+      window->bytes.resize(std::min(kReadAhead, entry_->size() - byte_offset));
+      window->bytes.resize(ReadRuns(window->bytes.data(), byte_offset, window->bytes.size()));
+      ++device->archive_window_fills_;
+    }
+    window->last_used = ++device->archive_window_clock_;
+    const size_t from = byte_offset - window->offset;
+    const size_t n = std::min(length, window->bytes.size() - from);
+    if (n) {
+      std::memcpy(buffer.data(), window->bytes.data() + from, n);
+    }
+    *out_bytes_read = n;
   } else {
     // rr6-nx (2026-11-18): a small read from the read-ahead, filled from its start when it does not hold the whole
     // read (a music track is read front to back, 8 KB at a time: one host read in 32).
-    const bool held = byte_offset >= read_ahead_offset_ &&
-                      byte_offset + length <= read_ahead_offset_ + read_ahead_.size();
+    const bool held = holds_read(read_ahead_offset_, read_ahead_.size());
     if (!held) {
       read_ahead_.resize(std::min(kReadAhead, entry_->size() - byte_offset));
       read_ahead_.resize(ReadRuns(read_ahead_.data(), byte_offset, read_ahead_.size()));

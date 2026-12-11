@@ -18,9 +18,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <malloc.h>
+#include <string_view>
 #include <unistd.h>
 
 #include <uam_api.h>
+#include <lsfg/common/dksh.hpp>
 
 // blur-nx (2026-11-13): libnx's nvservices transfer memory size (weak, 8 MB by default), logged at device creation.
 extern "C" u32 __nx_nv_transfermem_size;
@@ -29,6 +31,9 @@ extern "C" u32 __nx_nv_transfermem_size;
 extern "C" void (*RexSwitchNvRetryLogHook)(const char *line);
 
 namespace plume {
+    static std::atomic<Deko3DDevice *> g_lsfgCompilerDevice{nullptr};
+    static lsfg::ErrorCode compileLsfgShader(std::string_view glsl, lsfg::dksh::Blob &out);
+
     // ---- helpers
 
     static void (*g_logCallback)(const char *message) = nullptr;
@@ -1301,6 +1306,8 @@ namespace plume {
         }
         pthread_attr_destroy(&attr);
         pthread_detach(thread);
+        g_lsfgCompilerDevice.store(this, std::memory_order_release);
+        lsfg::dksh::set_compiler(compileLsfgShader);
         logf("device ready: queue with zcull %s, depth targets %scompressed, vertex shader outputs %s, 1 MB of queue "
              "command memory; uam compile thread started", g_deko3dOptions.zcull ? "on" : "off",
              g_deko3dOptions.depthCompression ? "" : "not ", g_deko3dOptions.vsOutputs ? "pruned per pipeline" : "all written");
@@ -1314,6 +1321,10 @@ namespace plume {
     static uint64_t g_boostSince = 0;
 
     Deko3DDevice::~Deko3DDevice() {
+        if (g_lsfgCompilerDevice.load(std::memory_order_acquire) == this) {
+            lsfg::dksh::set_compiler(nullptr);
+            g_lsfgCompilerDevice.store(nullptr, std::memory_order_release);
+        }
         {  // blur-nx (2026-11-18): the spare-chunk thread stopped first (it makes blocks and adds chunks)
             std::unique_lock<std::mutex> lock(spareMutex);
             spareStop = true;
@@ -2246,7 +2257,7 @@ namespace plume {
             }
             // A draw and the prebuild can queue the same cache miss before either result exists.
             // Check again on the single compiler worker after the earlier job has published its result.
-            if (!job->async && g_cacheContains && g_cacheContains(job->request.key) &&
+            if (!job->async && !job->external && g_cacheContains && g_cacheContains(job->request.key) &&
                 g_cacheLookup && g_cacheLookup(job->request.key, *job->dksh)) {
                 g_deko3dStats.shaderCacheHits++;
                 {
@@ -2372,7 +2383,7 @@ namespace plume {
                 // the rest: 86 compiles in 10 minutes took 26 % of core 3 on the console.
                 continue;
             }
-            if (r.ok && g_cacheStore)
+            if (r.ok && !job->external && g_cacheStore)
                 g_cacheStore(job->request.key, r.dksh);
             {
                 std::lock_guard<std::mutex> lock(compileMutex);
@@ -2398,6 +2409,28 @@ namespace plume {
     // variant (banjo_gpu_fetch_spec): its variants compiled now, on this thread (a compile it waits for: ahead of the
     // background ones), not queued in the background.
     static thread_local bool t_urgentVariants = false;
+
+    static lsfg::ErrorCode compileLsfgShader(std::string_view glsl, lsfg::dksh::Blob &out) {
+        Deko3DDevice *device = g_lsfgCompilerDevice.load(std::memory_order_acquire);
+        if (!device || glsl.empty())
+            return lsfg::ErrorCode::backend_unavailable;
+
+        uint64_t key = 0xcbf29ce484222325ull;
+        for (const unsigned char byte : glsl)
+            key = (key ^ byte) * 0x100000001b3ull;
+        const std::string source(glsl);
+        const bool previousBackground = t_backgroundThread;
+        const bool previousUrgent = t_urgentVariants;
+        t_backgroundThread = true;  // serialize on Plume's 8 MiB-stack UAM worker
+        t_urgentVariants = true;    // startup preparation should not be delayed by background compile pacing
+        out = lsfg::dksh::Blob{};
+        const bool ok = device->compile(DkStage_Compute, key, source, out.bytes, out.log, true);
+        t_backgroundThread = previousBackground;
+        t_urgentVariants = previousUrgent;
+        if (!ok)
+            return lsfg::ErrorCode::shader_compile_failed;
+        return lsfg::dksh::validate(out.bytes, out.program);
+    }
 
     // banjo-nx (2026-10-23, the user's request, Deko3DOptions::compileWaitBoost): while a drawing thread waits for a
     // compile (the game is stopped), the console in boost mode: CPU 1785 MHz (the system drops the GPU to 76.8 MHz,
@@ -2434,13 +2467,14 @@ namespace plume {
     }
 
     bool Deko3DDevice::compile(DkStage stage, uint64_t key, const std::string &source,
-                               std::vector<uint8_t> &dksh, std::string &log) {
+                               std::vector<uint8_t> &dksh, std::string &log, bool external) {
         CompileJob job;
         job.stage = stage;
         job.request.key = key;
         job.source = &source;
         job.dksh = &dksh;
         job.log = &log;
+        job.external = external;
         // banjo-nx (2026-10-23): a blocking compile: a drawing thread (the game stops) or a background one (prebuild).
         job.drawWaits = !t_backgroundThread;
         job.urgent = t_urgentVariants;  // banjo-nx (2026-11-20): no compile rest (see the uam loop)

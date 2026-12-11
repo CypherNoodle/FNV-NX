@@ -9,7 +9,7 @@ struct HostSurface;
 
 // Whether a draw with this pixel shader is the frame's final composite (banjo_renut_smaa_after_ps), with
 // banjo_renut_smaa on.
-bool SmaaAfterPs(uint64_t ps_hash);
+bool SmaaAfterPs(uint64_t ps_hash, const HostSurface &surface);
 // banjo-nx (2026-10-21): whether it is the frame's final composite (banjo_renut_smaa_after_ps), SMAA on or not (the
 // internal resolution's upscale follows it: render/ui_scale.cpp).
 bool CompositePs(uint64_t ps_hash);

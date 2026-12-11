@@ -15425,9 +15425,10 @@ bool DrawStateLocked(const u8 *device_state, const DrawCall &call, const ReplayC
   if (ps && targets.color_count >= 1 && !export_count && DrawSummaryOf(*ps).composite) {
     // sasrt-nx (2026-11-08, sasrt_gpu_handover_with_smaa): a texture still sharing the target's image gets its resolve
     // drawn before SMAA writes the image (the composite draw settled them already; this keeps SMAA safe on its own).
-    if (targets.colors[0]->handed && SmaaAfterPs(ps->hash))
+    const bool use_smaa = SmaaAfterPs(ps->hash, *targets.colors[0]);
+    if (targets.colors[0]->handed && use_smaa)
       DepthHandOverBeforeBindLocked(targets.colors[0], nullptr, 0);
-    const bool smaa = SmaaAfterPs(ps->hash) && SmaaRunLocked(targets.colors[0]);
+    const bool smaa = use_smaa && SmaaRunLocked(targets.colors[0]);
     const bool scaled = UiScaleAfterCompositeLocked(targets.colors[0]);
     if (smaa || scaled) {
       g_bound.framebuffer = nullptr;
@@ -18295,6 +18296,75 @@ bool ReadRenderTargetLocked(const u8 *device_state, u32 source, u32 &width, u32 
   Video::RetireLocked(std::move(output));
   Video::RetireLocked(std::move(readback));
   return read_back;
+}
+
+// Based on YottaImoto's F3NX 1.0.1 save thumbnail readback (454e033).
+const char *ReadResolvedTextureLocked(u32 texture_va, u32 &width, u32 &height, std::vector<u32> &words) {
+  auto &s = State();
+  HostTexture *t = FindHostTextureLocked(texture_va);
+  if (!t || !t->texture)
+    return "host texture missing";
+  if (!t->gpu_written || t->dimension != TextureDimension::Tex2D || t->stacked)
+    return "host texture has no eligible GPU resolve";
+  if (t->host_format != plume::RenderFormat::R8G8B8A8_UNORM && t->host_format != plume::RenderFormat::B8G8R8A8_UNORM)
+    return "unsupported host color format";
+  if (!s.target_readback_pipeline)
+    return "readback pipeline missing";
+  if (!Video::EnsureCommandListLocked())
+    return "no render command list";
+  SyncBound(s);
+  if ((t->handed_from || t->held_current) && !MaterialiseLocked(*t, false))
+    return "deferred resolve could not be materialized";
+  width = std::min(width, t->width);
+  height = std::min(height, t->height);
+  if (!width || !height)
+    return "empty host extent";
+  const uint64_t bytes = uint64_t(width) * height * 4;
+  std::unique_ptr<plume::RenderBuffer> output =
+      s.device->createBuffer(plume::RenderBufferDesc::DefaultBuffer(bytes, StorageBufferFlags()));
+  std::unique_ptr<plume::RenderBuffer> readback = s.device->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(bytes));
+  std::unique_ptr<plume::RenderDescriptorSet> set = detail::CreateTargetReadbackSet(s);
+  if (!output || !readback || !set)
+    return "could not allocate readback resources";
+  const uint32_t slot = RawViewSlotLocked(*t);
+  if (slot == UINT32_MAX)
+    return "could not bind the resolved texture";
+  set->setBuffer(0, output.get());
+  TransitionTextureLocked(t, plume::RenderTextureLayout::SHADER_READ);
+  plume::RenderCommandList *cmd = s.command_list;
+  g_bound.framebuffer = nullptr;
+  cmd->barriers(plume::RenderBarrierStage::COMPUTE,
+                plume::RenderBufferBarrier(output.get(), plume::RenderBufferAccess::WRITE));
+  cmd->setComputePipelineLayout(s.target_readback_layout.get());
+  cmd->setPipeline(s.target_readback_pipeline.get());
+  cmd->setComputeDescriptorSet(s.texture_set.get(), 0);
+  cmd->setComputeDescriptorSet(set.get(), 1);
+  TargetReadbackPush push{};
+  push.texture_index = slot;
+  push.width = width;
+  push.height = height;
+  push.scale_numerator = RenderScale::kNumerators[t->scale.code];
+  push.scale_denominator = RenderScale::kDenominators[t->scale.code];
+  cmd->setComputePushConstants(0, &push, 0, sizeof(push));
+  cmd->dispatch((width + 7) / 8, (height + 7) / 8, 1);
+  cmd->barriers(plume::RenderBarrierStage::COPY,
+                plume::RenderBufferBarrier(output.get(), plume::RenderBufferAccess::READ));
+  cmd->copyBufferRegion(plume::RenderBufferReference(readback.get()), plume::RenderBufferReference(output.get()),
+                        bytes);
+  g_bound.pipeline = nullptr;
+  g_bound.layout = false;
+
+  detail::SubmitAndWaitLocked(s);
+  bool read_back = false;
+  if (const auto *data = static_cast<const u32 *>(readback->map())) {
+    words.assign(data, data + size_t(width) * height);
+    readback->unmap();
+    read_back = true;
+  }
+  Video::RetireLocked(std::move(set));
+  Video::RetireLocked(std::move(output));
+  Video::RetireLocked(std::move(readback));
+  return read_back ? nullptr : "could not map the readback buffer";
 }
 
 bool FrontBufferWrittenLocked(u32 texture_va) {

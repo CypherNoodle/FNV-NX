@@ -179,6 +179,15 @@ function(rexglue_switch_add_nro target_name)
     # Changing the icon must re-run packaging even when executable sources are unchanged.
     set_property(TARGET ${target_name} APPEND PROPERTY LINK_DEPENDS "${ARG_ICON}")
     set(_dir "$<TARGET_FILE_DIR:${target_name}>")
+    if(BANJO_SWITCH_BOLT_PREPARE)
+        # Keep the linked, unstripped ELF and its --emit-relocs records for a later llvm-bolt pass.
+        # The regular NRO packaging below remains unchanged; BOLT is an explicit separate experiment.
+        add_custom_command(TARGET ${target_name} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:${target_name}>"
+                "${_dir}/${ARG_BASENAME}.bolt-input.elf"
+            COMMENT "Preserving ${ARG_BASENAME}.bolt-input.elf for BOLT"
+            VERBATIM)
+    endif()
     add_custom_command(TARGET ${target_name} POST_BUILD
         COMMAND "${REXGLUE_NACPTOOL}" --create "${ARG_NAME}" "${ARG_AUTHOR}" "${ARG_VERSION}"
             "${_dir}/${ARG_BASENAME}.nacp"

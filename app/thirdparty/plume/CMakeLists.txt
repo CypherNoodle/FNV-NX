@@ -236,6 +236,12 @@ if(PLUME_PLATFORM_SWITCH)
             set(plume_deko3d_lib "${PLUME_SWITCH_DEVKITPRO}/libnx/lib/libdeko3d.a")
         endif()
         target_link_libraries(plume PUBLIC "${plume_uam_local}" "${plume_deko3d_lib}" nx)
+        # FNV-NX frame generation uses the Switch-native Deko3D LSFG port. The portable
+        # DLL parser, shader translation and cache are shared; execution is bridged by
+        # plume's Deko3D presentation path (not the Vulkan-only bridge above).
+        add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../lsfg-deko3d"
+                         "${CMAKE_CURRENT_BINARY_DIR}/lsfg-deko3d")
+        target_link_libraries(plume PUBLIC lsfg)
         message(STATUS "plume: deko3d back end with uam from ${PLUME_SWITCH_UAM_DIR}")
     endif()
 endif()

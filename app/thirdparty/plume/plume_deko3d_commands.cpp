@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "plume_deko3d_lsfg.inc"
+
 namespace plume {
     namespace {
         uint32_t traceImage(const void *p);  // sasrt-nx (2026-11-08, the trace): below
@@ -2453,6 +2455,10 @@ namespace plume {
         if (!swapchain)
             return;
         dkQueueWaitIdle(device->queue);
+        lsfg.reset();
+        lsfgAttempted = false;
+        lsfgPresented = false;
+        lsfgReportedIncompatible = false;
         // renut-ultimate (2026-11-16, port 145; tw2de_nx's, banjo_async_present): the buffer dequeued ahead goes back
         // first (libnx does not release the window's buffers while one is dequeued).
         RexSwitchPerfPresentQuiesce(desc.renderWindow ? desc.renderWindow : nwindowGetDefault());
@@ -2495,7 +2501,8 @@ namespace plume {
         DkImageFormat format = toDkFormat(desc.format);
         if (format == DkImageFormat_None)
             format = DkImageFormat_RGBA8_Unorm;
-        const uint32_t count = std::max<uint32_t>(desc.textureCount, 2);
+        const bool frameGeneration = !Deko3DGetOptions().lsfgDllPath.empty();
+        const uint32_t count = std::max<uint32_t>(desc.textureCount, frameGeneration ? 3u : 2u);
         std::vector<const DkImage *> images;
         for (uint32_t i = 0; i < count; i++) {
             auto t = std::make_unique<Deko3DTexture>(device);
@@ -2513,6 +2520,15 @@ namespace plume {
             const uint32_t size = uint32_t(dkImageLayoutGetSize(&t->layout));
             const uint32_t align = dkImageLayoutGetAlignment(&t->layout);
             DkMemBlock block = device->makeBlock(alignUp(size, std::max<uint32_t>(align, DK_MEMBLOCK_ALIGNMENT)), DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image, "swapchain image");
+            if (!block) {
+                if (images.size() >= 2 && frameGeneration)
+                    break;
+                textures.clear();
+                for (DkMemBlock allocated : blocks)
+                    device->destroyBlock(allocated);
+                blocks.clear();
+                return false;
+            }
             blocks.push_back(block);
             dkImageInitialize(&t->image, &t->layout, block, 0);
             t->valid = true;
@@ -2520,7 +2536,8 @@ namespace plume {
             textures.push_back(std::move(t));
         }
         DkSwapchainMaker sm;
-        dkSwapchainMakerDefaults(&sm, device->dk, window, images.data(), count);
+        const uint32_t imageCount = uint32_t(images.size());
+        dkSwapchainMakerDefaults(&sm, device->dk, window, images.data(), imageCount);
         swapchain = dkSwapchainCreate(&sm);
         if (!swapchain) {
             logf("dkSwapchainCreate failed");
@@ -2529,7 +2546,7 @@ namespace plume {
         // port 165: Deko3DOptions::swapInterval refreshes an image with vsync
         const uint32_t interval = std::min<uint32_t>(std::max<uint32_t>(Deko3DGetOptions().swapInterval, 1u), 4u);
         dkSwapchainSetSwapInterval(swapchain, vsync ? interval : 0);
-        logf("swapchain: %u images of %ux%u (format %d), swap interval %u", count, w, h, int(format), vsync ? interval : 0u);
+        logf("swapchain: %u images of %ux%u (format %d), swap interval %u", imageCount, w, h, int(format), vsync ? interval : 0u);
         return true;
     }
 
@@ -2563,8 +2580,99 @@ namespace plume {
     }
 
     bool Deko3DSwapChain::present(uint32_t textureIndex, RenderCommandSemaphore **, uint32_t) {
-        if (!swapchain)
+        if (!swapchain || textureIndex >= textures.size())
             return false;
+        const auto &settings = Deko3DGetOptions();
+        const auto format = textures[textureIndex]->format;
+        // The 2D blits use the formats of the two image views. The graph stays RGBA8.
+        const bool compatible = vsync && settings.swapInterval == 1 && textures.size() >= 3 &&
+            (format == DkImageFormat_RGBA8_Unorm || format == DkImageFormat_BGRA8_Unorm);
+        if (!settings.lsfgDllPath.empty() && compatible) {
+            if (!lsfgAttempted) {
+                lsfgAttempted = true;
+                auto session = std::make_unique<Deko3DLsfg>(*device);
+                if (session->prepare(settings)) {
+                    lsfg = std::move(session);
+                    logf("LSFG: ready; %ux with a sustained %u FPS source",
+                         settings.lsfgMultiplier, 60 / settings.lsfgMultiplier);
+                } else {
+                    logf("LSFG: unavailable; check the compatible DLL at %s", settings.lsfgDllPath.c_str());
+                }
+            }
+            if (lsfg && (!lsfgSource.allowed || lsfgSource != previousLsfgSource))
+                lsfg->resetHistory();
+            previousLsfgSource = lsfgSource;
+            if (lsfg && !lsfg->failed && lsfgSource.allowed && lsfg->canInterpolate()) {
+                if (!lsfg->width && !lsfg->allocate(width, height)) {
+                    lsfg->failed = true;
+                    logf("LSFG: unable to allocate the frame graph at %ux%u", width, height);
+                }
+                if (!lsfg->failed) {
+                    if (auto *slot = lsfg->begin()) {
+                        // Reserve both lists before replacing the real frame. libnx only allows
+                        // one dequeued window image, so present the midpoint before dequeuing again.
+                        const bool needsRestore = lsfg->warmedUp();
+                        std::array<Deko3DLsfg::CommandSlot *, 2> remaining{};
+                        const unsigned count = lsfg->config.generated_frames;
+                        bool haveLists = needsRestore;
+                        for (unsigned i = 0; i < count && haveLists; ++i) {
+                            remaining[i] = lsfg->begin();
+                            haveLists = remaining[i] != nullptr;
+                        }
+                        if (needsRestore && !haveLists) {
+                            // Without enough lists we can only present the real frame.
+                            // Seed fresh history after this gap instead of dispatching an unused midpoint.
+                            lsfg->resetHistory();
+                            dkQueuePresentImage(device->queue, swapchain, int(textureIndex));
+                            return true;
+                        }
+                        const auto original = lsfg->images[lsfg->frame % lsfg::graph::history_image_count].view();
+                        if (lsfg->generate(slot->commands, *textures[textureIndex]) && haveLists) {
+                            const auto generated = lsfg->images[lsfg->generated].view();
+                            const auto first = textures[textureIndex]->defaultView();
+                            const DkImageRect rect{0, 0, 0, width, height, 1};
+                            dkCmdBufBarrier(slot->commands, DkBarrier_Full, DkInvalidateFlags_Image);
+                            dkCmdBufBlitImage(slot->commands, &generated, &rect, &first, &rect, 0, 0);
+                            dkCmdBufBarrier(slot->commands, DkBarrier_Full, DkInvalidateFlags_Image);
+                            lsfg->submit(*slot);
+                            dkQueuePresentImage(device->queue, swapchain, int(textureIndex));
+                            for (unsigned i = 0; i < count; ++i) {
+                                uint32_t next;
+                                if (!acquireTexture(nullptr, &next)) {
+                                    lsfg->resetHistory();
+                                    return false;
+                                }
+                                const auto second = textures[next]->defaultView();
+                                const auto image = i + 1 < count
+                                    ? lsfg->images[lsfg->generated + i + 1].view() : original;
+                                auto &list = *remaining[i];
+                                dkCmdBufBlitImage(list.commands, &image, &rect, &second, &rect, 0, 0);
+                                dkCmdBufBarrier(list.commands, DkBarrier_Full, DkInvalidateFlags_Image);
+                                lsfg->submit(list);
+                                dkQueuePresentImage(device->queue, swapchain, int(next));
+                            }
+                            if (!lsfgPresented) {
+                                lsfgPresented = true;
+                                logf("LSFG: first interpolated and original frames queued at %ux%u (format %u)",
+                                     width, height, unsigned(format));
+                            }
+                            return true;
+                        }
+                        lsfg->submit(*slot);
+                    } else {
+                        lsfg->resetHistory();
+                    }
+                }
+            }
+        } else {
+            if (lsfg)
+                lsfg->resetHistory();
+            if (!settings.lsfgDllPath.empty() && !lsfgReportedIncompatible) {
+                lsfgReportedIncompatible = true;
+                logf("LSFG: presentation is incompatible (vsync %d, interval %d, images %u, format %u)",
+                     int(vsync), int(settings.swapInterval), unsigned(textures.size()), unsigned(format));
+            }
+        }
         dkQueuePresentImage(device->queue, swapchain, int(textureIndex));
         return true;
     }

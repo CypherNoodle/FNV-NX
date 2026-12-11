@@ -95,14 +95,48 @@ bool ApplyFromSource(FlagEntry& entry, std::string_view value, Source source) {
   return true;
 }
 
-// Recursively apply TOML values
-void ApplyTomlTable(const toml::table& table, const std::string& prefix) {
+using ConfigNames = std::unordered_map<std::string, std::string>;
+
+std::string FnvConfigName(std::string_view name) {
+  for (const std::string_view prefix : {"banjo_", "nfsmw_", "masseffect_"}) {
+    if (name.starts_with(prefix))
+      return "fnv_" + std::string(name.substr(prefix.size()));
+  }
+  return {};
+}
+
+ConfigNames FnvConfigAliases() {
+  std::lock_guard lock(GetRegistryMutex());
+  ConfigNames aliases;
+  for (const auto& entry : GetRegistryStorage()) {
+    auto name = FnvConfigName(entry.name);
+    if (name.empty() || GetRegistryIndex().contains(name))
+      continue;
+    auto [it, inserted] = aliases.try_emplace(std::move(name), entry.name);
+    if (!inserted && it->second != entry.name)
+      it->second.clear();  // Keep the original names if two settings share a suffix.
+  }
+  return aliases;
+}
+
+// Recursively apply TOML values. Fallout's aliases apply only to flat keys in fnv.toml.
+void ApplyTomlTable(const toml::table& table, const std::string& prefix,
+                    const ConfigNames* aliases = nullptr) {
   for (const auto& [key, value] : table) {
     std::string full_key = prefix.empty() ? std::string(key) : prefix + "_" + std::string(key);
 
     if (value.is_table()) {
       ApplyTomlTable(*value.as_table(), full_key);
     } else {
+      if (aliases) {
+        if (const auto alias = aliases->find(full_key); alias != aliases->end() && !alias->second.empty()) {
+          full_key = alias->second;
+        } else if (const auto canonical = FnvConfigName(full_key); !canonical.empty() && table.contains(canonical)) {
+          const auto match = aliases->find(canonical);
+          if (match != aliases->end() && match->second == full_key)
+            continue;
+        }
+      }
       std::string value_str;
       if (value.is_boolean()) {
         value_str = value.as_boolean()->get() ? "true" : "false";
@@ -537,19 +571,29 @@ std::vector<std::string> ListModifiedFlags() {
   return result;
 }
 
-std::string SerializeToTOML() {
+static std::string SerializeConfig(const ConfigNames* aliases) {
   std::lock_guard lock(GetRegistryMutex());
   std::string result;
   for (const auto& entry : GetRegistryStorage()) {
     if (entry.getter() != entry.default_value) {
+      std::string name = entry.name;
+      if (aliases) {
+        auto candidate = FnvConfigName(name);
+        if (const auto match = aliases->find(candidate); match != aliases->end() && match->second == name)
+          name = std::move(candidate);
+      }
       if (entry.type == FlagType::String) {
-        result += entry.name + " = \"" + entry.getter() + "\"\n";
+        result += name + " = \"" + entry.getter() + "\"\n";
       } else {
-        result += entry.name + " = " + entry.getter() + "\n";
+        result += name + " = " + entry.getter() + "\n";
       }
     }
   }
   return result;
+}
+
+std::string SerializeToTOML() {
+  return SerializeConfig(nullptr);
 }
 
 std::string SerializeToTOML(std::string_view category) {
@@ -681,7 +725,12 @@ void LoadConfig(const std::filesystem::path& config_path) {
 
   try {
     auto config = toml::parse_file(config_path.string());
-    ApplyTomlTable(config, "");
+    if (config_path.filename() == "fnv.toml") {
+      const auto aliases = FnvConfigAliases();
+      ApplyTomlTable(config, "", &aliases);
+    } else {
+      ApplyTomlTable(config, "");
+    }
     REXLOG_DEBUG("Loaded config from {}", config_path.string());
   } catch (const toml::parse_error& err) {
     REXLOG_ERROR("Failed to parse config {}: {}", config_path.string(), err.what());
@@ -742,7 +791,9 @@ bool IsFinalized() {
 }
 
 void SaveConfig(const std::filesystem::path& config_path) {
-  std::string content = SerializeToTOML();
+  const bool fallout = config_path.filename() == "fnv.toml";
+  const auto aliases = fallout ? FnvConfigAliases() : ConfigNames{};
+  std::string content = SerializeConfig(fallout ? &aliases : nullptr);
   if (content.empty()) {
     REXLOG_DEBUG("SaveConfig: no modified flags to save");
     return;

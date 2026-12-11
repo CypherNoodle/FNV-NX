@@ -61,6 +61,7 @@ class File {
   // Flush anything pending to disk. Devices that cannot do it (or for which it makes no sense, such as
   // read-only ones) just report success; the one that matters is the host disk device.
   virtual X_STATUS Flush() { return X_STATUS_SUCCESS; }
+  virtual X_STATUS CommitPendingWrites() { return X_STATUS_SUCCESS; }
 
   // Rename the entry this file was opened on (NtSetInformationFile FileRenameInformation). Devices
   // whose host cannot rename an open file override it.

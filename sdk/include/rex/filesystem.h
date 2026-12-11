@@ -104,6 +104,9 @@ class FileHandle {
   // Flushes any pending write buffers to the underlying filesystem.
   virtual void Flush() = 0;
 
+  // File handles with deferred writes report any failure before guest close.
+  virtual bool CommitPendingWrites() { return true; }
+
  protected:
   explicit FileHandle(const std::filesystem::path& path) : path_(path) {}
 

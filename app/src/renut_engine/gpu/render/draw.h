@@ -439,6 +439,8 @@ void ResolveTargetsLocked(const u32 *targets, u32 flags, const ClearRect *source
 // FF RR GG BB each), row after row; the host texels a guest pixel covers at
 // the target's render scale are averaged. 'width' and 'height' come back
 // clamped to the target. Submits the open command list and waits for the GPU.
+// Returns nullptr on success or the stage at which the readback failed.
+const char *ReadResolvedTextureLocked(u32 texture_va, u32 &width, u32 &height, std::vector<u32> &words);
 bool ReadRenderTargetLocked(const u8 *device_state, u32 source, u32 &width, u32 &height,
                             std::vector<u32> &words);
 

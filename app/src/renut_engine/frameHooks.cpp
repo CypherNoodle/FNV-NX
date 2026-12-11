@@ -94,7 +94,7 @@ void klungoDlcDestruct_hook()
 REXCVAR_DEFINE_STRING(frame_cap, "Off", "Nuts&Bolts/Performance",
 	"Frame-rate cap (low-overhead limiter that cuts GPU load). "
 	"Off = uncapped, Display = match monitor refresh.")
-	.allowed({ "Off", "30", "60", "120", "144", "Display" });
+	.allowed({ "Off", "20", "30", "60", "120", "144", "Display" });
 
 #if defined(_WIN32)
 // One process-wide timer, created on first use. Falls back to a normal waitable

@@ -22,6 +22,7 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -44,6 +45,46 @@ REXCVAR_DEFINE_INT32(masseffect_io_window_kb, 256, "Filesystem",
 
 REXCVAR_DEFINE_BOOL(fnv_io_bink_read_ahead, false, "Filesystem",
                     "Use at least a 512 KiB read-ahead window for read-only Bink files.");
+
+REXCVAR_DEFINE_BOOL(fnv_io_trace_reads, false, "Filesystem",
+                    "Diagnostic: log read ranges with source (startup/window/range/block/SD), offset, and sizes.");
+
+REXCVAR_DEFINE_INT32(fnv_io_trace_reads_max_entries, 65536, "Filesystem",
+                     "Maximum number of read-trace entries (0 = unlimited; diagnostic only).");
+
+REXCVAR_DEFINE_INT32(fnv_io_trace_reads_min_bytes, 0, "Filesystem",
+                     "Minimum requested read size to include in the trace (0 = include every read).");
+
+std::atomic<uint32_t> g_fnv_io_read_trace_lines{0};
+std::atomic<bool> g_fnv_io_read_trace_full{false};
+
+void TraceFNVRead(const std::string& path, size_t offset, size_t requested, size_t returned, const char* source) {
+  if (!REXCVAR_GET(fnv_io_trace_reads) || g_fnv_io_read_trace_full.load(std::memory_order_relaxed))
+    return;
+
+  const int32_t min_bytes = REXCVAR_GET(fnv_io_trace_reads_min_bytes);
+  if (min_bytes > 0 && requested < size_t(min_bytes))
+    return;
+
+  const int32_t configured_limit = REXCVAR_GET(fnv_io_trace_reads_max_entries);
+  const uint32_t limit = configured_limit <= 0 ? UINT32_MAX : uint32_t(configured_limit);
+  uint32_t line = g_fnv_io_read_trace_lines.load(std::memory_order_relaxed);
+  while (line < limit) {
+    if (g_fnv_io_read_trace_lines.compare_exchange_weak(line, line + 1, std::memory_order_relaxed,
+                                                        std::memory_order_relaxed))
+      break;
+  }
+  if (line >= limit) {
+    g_fnv_io_read_trace_full.store(true, std::memory_order_relaxed);
+    return;
+  }
+
+  if (line + 1 >= limit)
+    g_fnv_io_read_trace_full.store(true, std::memory_order_relaxed);
+
+  REXLOG_INFO("[io read-trace] #{} {} offset={} requested={} returned={} source={}", line + 1, path, offset,
+              requested, returned, source);
+}
 
 // How many windows can exist at once. A hard cap so that opening many files does not eat the RAM.
 // 128 was an arbitrary number; in a whole measured session there were never more than 10 live windows.
@@ -198,6 +239,8 @@ REXCVAR_DEFINE_INT32(rex_io_ranges_auto_off_mb, 128, "Filesystem",
 // Per-entry ceiling: a single read cannot take more than this out of the total cap.
 REXCVAR_DEFINE_INT32(masseffect_io_ranges_max_mb, 12, "Filesystem",
                      "No entry of the range cache exceeds this many MB.");
+REXCVAR_DEFINE_BOOL(fnv_io_range_subreads, false, "Filesystem",
+                    "Serve reads entirely inside a cached read-only file range, including reads below the cache floor.");
 
 namespace rex::filesystem {
 
@@ -387,13 +430,10 @@ bool ReadWithCache(FileHandle* fh, uint32_t id, std::span<uint8_t> buffer, size_
 
 /*
  * ================================================================================================
- * The exact-range cache. See masseffect_io_ranges_mb above.
+ * The read-only range cache. See masseffect_io_ranges_mb above.
  *
- * The table is a vector and is scanned in full. This is deliberate: it was sized for a 32 MB cap
- * and a 4 MB floor per entry, where at most eight entries fit and the linear search is eight
- * integer comparisons (the current 64 MB cap and 256 KB floor allow up to 256). A hash map would
- * only add a hash function, a rehash that invalidates references and a possible collision that
- * would serve another file's data.
+ * Keep the vector sorted by file, offset and requested size. Exact hits use
+ * a binary search, and subreads inspect only earlier offsets of that file.
  * ================================================================================================
  */
 struct RangeEntry {
@@ -415,6 +455,7 @@ uint64_t g_ranges_stored = 0;     // sasrt-nx (2026-11-09 night): bytes that wen
 
 // Counters. Atomic so the periodic summary can read them without taking the lock.
 std::atomic<uint64_t> g_ranges_hits{0};
+std::atomic<uint64_t> g_ranges_subreads{0};
 std::atomic<uint64_t> g_ranges_failures{0};
 std::atomic<uint64_t> g_ranges_bytes_ram{0};
 std::atomic<uint64_t> g_ranges_bytes_disk{0};
@@ -478,23 +519,50 @@ bool IsSweepAndNote(uint32_t id, uint64_t displacement, uint32_t request) {
   return followed && request >= kMinSweep;
 }
 
-/*
- * Looks up the exact range. Returns the buffer, or nullptr if it was not there.
- *
- * It returns a shared_ptr on purpose: the caller releases the lock before copying the megabytes,
- * and while it copies another thread may evict this entry. With the shared_ptr that only removes
- * the entry from the table; the bytes stay alive until the last reader releases them.
- */
-std::shared_ptr<const std::vector<uint8_t>> SearchRange(uint32_t id, uint64_t displacement,
-                                                        uint32_t request) {
+auto RangePosition(uint32_t id, uint64_t displacement, uint32_t request) {
+  return std::lower_bound(g_ranges.begin(), g_ranges.end(), std::tuple{id, displacement, request},
+                         [](const RangeEntry& entry, const auto& key) {
+                           return std::tie(entry.id, entry.displacement, entry.request) < key;
+                         });
+}
+
+bool RangeMatches(const RangeEntry& entry, uint32_t id, uint64_t displacement, uint32_t request) {
+  return entry.id == id && entry.displacement == displacement && entry.request == request;
+}
+
+struct RangeHit {
+  // Hold the bytes across an eviction while ReadSync copies outside the lock.
+  std::shared_ptr<const std::vector<uint8_t>> data;
+  size_t offset = 0;
+  bool subread = false;
+};
+
+RangeHit SearchRange(uint32_t id, uint64_t displacement, uint32_t request, bool eligible,
+                     bool allow_subreads) {
   std::lock_guard lock(g_ranges_mutex);
-  for (auto& e : g_ranges) {
-    if (e.id == id && e.displacement == displacement && e.request == request) {
-      e.usage = ++g_ranges_usage;
-      return e.data;
+  const auto exact = RangePosition(id, displacement, request);
+  if (eligible && exact != g_ranges.end() && RangeMatches(*exact, id, displacement, request)) {
+    exact->usage = ++g_ranges_usage;
+    return {exact->data};
+  }
+  if (allow_subreads) {
+    auto it = RangePosition(id, displacement, UINT32_MAX);
+    while (it != g_ranges.begin()) {
+      auto& entry = *--it;
+      if (entry.id != id)
+        break;
+      const uint64_t offset = displacement - entry.displacement;
+      if (offset >= g_ranges_bytes)
+        break;
+      // A read at EOF may have returned fewer bytes than its requested size.
+      // Only reuse a subrange when all bytes are present.
+      if (offset <= entry.data->size() && request <= entry.data->size() - offset) {
+        entry.usage = ++g_ranges_usage;
+        return {entry.data, size_t(offset), true};
+      }
     }
   }
-  return nullptr;
+  return {};
 }
 
 /*
@@ -559,17 +627,12 @@ void SaveRange(uint32_t id, uint64_t displacement, uint32_t request, const uint8
 
   const size_t cap = size_t(REXCVAR_GET(masseffect_io_ranges_mb)) * 1024u * 1024u;
   std::lock_guard lock(g_ranges_mutex);
-  for (const auto& e : g_ranges) {
-    if (e.id == id && e.displacement == displacement && e.request == request) {
-      return;  // another thread asked for the same range and got there first: its copy is just as good
-    }
+  const auto position = RangePosition(id, displacement, request);
+  if (g_ranges_no_memory ||
+      (position != g_ranges.end() && RangeMatches(*position, id, displacement, request))) {
+    return;  // Another thread disabled the cache or inserted this range while we allocated.
   }
-  RangeEntry& new_entry = g_ranges.emplace_back();
-  new_entry.id = id;
-  new_entry.displacement = displacement;
-  new_entry.request = request;
-  new_entry.data = std::move(copy);
-  new_entry.usage = ++g_ranges_usage;
+  g_ranges.insert(position, RangeEntry{id, displacement, request, std::move(copy), ++g_ranges_usage});
   g_ranges_bytes += bytes;
   g_ranges_stored += bytes;  // sasrt-nx (2026-11-09 night)
 
@@ -615,6 +678,7 @@ uint64_t TrimRangeCache(uint64_t keep_bytes) {  // sasrt-nx (2026-11-09): host_p
 StatsRanges ReadStatsRanges() {
   StatsRanges e;
   e.hits = g_ranges_hits.load(std::memory_order_relaxed);
+  e.subreads = g_ranges_subreads.load(std::memory_order_relaxed);
   e.failures = g_ranges_failures.load(std::memory_order_relaxed);
   e.bytes_ram = g_ranges_bytes_ram.load(std::memory_order_relaxed);
   e.bytes_disk = g_ranges_bytes_disk.load(std::memory_order_relaxed);
@@ -666,8 +730,11 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
    */
   if (file_handle_ && entry && entry->is_read_only() && !wants_write &&
       (REXCVAR_GET(masseffect_io_cache_mb) > 0 || REXCVAR_GET(masseffect_io_ranges_mb) > 0)) {
-    cache_id_ = IdOfPath(entry->path());
+    // Guest-relative names can repeat across read-only mounted devices.
+    cache_id_ = IdOfPath(rex::path_to_utf8(entry->host_path()));
   }
+  if (file_handle_ && entry && entry->is_read_only() && !wants_write && REXCVAR_GET(fnv_io_trace_reads))
+    trace_path_ = entry->path();
   // Startup trace / preload (startup_trace.cpp): same read-only condition, so saves and profiles
   // are never recorded or served from the preload store.
   if (file_handle_ && entry && entry->is_read_only() && !wants_write) {
@@ -688,6 +755,9 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
       window_size_ = static_cast<size_t>(kb) * 1024u;
       active_window_ = true;
       counted_window_ = true;
+      const auto& name = entry->name();
+      share_xma_window_ = cache_id_ && name.size() >= 4 &&
+          rex::string::compare_case(name.c_str() + name.size() - 4, ".xma") == 0;
     } else {
       g_live_windows.fetch_sub(1, std::memory_order_relaxed);
     }
@@ -727,8 +797,15 @@ X_STATUS HostPathFile::Flush() {
   if (!file_handle_) {
     return X_STATUS_SUCCESS;
   }
+  if (const auto status = CommitPendingWrites(); XFAILED(status)) {
+    return status;
+  }
   file_handle_->Flush();
   return X_STATUS_SUCCESS;
+}
+
+X_STATUS HostPathFile::CommitPendingWrites() {
+  return !file_handle_ || file_handle_->CommitPendingWrites() ? X_STATUS_SUCCESS : X_STATUS_UNSUCCESSFUL;
 }
 
 /*
@@ -741,6 +818,9 @@ X_STATUS HostPathFile::Flush() {
 X_STATUS HostPathFile::Rename(const std::filesystem::path& file_path) {
 #if REX_PLATFORM_SWITCH
   if (file_handle_) {
+    if (const auto status = CommitPendingWrites(); XFAILED(status)) {
+      return status;
+    }
     file_handle_.reset();
     const X_STATUS status = entry()->Rename(file_path);
     auto* host_entry = static_cast<HostPathEntry*>(entry());
@@ -765,8 +845,28 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
 
   size_t read = 0;
   ++filled_window_;
-  g_filled.fetch_add(1, std::memory_order_relaxed);
-  if (!file_handle_->Read(byte_offset, window_.data(), window_size_, &read)) {
+  const bool share = share_xma_window_ && window_size_ < UINT32_MAX && EligibleRange(window_size_);
+  const size_t file_size = share ? entry()->size() : 0;
+  // Only accept a short window as EOF when it reaches the known end of the
+  // read-only XMA. A short read earlier in the file still uses the direct path.
+  const size_t window_request = byte_offset < file_size
+                                    ? std::min(window_size_, file_size - byte_offset)
+                                    : window_size_;
+  const size_t response_size = std::min(request, window_request);
+  // Music restarts at the same offsets across opens. Keep the cheap per-handle
+  // window hits and consult the shared cache only when replacing the window.
+  const auto cached = share ? SearchRange(cache_id_, byte_offset, uint32_t(window_size_), true, false)
+                            : RangeHit{};
+  const bool reused = cached.data && cached.data->size() >= response_size;
+  if (reused) {
+    read = cached.data->size();
+    std::memcpy(window_.data(), cached.data->data(), read);
+    g_ranges_hits.fetch_add(1, std::memory_order_relaxed);
+    g_ranges_bytes_ram.fetch_add(read, std::memory_order_relaxed);
+  } else {
+    g_filled.fetch_add(1, std::memory_order_relaxed);
+  }
+  if (!reused && !file_handle_->Read(byte_offset, window_.data(), window_request, &read)) {
     // Real error. The window is turned off and the normal path answers.
     window_bytes_ = 0;
     active_window_ = false;
@@ -780,7 +880,7 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
   window_start_ = byte_offset;
   window_bytes_ = read;
 
-  if (read < request) {
+  if (read < response_size) {
     /*
      * The window does not cover the request. It can be the end of the file (and then the direct read
      * will return the same) or a short read from the file system, which cannot be told apart here. In
@@ -798,10 +898,17 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
   }
   short_window_ = 0;
 
-  std::memcpy(buffer.data(), window_.data(), request);
-  *out_bytes_read = request;
+  if (share && !reused) {
+    SaveRange(cache_id_, byte_offset, uint32_t(window_size_), window_.data(), read);
+    g_ranges_failures.fetch_add(1, std::memory_order_relaxed);
+    g_ranges_bytes_disk.fetch_add(read, std::memory_order_relaxed);
+  }
+  std::memcpy(buffer.data(), window_.data(), response_size);
+  *out_bytes_read = response_size;
   *out_status = X_STATUS_SUCCESS;
-  g_bytes_ram.fetch_add(request, std::memory_order_relaxed);
+  g_bytes_ram.fetch_add(response_size, std::memory_order_relaxed);
+  TraceFNVRead(trace_path_, byte_offset, request, response_size,
+               reused ? "xma-window-cache" : "read-ahead-fill");
   return true;
 }
 
@@ -870,6 +977,7 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
                                   read && n == *out_bytes_read &&
                                       std::memcmp(check.data(), buffer.data(), n) == 0);
     }
+    TraceFNVRead(trace_path_, byte_offset, request, *out_bytes_read, "startup-cache");
     return X_STATUS_SUCCESS;
   }
   if (active_window_ && request && request <= window_size_ / kSubmissionMaxFraction) {
@@ -881,6 +989,7 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
       ++window_hits_;
       g_hits.fetch_add(1, std::memory_order_relaxed);
       g_bytes_ram.fetch_add(request, std::memory_order_relaxed);
+      TraceFNVRead(trace_path_, byte_offset, request, request, "read-ahead");
       return X_STATUS_SUCCESS;
     }
 
@@ -907,22 +1016,28 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
   }
 
   /*
-   * The exact-range cache, before going to disk. See masseffect_io_ranges_mb.
+   * The read-only range cache, before going to disk. See masseffect_io_ranges_mb.
    *
    * It is the only thing between the game and the SD for large reads: the zone pack that the game
    * releases on leaving and asks for again on entering, byte for byte, at the same place and with
-   * the same size. Those rereads are the ones that block for 11 to 140 ms in the middle of a lap.
+   * the same size. Fallout can also reuse smaller reads fully covered by an
+   * existing range without storing a second copy or fetching extra SD data.
    */
-  const bool eligible_range = cache_id_ && EligibleRange(request);
-  if (eligible_range) {
-    // The lock only lasts as long as the table lookup; the memcpy happens outside it, and the
-    // shared_ptr keeps the data alive even if another thread evicts this entry while we copy.
-    if (auto data = SearchRange(cache_id_, byte_offset, uint32_t(request))) {
-      const size_t n = std::min(data->size(), request);
-      std::memcpy(buffer.data(), data->data(), n);
+  const bool range_size_fits = cache_id_ && request && request < UINT32_MAX;
+  const bool eligible_range = range_size_fits && EligibleRange(request);
+  const bool allow_subreads = range_size_fits && REXCVAR_GET(fnv_io_range_subreads) &&
+                              REXCVAR_GET(masseffect_io_ranges_mb) > 0;
+  if (eligible_range || allow_subreads) {
+    const auto hit = SearchRange(cache_id_, byte_offset, uint32_t(request), eligible_range, allow_subreads);
+    if (hit.data) {
+      const size_t n = std::min(hit.data->size() - hit.offset, request);
+      std::memcpy(buffer.data(), hit.data->data() + hit.offset, n);
       *out_bytes_read = n;
       g_ranges_hits.fetch_add(1, std::memory_order_relaxed);
+      if (hit.subread)
+        g_ranges_subreads.fetch_add(1, std::memory_order_relaxed);
       g_ranges_bytes_ram.fetch_add(n, std::memory_order_relaxed);
+      TraceFNVRead(trace_path_, byte_offset, request, n, hit.subread ? "range-subread" : "range-exact");
       return X_STATUS_SUCCESS;
     }
   }
@@ -933,12 +1048,14 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
     size_t read = 0;
     if (ReadWithCache(file_handle_.get(), cache_id_, buffer, byte_offset, &read)) {
       *out_bytes_read = read;
+      TraceFNVRead(trace_path_, byte_offset, request, read, "block-cache");
       return X_STATUS_SUCCESS;
     }
   }
 
   g_direct.fetch_add(1, std::memory_order_relaxed);
   const X_STATUS state = DirectRead(buffer, byte_offset, out_bytes_read);
+  TraceFNVRead(trace_path_, byte_offset, request, *out_bytes_read, eligible_range ? "SD-range-cache-fill" : "SD");
 
   /*
    * And here what just arrived is stored. None of this happens with a shared lock held: the read

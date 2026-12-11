@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import struct
 from pathlib import Path
@@ -63,8 +64,15 @@ def write_profiles(game):
         'banjo_renderer = "renut"\n'
         'renut_gpu_backend = "deko3d"\n'
         'input_xbox_layout = false\n'
+        '# Game menu shortcut. Thanks to Blur (blur-nx).\n'
+        'input_menu_combo = "A+B+X+Y+L+R"\n'
+        '# FPS limit: "30", "60", or "Off". Restart after editing this file.\n'
+        'frame_cap = "Off"\n'
+        'fnv_gamma = 1.0  # Lower is brighter, higher is darker (0.5 to 2.0).\n'
         'fnv_heap_code_noop = true\n'
         'fnv_deko3d_expand_bgra_vertices = true\n'
+        'fnv_fsr1 = false  # AMD FidelityFX Super Resolution 1 (EASU before the HUD)\n'
+        'fnv_lsfg = false  # Thanks to PalindromicBreadLoaf, Dolphin NX, and NetherSX2 NX.\n'
         'banjo_renut_game_gamma = true\n'
         'banjo_gpu_depth_words_view = false\n'
         'fnv_deko3d_split_draws = 128\n'
@@ -130,6 +138,25 @@ def write_profiles(game):
         settings + "banjo_deko3d_kick_submit = true\nbanjo_deko3d_eager_kicks = true\n",
         encoding="utf-8",
     )
+    for name in ("fnv.toml", "fnv_smaa.toml", "fnv_calidad.toml", "fnv_io_trace.toml",
+                 "fnv_io_preload.toml", "renut_play.toml", "renut_ab.toml", "renut_gpu_test.toml"):
+        path = game / name
+        path.write_text(normalize_fnv_profile(path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def normalize_fnv_profile(profile):
+    """Use Fallout setting names in the stock profiles loaded as fnv.toml."""
+    credits = {
+        "banjo": "Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest)",
+        "nfsmw": "Need for Speed: Most Wanted (nfsmw-nx, StevensND)",
+        "masseffect": "Mass Effect (masseffect-nx, NebadasSwifty)",
+    }
+
+    def rename(match):
+        indent, upstream, suffix, value = match.groups()
+        return f"{indent}fnv_{suffix}{value}  # Thanks to {credits[upstream]} ({upstream}_{suffix})"
+
+    return re.sub(r"(?m)^([ \t]*)(banjo|nfsmw|masseffect)_(\w+)([ \t]*=[^\r\n]*)", rename, profile)
 
 
 def write_readme(output, validation, nro_name):
@@ -161,7 +188,7 @@ def write_readme(output, validation, nro_name):
         "Para evaluar el bloqueo después de la cinemática, prueba `renut_gpu_test.toml` como `fnv.toml`. "
         "Usa el mismo NRO y el mismo acceso a disco que el perfil normal, con envíos de GPU más pequeños. "
         "Guarda `deko3d.log` y `logs/` de cada prueba.\n\n"
-        "Para capturar un perfil de CPU, usa `banjo_cpu_profiler = true` en `fnv.toml`. El ELF, el mapa "
+        "Para capturar un perfil de CPU, usa `fnv_cpu_profiler = true` en `fnv.toml`. El ELF, el mapa "
         "y las fuentes de esta build están en `symbols/`, fuera de la SD.\n\n"
         "FNV-NX es un port de Cyphernoodle. Gracias a ChanseyIsTheBest por publicar "
         "[Renut Ultimate y su guía de porting](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/main/docs/porting-a-360-game-prompt.md). "

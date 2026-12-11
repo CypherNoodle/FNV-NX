@@ -27,16 +27,19 @@
 #include "renut_engine/gpu/render/textures.h"
 
 #include "host_shaders/smaa_vs.spirv.h"
+#include "host_shaders/fnv_fsr1_easu_ps.spirv.h"
 #include "host_shaders/ui_depth_upscale_ps.spirv.h"
 #include "host_shaders/ui_upscale_bicubic_ps.spirv.h"
 #include "host_shaders/ui_upscale_ps.spirv.h"
 #if defined(PLUME_DEKO3D)
+#include "host_shaders/fnv_fsr1_easu_ps.deko3d.h"
 #include "host_shaders/smaa_vs.deko3d.h"
 #include "host_shaders/ui_depth_upscale_ps.deko3d.h"
 #include "host_shaders/ui_upscale_bicubic_ps.deko3d.h"
 #include "host_shaders/ui_upscale_ps.deko3d.h"
 #endif
 #if defined(_WIN32)
+#include "host_shaders/fnv_fsr1_easu_ps.dxil.h"
 #include "host_shaders/smaa_vs.dxil.h"
 #include "host_shaders/ui_depth_upscale_ps.dxil.h"
 #include "host_shaders/ui_upscale_bicubic_ps.dxil.h"
@@ -50,7 +53,8 @@ namespace {
 
 struct UiScalePass {
   bool failed = false;  // a shader could not be made: the HUD stays at the internal resolution
-  std::unique_ptr<plume::RenderShader> vs, ps[2];  // bilinear, bicubic (banjo_renut_upscale_filter)
+  bool fsr_failed = false;
+  std::unique_ptr<plume::RenderShader> vs, ps[3];  // bilinear, bicubic, FSR 1 EASU
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> pipelines;  // by the target's format and filter
   // The UI target's framebuffer, for the surface and generation it was made for.
   const HostSurface *target = nullptr;
@@ -65,6 +69,7 @@ struct UiScalePass {
   bool depth_failed = false;
 };
 UiScalePass g_pass;
+constexpr uint32_t kFsr1Filter = 2;
 
 // FNV only: a framebuffer over the post-composite depth target, for FnvSceneDepthHandoffLocked.
 struct FnvDepthHandoffPass {
@@ -76,17 +81,30 @@ FnvDepthHandoffPass g_fnv_depth_handoff;
 
 plume::RenderPipeline *Pipeline(VideoState &s, plume::RenderFormat format, uint32_t filter) {
   UiScalePass &p = g_pass;
-  if (!p.vs) {
+  if (!p.vs)
     p.vs = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(smaa_vs), "smaa_vs");
-    p.ps[0] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(ui_upscale_ps), "ui_upscale_ps");
-    p.ps[1] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(ui_upscale_bicubic_ps), "ui_upscale_bicubic_ps");
-    if (!p.vs || !p.ps[0] || !p.ps[1]) {
-      p.failed = true;
-      RGPU_WARN("[renut] the upscale's shaders could not be made: the HUD stays at the internal resolution");
-      return nullptr;
-    }
+  if (!p.ps[filter]) {
+    if (filter == kFsr1Filter)
+      p.ps[filter] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(fnv_fsr1_easu_ps), "fnv_fsr1_easu_ps");
+    else if (filter == 1)
+      p.ps[filter] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(ui_upscale_bicubic_ps), "ui_upscale_bicubic_ps");
+    else
+      p.ps[filter] = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(ui_upscale_ps), "ui_upscale_ps");
   }
-  auto &pipeline = p.pipelines[uint32_t(format) << 1 | filter];
+  const auto failed = [&] {
+    if (filter == kFsr1Filter) {
+      p.fsr_failed = true;
+      RGPU_WARN("[fnv] FSR 1 pipeline unavailable; using the configured scene filter");
+    } else {
+      p.failed = true;
+      RGPU_WARN("[renut] the upscale's pipeline could not be made: the HUD stays at the internal resolution");
+    }
+  };
+  if (!p.vs || !p.ps[filter]) {
+    failed();
+    return nullptr;
+  }
+  auto &pipeline = p.pipelines[uint32_t(format) << 2 | filter];
   if (!pipeline) {
     plume::RenderGraphicsPipelineDesc desc;
     desc.pipelineLayout = s.utility_layout.get();
@@ -100,11 +118,10 @@ plume::RenderPipeline *Pipeline(VideoState &s, plume::RenderFormat format, uint3
     desc.depthTargetFormat = plume::RenderFormat::UNKNOWN;
     pipeline = s.device->createGraphicsPipeline(desc);
     if (!pipeline) {
-      p.failed = true;
-      RGPU_WARN("[renut] the upscale's pipeline could not be made: the HUD stays at the internal resolution");
+      failed();
       return nullptr;
     }
-    pipeline->setName("renut UI upscale");
+    pipeline->setName(filter == kFsr1Filter ? "FNV FSR 1 scene upscale" : "renut UI upscale");
   }
   return pipeline.get();
 }
@@ -277,6 +294,12 @@ bool FnvSceneDepthHandoffLocked(HostTexture *source, HostSurface *target, bool i
 
 bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   NoteCompositeLocked();
+#if defined(PLUME_DEKO3D)
+  // Keep supersampled HUD draws and resolves on the scene target. Scan-out scales the
+  // complete frame to the swapchain, whose size follows the display mode.
+  if (surface && IsDeko3D() && surface->scale.Size(720) > UiScale().Size(720))
+    return false;
+#endif
   VideoState &s = State();
   if (g_pass.failed || !surface || surface->depth || !surface->texture ||
       surface->samples != plume::RenderSampleCount::COUNT_1 || surface->scale == UiScale() || UiRedirectedLocked() ||
@@ -285,13 +308,23 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
       banjo::renut_gpu::CountUiUpscale(false);
     return false;
   }
-  const uint32_t filter = banjo::renut_gpu::UpscaleFilter() ? 1u : 0u;
-  plume::RenderPipeline *pipeline = Pipeline(s, surface->format, filter);
-  if (!pipeline)
-    return false;
   HostSurface *ui = UiSurfaceLocked(surface);
   const uint32_t source_slot = SurfaceSampleSlotLocked(surface);
   if (!ui || source_slot == kInvalidDescriptor)
+    return false;
+  const uint32_t source_width = surface->scale.Size(surface->width);
+  const uint32_t source_height = surface->scale.Size(surface->height);
+  const uint32_t width = ui->scale.Size(ui->width);
+  const uint32_t height = ui->scale.Size(ui->height);
+  const uint32_t fallback = banjo::renut_gpu::UpscaleFilter() ? 1u : 0u;
+  uint32_t filter = banjo::renut_gpu::Fsr1On() && !g_pass.fsr_failed &&
+                            source_width < width && source_height < height ? kFsr1Filter : fallback;
+  plume::RenderPipeline *pipeline = Pipeline(s, surface->format, filter);
+  if (!pipeline && filter == kFsr1Filter) {
+    filter = fallback;
+    pipeline = Pipeline(s, surface->format, filter);
+  }
+  if (!pipeline)
     return false;
   // banjo-nx (2026-11-24, banjo_renut_ui_scale_handover): the pass writes every pixel of the UI target, so a resolve
   // left in its image (the front buffer) takes that image first, as at a whole clear. Before the framebuffer's check:
@@ -307,7 +340,8 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
       return false;
   }
   static const uint32_t kLabel = gpu_profile::Label("UI upscale");
-  gpu_profile::Mark(s, kLabel);
+  static const uint32_t kFsrLabel = gpu_profile::Label("FSR 1 scene upscale");
+  gpu_profile::Mark(s, filter == kFsr1Filter ? kFsrLabel : kLabel);
   plume::RenderCommandList *cmd = s.command_list;
   // One barrier for both (plume's deko3d back end merges a call's transitions). The UI target is not cleared: the pass
   // writes every pixel, without blending and with the whole write mask (a partial one would read the target back).
@@ -324,10 +358,6 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   if (count)
     cmd->barriers(plume::RenderBarrierStage::GRAPHICS, nullptr, 0, barriers, count);
 
-  const uint32_t source_width = surface->scale.Size(surface->width);
-  const uint32_t source_height = surface->scale.Size(surface->height);
-  const uint32_t width = ui->scale.Size(ui->width);
-  const uint32_t height = ui->scale.Size(ui->height);
   UtilityPush push{};
   push.scale[0] = 1.0f / float(source_width);
   push.scale[1] = 1.0f / float(source_height);
@@ -335,6 +365,8 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   push.translate[1] = float(source_height);
   push.texture_index = source_slot;
   push.sampler_index = kLinearClampSamplerSlot;
+  push.param0 = float(width);
+  push.param1 = float(height);
   cmd->setGraphicsPipelineLayout(s.utility_layout.get());
   cmd->setGraphicsDescriptorSet(s.texture_set.get(), 0);
   cmd->setGraphicsDescriptorSet(s.sampler_set.get(), 1);

@@ -57,6 +57,7 @@ StatsWindow ReadStatsWindow();
  */
 struct StatsRanges {
   uint64_t hits = 0;
+  uint64_t subreads = 0;
   uint64_t failures = 0;
   uint64_t bytes_ram = 0;
   uint64_t bytes_disk = 0;
@@ -91,6 +92,7 @@ class HostPathFile : public File {
                      size_t* out_bytes_written) override;
   X_STATUS SetLength(size_t length) override;
   X_STATUS Flush() override;
+  X_STATUS CommitPendingWrites() override;
   X_STATUS Rename(const std::filesystem::path& file_path) override;
 
  private:
@@ -136,6 +138,8 @@ class HostPathFile : public File {
   X_STATUS DirectRead(std::span<uint8_t> buffer, size_t byte_offset, size_t* out_bytes_read);
 
   std::unique_ptr<rex::filesystem::FileHandle> file_handle_;
+  // Populated only when fnv_io_trace_reads is enabled; keeps the bounded diagnostic off the normal read path.
+  std::string trace_path_;
 
   std::vector<uint8_t> window_;
   size_t window_start_ = 0;
@@ -146,6 +150,7 @@ class HostPathFile : public File {
   uint32_t filled_window_ = 0;
   uint32_t window_hits_ = 0;
   bool active_window_ = false;
+  bool share_xma_window_ = false;
   bool counted_window_ = false;
   // File id inside the RAM cache (0 = this file is not cached). See
   // masseffect_io_cache_mb.

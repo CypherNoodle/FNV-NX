@@ -15,10 +15,12 @@
 
 #include <algorithm>
 #include <cerrno>  // port 203
+#include <chrono>
 #include <cstring>
 #include <iostream>
 #include <memory>
 #include <mutex>          // port 203
+#include <new>
 #include <string>         // port 203
 #include <unordered_map>  // port 203
 #include <vector>  // port 203
@@ -58,6 +60,16 @@ REXCVAR_DEFINE_BOOL(filesystem_shared_handles, true, "Filesystem",
                     "descriptor, reopened read-write for the first writer: Horizon refuses a write open while another "
                     "open exists (The Sims 3's saves failed). false = a descriptor per handle, as before")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+#if defined(__SWITCH__)
+REXCVAR_DEFINE_BOOL(fnv_io_batch_save_writes, false, "Filesystem",
+                    "Batch adjacent Savegame.dat writes on Switch and commit them at file flush or close.")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(fnv_io_batch_save_writes_mb, 4, "Filesystem",
+                     "With fnv_io_batch_save_writes, buffer adjacent Switch save writes in this many MiB before "
+                     "writing them to SD (1-8 MiB). Flush and close still commit synchronously.")
+    .range(1, 8)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+#endif
 REXCVAR_DEFINE_BOOL(filesystem_bounce_guest_only, true, "Filesystem",
                     "tw2de_nx: only a buffer in the guest's memory goes through the host buffer (the file system refuses "
                     "guest memory as a transfer buffer); a host buffer (the read cache's, the renderer's) is read and "
@@ -284,7 +296,65 @@ struct SharedHostFile {
   bool writable = false;
   uint32_t references = 0;
   std::mutex mutex;  // taken after g_shared_files_mutex, never before it
+  bool batch_save = false;
+  bool save_needs_sync = false;
+  off_t save_offset = 0;
+  std::vector<uint8_t> save_buffer;
+  size_t save_disk_writes = 0;
 };
+
+static size_t SaveBatchBytes() {
+  // Saves observed on FNV-NX are about 3 MiB. A 4 MiB batch keeps the SD writes
+  // out of the guest's many 64 KiB NtWriteFile calls; Flush/NtClose remain the
+  // durability boundary and can still block on a slow card.
+  static const size_t bytes = size_t(std::clamp(REXCVAR_GET(fnv_io_batch_save_writes_mb), 1, 8)) << 20;
+  return bytes;
+}
+
+// Hold the file lock through the drain so every guest handle sees the same
+// writes. If a transfer fails partway, keep the unwritten suffix for a retry.
+static bool DrainSaveWrites(SharedHostFile& file) {
+  size_t written = 0;
+  while (written < file.save_buffer.size()) {
+    const ssize_t result = pwrite(file.fd, file.save_buffer.data() + written,
+                                  file.save_buffer.size() - written, file.save_offset + off_t(written));
+    if (result < 0 && errno == EINTR)
+      continue;
+    if (result <= 0)
+      break;
+    written += size_t(result);
+    ++file.save_disk_writes;
+  }
+  if (written == file.save_buffer.size()) {
+    file.save_buffer.clear();
+    return true;
+  }
+  file.save_offset += off_t(written);
+  file.save_buffer.erase(file.save_buffer.begin(), file.save_buffer.begin() + written);
+  return false;
+}
+
+static bool CommitSaveWrites(SharedHostFile& file) {
+  if (!file.save_needs_sync)
+    return true;
+  const auto start = std::chrono::steady_clock::now();
+  if (!DrainSaveWrites(file) || fsync(file.fd) != 0) {
+    const double elapsed_ms = std::chrono::duration<double, std::milli>(
+                                  std::chrono::steady_clock::now() - start)
+                                  .count();
+    REXFS_ERROR("[save batch] failed to commit '{}' after {:.3f} ms: errno {}", file.key, elapsed_ms,
+                errno);
+    return false;
+  }
+  const double elapsed_ms = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - start)
+                                .count();
+  REXFS_INFO("[save batch] committed '{}' in {} disk writes and {:.3f} ms", file.key,
+             file.save_disk_writes, elapsed_ms);
+  file.save_disk_writes = 0;
+  file.save_needs_sync = false;
+  return true;
+}
 
 static std::mutex g_shared_files_mutex;
 static std::unordered_map<std::string, std::unique_ptr<SharedHostFile>> g_shared_files;
@@ -324,6 +394,7 @@ static bool StatSharedFile(const std::filesystem::path& path, struct stat* st) {
   const auto it = g_shared_files.find(path.string());
   if (it == g_shared_files.end()) return false;
   std::lock_guard<std::mutex> lock(it->second->mutex);
+  if (!DrainSaveWrites(*it->second)) return false;
   std::memset(st, 0, sizeof(*st));
   if (fstat(it->second->fd, st) != 0) return false;
   st->st_mode = (st->st_mode & ~S_IFMT) | S_IFREG;
@@ -337,6 +408,7 @@ bool TruncateOpenFile(const std::filesystem::path& path) {
   SharedHostFile& shared = *it->second;
   if (!MakeSharedFileWritable(shared)) return false;
   std::lock_guard<std::mutex> lock(shared.mutex);
+  if (!CommitSaveWrites(shared)) return false;
   return ftruncate(shared.fd, 0) == 0;
 }
 #else
@@ -357,6 +429,10 @@ class PosixFileHandle : public FileHandle {
     if (shared_) {
       std::lock_guard<std::mutex> registry(g_shared_files_mutex);
       if (--shared_->references == 0) {
+        {
+          std::lock_guard<std::mutex> lock(shared_->mutex);
+          CommitSaveWrites(*shared_);
+        }
         close(shared_->fd);
         g_shared_files.erase(shared_->key);
       }
@@ -486,17 +562,27 @@ class PosixFileHandle : public FileHandle {
   bool SetLength(size_t length) override {
     if (shared_) {
       std::lock_guard<std::mutex> lock(shared_->mutex);
-      return ftruncate(shared_->fd, length) >= 0;
+      return DrainSaveWrites(*shared_) && ftruncate(shared_->fd, length) >= 0;
     }
     return ftruncate(handle_, length) >= 0 ? true : false;
   }
   void Flush() override {
     if (shared_) {
       std::lock_guard<std::mutex> lock(shared_->mutex);
-      fsync(shared_->fd);
+      if (shared_->save_needs_sync) {
+        CommitSaveWrites(*shared_);
+      } else {
+        fsync(shared_->fd);
+      }
       return;
     }
     fsync(handle_);
+  }
+  bool CommitPendingWrites() override {
+    if (!shared_ || !shared_->batch_save)
+      return true;
+    std::lock_guard<std::mutex> lock(shared_->mutex);
+    return CommitSaveWrites(*shared_);
   }
 #else
   bool SetLength(size_t length) override { return ftruncate(handle_, length) >= 0 ? true : false; }
@@ -508,12 +594,50 @@ class PosixFileHandle : public FileHandle {
   ssize_t PRead(void* to, size_t n, off_t at) {
     if (!shared_) return pread(handle_, to, n, at);
     std::lock_guard<std::mutex> lock(shared_->mutex);
+    if (!DrainSaveWrites(*shared_)) return -1;
     return pread(shared_->fd, to, n, at);
   }
   ssize_t PWrite(const void* from, size_t n, off_t at) {
     if (!shared_) return pwrite(handle_, from, n, at);
     std::lock_guard<std::mutex> lock(shared_->mutex);
-    return pwrite(shared_->fd, from, n, at);
+    if (!shared_->batch_save || !n || at < 0)
+      return pwrite(shared_->fd, from, n, at);
+    auto& file = *shared_;
+    auto& pending = file.save_buffer;
+    const size_t batch_bytes = SaveBatchBytes();
+    // New Vegas rewrites its 110-byte save header after appending the payload.
+    // If those bytes are still buffered, update them before the single durable commit.
+    if (!pending.empty() && at >= file.save_offset) {
+      const auto offset = uint64_t(at - file.save_offset);
+      if (offset < pending.size() && n <= pending.size() - size_t(offset)) {
+        std::memcpy(pending.data() + size_t(offset), from, n);
+        return ssize_t(n);
+      }
+    }
+    if (!pending.empty() &&
+        (at < file.save_offset || size_t(at - file.save_offset) != pending.size() ||
+         n > batch_bytes - pending.size()) &&
+        !DrainSaveWrites(file)) {
+      return -1;
+    }
+    if (n < batch_bytes) {
+      try {
+        if (pending.empty())
+          file.save_offset = at;
+        const auto* bytes = static_cast<const uint8_t*>(from);
+        pending.insert(pending.end(), bytes, bytes + n);
+        file.save_needs_sync = true;
+        return ssize_t(n);
+      } catch (const std::bad_alloc&) {
+        if (!DrainSaveWrites(file)) return -1;
+      }
+    }
+    const ssize_t result = pwrite(file.fd, from, n, at);
+    if (result > 0) {
+      file.save_needs_sync = true;
+      ++file.save_disk_writes;
+    }
+    return result;
   }
   SharedHostFile* shared_ = nullptr;
 #endif
@@ -556,6 +680,9 @@ std::unique_ptr<FileHandle> FileHandle::OpenExisting(const std::filesystem::path
       shared->key = key;
       shared->fd = fd;
       shared->writable = want_write;
+      shared->batch_save = REXCVAR_GET(fnv_io_batch_save_writes) &&
+                           path.filename() == "Savegame.dat" &&
+                           path.parent_path().extension() == ".fxs";
       found = g_shared_files.emplace(key, std::move(shared)).first;
     }
     ++found->second->references;

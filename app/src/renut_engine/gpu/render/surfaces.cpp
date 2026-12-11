@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>  // banjo-nx (2026-10-28): dynamic resolution
+#include <cmath>
 #include <numeric>
 #include <string>
 #include <mutex>  // blur-nx (2026-11-10, port 76; its key 215): g_stack_headers_mutex
@@ -311,6 +312,21 @@ bool BuildTarget(HostSurface &surface, const d3d::SurfaceDesc &desc, uint32_t mi
   if (const uint32_t want = g_msaa_latched ? g_msaa_latched : banjo::renut_gpu::MsaaLevel();
       uint32_t(surface.samples) > want)
     surface.samples = want == 2 ? plume::RenderSampleCount::COUNT_2 : plume::RenderSampleCount::COUNT_1;
+#if defined(FNV_RENUT_RENDERER)
+  // Report the eDRAM sample request independently of the host's MSAA cap.
+  if (surface.width >= 640 && surface.height >= 360) {
+    static bool seen[2][2][3][3] = {};
+    const uint32_t guest = uint32_t(SampleCount(surface.info_word));
+    const uint32_t host = uint32_t(surface.samples);
+    auto &reported = seen[surface.width >= 1280][surface.depth][guest / 2][host / 2];
+    if (!reported) {
+      reported = true;
+      RGPU_INFO("[fnv eDRAM] {} {}x{} (host {}x{}): guest MSAA {}x, host {}x, info {:08X}",
+                surface.depth ? "depth" : "color", surface.width, surface.height,
+                host_width, host_height, guest, host, surface.info_word);
+    }
+  }
+#endif
   if (surface.depth) {
     surface.format = DepthTargetFormat(surface.format_word);  // banjo-nx (2026-10-19, banjo_deko3d_depth24)
     if (banjo::renut_gpu::Depth24On()) {
@@ -592,7 +608,7 @@ void LatchResolutionScaleLocked() {
   // gameplay frames (those with the final composite within the last kMenuFrames frames). renut_resolution is not taken.
   if (IsDeko3D()) {
     const bool docked = ConsoleDocked();
-    const int32_t display = docked ? banjo::renut_gpu::DisplayHeightDocked() : 720;
+    const int32_t display = docked ? (banjo::renut_gpu::Fsr1On() ? 1080 : banjo::renut_gpu::DisplayHeightDocked()) : 720;
     const int32_t render =
         docked ? banjo::renut_gpu::RenderHeightDocked() : banjo::renut_gpu::RenderHeightHandheld();
     RenderScale display_scale, render_scale;
@@ -613,14 +629,19 @@ void LatchResolutionScaleLocked() {
       int32_t handheld, docked;
       bool dynamic[2];  // banjo-nx (2026-10-28): banjo_renut_dynamic_resolution's range for [handheld, docked]
     } heights = [] {
-      auto pick = [](int32_t want, const char *name) {
+      const bool fsr = banjo::renut_gpu::Fsr1On();
+      auto pick = [fsr](int32_t want, const char *name, bool docked_mode) {
+        if (fsr && !docked_mode && want > 720) {
+          RGPU_INFO("FSR 1: {} reduced from {} to 720 lines for handheld output", name, want);
+          want = 720;
+        }
         const int32_t h = std::clamp((std::clamp(want, 360, 1080) + 4) / 9 * 9, 360, 1080);
         if (h != want)
           RGPU_INFO("banjo_renut_render_height_{} = {}: {} (a multiple of 9 from 360 to 1080)", name, want, h);
         return h;
       };
-      int32_t hh = pick(banjo::renut_gpu::RenderHeightHandheld(), "handheld");
-      int32_t dh = pick(banjo::renut_gpu::RenderHeightDocked(), "docked");
+      int32_t hh = pick(banjo::renut_gpu::RenderHeightHandheld(), "handheld", false);
+      int32_t dh = pick(banjo::renut_gpu::RenderHeightDocked(), "docked", true);
       // banjo-nx (2026-10-28, GPU block, the user's ranges): each mode's range has 720 (1x, code 0) at one end; the
       // other end takes the mode's code (4 handheld, 6 docked) for the session. 2026-10-28 (night_gpu5, the user's
       // request: docked 720 to 1080): an end of 1080 is code 2 (1.5x, the docked display's own size: the HUD is drawn
@@ -637,8 +658,10 @@ void LatchResolutionScaleLocked() {
           if (!on_now)
             continue;
 #endif
-          const int32_t low = pick(DynamicHeight(docked_mode, false), docked_mode ? "dynamic docked low" : "dynamic handheld low");
-          const int32_t high = pick(DynamicHeight(docked_mode, true), docked_mode ? "dynamic docked high" : "dynamic handheld high");
+          const int32_t low = pick(DynamicHeight(docked_mode, false),
+                                   docked_mode ? "dynamic docked low" : "dynamic handheld low", docked_mode);
+          const int32_t high = pick(DynamicHeight(docked_mode, true),
+                                    docked_mode ? "dynamic docked high" : "dynamic handheld high", docked_mode);
           // sasrt-nx (2026-11-09, the user's ranges: handheld 480-720, docked 540-1080; port 52): on deko3d a range need
           // not have 720 at one end (CodeForHeightLocked gives any height a code); a mode then starts at its step nearest
           // below 720 (the 720 end where it has one, as before).
@@ -769,9 +792,10 @@ void LatchResolutionScaleLocked() {
     if (last_display != display) {
       last_display = display;
       plume::Deko3DSetSwapChainSize(display == 1080 ? 1920u : 1280u, display == 1080 ? 1080u : 720u);
-      RGPU_INFO("[renut] {} mode: the swapchain at {}", docked ? "docked" : "handheld",
-                display == 1080 ? "1920x1080" : "1280x720");
     }
+    if (mode_changed || !g_resolution_latched)
+      RGPU_INFO("[renut] {} mode: scene setting {}x{}, swapchain {}x{}", docked ? "docked" : "handheld",
+                render_scale.Size(1280), render_scale.Size(720), display_scale.Size(1280), display_scale.Size(720));
 #endif
   }
   // The frame's redirect to the UI target ends with it.
@@ -915,7 +939,7 @@ void LatchResolutionScaleLocked() {
 // banjo-nx (2026-10-28, GPU block): see render/surfaces.h. A moving average of the GPU's time a frame (about 16
 // frames); down above the budget, up when the next height's predicted time (the current one times the pixel ratio, an
 // overestimate) has been under 85 % of it for banjo_renut_dynamic_up_s in a row (and that long since the last change);
-// down 5 s at least after a change. night_gpu5 (the user's request, banjo_renut_dynamic_steps): with heights between the
+// down after its own hold. night_gpu5 (the user's request, banjo_renut_dynamic_steps): with heights between the
 // ends, down goes to the highest step predicted to fit the budget (the lowest if none) and up to the highest predicted
 // under 85 % of it, in one change each.
 // sasrt-nx (2026-11-09, the user: "we were quite CPU limited"; their handheld race: render thread 33-50 ms a frame,
@@ -955,10 +979,26 @@ REXCVAR_DEFINE_BOOL(sasrt_dynamic_up_memory, true, "SASRT/Graphics",
                     "targets free above sasrt_memory_low_mb (the 3D's set now times the pixel ratio)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+// YottaImoto's F3NX 1.0.1 controller, adapted to New Vegas.
+REXCVAR_DEFINE_DOUBLE(fnv_dynamic_down_s, 0.5, "FNV/Graphics",
+                      "Minimum seconds between resolution changes before a GPU-bound step down")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_DOUBLE(fnv_dynamic_average_weight, 0.15, "FNV/Graphics",
+                      "Weight of each GPU frame in the dynamic resolution average")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fnv_dynamic_down_to_room, true, "FNV/Graphics",
+                    "Choose a lower resolution with GPU headroom when over budget")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 void NoteGpuFrameForDynamicResolution(double gpu_ms) {
   const int mode = g_dynamic_docked ? 1 : 0;
   const int count = g_dynamic_active.load(std::memory_order_relaxed);  // rr6-nx (2026-11-22): 0 while its switch is off
-  if (count < 2 || gpu_ms <= 0.0)
+  static bool was_active = false;
+  if (count < 2) {
+    was_active = false;
+    return;
+  }
+  if (!std::isfinite(gpu_ms) || gpu_ms <= 0.0)
     return;
   // banjo-nx (2026-10-28): up after banjo_renut_dynamic_up_s in a row of fitting, 1 s by default (the user: "be
   // aggressive"). h9 had 20 s, after a loading screen's light frames took the city's 540 to 720 for 12 s (each change
@@ -968,12 +1008,17 @@ void NoteGpuFrameForDynamicResolution(double gpu_ms) {
   static std::chrono::steady_clock::time_point last_change = std::chrono::steady_clock::now();
   static std::chrono::steady_clock::time_point fits_since = last_change;
   static int last_mode = mode;
-  average = average > 0.0 ? average * 0.94 + gpu_ms * 0.06 : gpu_ms;
+  static const double weight = std::clamp(double(REXCVAR_GET(fnv_dynamic_average_weight)), 0.01, 0.5);
+  static const double down_seconds = std::clamp(double(REXCVAR_GET(fnv_dynamic_down_s)), 0.5, 60.0);
+  static const bool down_to_room = REXCVAR_GET(fnv_dynamic_down_to_room);
   const auto now = std::chrono::steady_clock::now();
-  if (mode != last_mode) {  // a change of mode starts again at its 720 end (see above): its own hold
+  const bool reset = !was_active || mode != last_mode;
+  was_active = true;
+  if (reset) {
     last_mode = mode;
-    fits_since = now;
+    last_change = fits_since = now;
   }
+  average = reset ? gpu_ms : average * (1.0 - weight) + gpu_ms * weight;
   const double since = std::chrono::duration<double>(now - last_change).count();
   const int step = std::clamp(g_dynamic_step.load(), 0, count - 1);
   const int32_t *heights = g_dynamic_steps[mode];
@@ -985,8 +1030,10 @@ void NoteGpuFrameForDynamicResolution(double gpu_ms) {
     static double cpu_average = 0.0;
     const frame_stats::Snapshot fs = frame_stats::Get();
     const double cpu_side = std::max(fs.render_thread_known ? fs.render_thread_ms : 0.0, fs.cpu_ms);
+    if (reset)
+      cpu_average = 0.0;
     if (cpu_side > 0.0)
-      cpu_average = cpu_average > 0.0 ? cpu_average * 0.94 + cpu_side * 0.06 : cpu_side;
+      cpu_average = cpu_average > 0.0 ? cpu_average * (1.0 - weight) + cpu_side * weight : cpu_side;
     budget = std::max(budget, cpu_average);
   }
   // sasrt-nx (2026-11-09, sasrt_dynamic_up_room_ms): the predicted time a step up must stay at or under.
@@ -1010,10 +1057,11 @@ void NoteGpuFrameForDynamicResolution(double gpu_ms) {
   } else if (step > 0 && banjo::renut_gpu::MemoryCritical() &&
              (since >= 2.0 || g_dynamic_emergency_step.exchange(false, std::memory_order_relaxed))) {
     next = step - 1;  // sasrt-nx (2026-11-09, sasrt_memory_governor; port 58): a smaller set of targets for the heap
-  } else if (step > 0 && since >= 5.0 && average > budget) {
+  } else if (step > 0 && since >= down_seconds && average > budget) {
+    const double down_limit = down_to_room ? up_limit : budget;
     next = 0;
     for (int s = step - 1; s >= 0; --s) {
-      if (predicted(s) <= budget) {
+      if (predicted(s) <= down_limit) {
         next = s;
         break;
       }

@@ -24,6 +24,15 @@
 #include "renut_engine/gpu/guest/command_buffers.h"  // banjo-nx (2026-10-28): ReleaseSpareBuffersNow
 #include "renut_engine/gpu/shaders/shader_cache.h"  // banjo-nx (2026-10-22): the installed package's shader table
 
+REXCVAR_DEFINE_BOOL(fnv_lsfg, false, "FNV/Graphics", "Switch deko3d: experimental LSFG frame generation")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(fnv_lsfg_multiplier, 2, "FNV/Graphics", "LSFG multiplier: 2 with a 30 FPS cap, or 3 with a 20 FPS cap")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fnv_lsfg_performance, true, "FNV/Graphics", "Use the LSFG performance shader graph")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fnv_lsfg_half_flow, false, "FNV/Graphics", "Use half instead of quarter resolution for LSFG flow")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 // sasrt-nx (2026-11-08, the GPU round after the move to the ultimate base): defined on every platform so the tomls read
 // the same; only the deko3d back end counts.
 // Port 165 (from fnxf_xiii, its notes of 2026-10-25 and 10-29): plume_deko3d.h Deko3DOptions::swapInterval.
@@ -764,6 +773,13 @@ void InstallShaderCache() {
   options.leanBarriers = Deko3DBarrierLeanOn();
   options.copyRunBarriers = REXCVAR_GET(banjo_deko3d_copy_run_barriers);  // port 161 (from fnxf_xiii)
   options.swapInterval = uint32_t(std::clamp<int32_t>(REXCVAR_GET(banjo_deko3d_swap_interval), 1, 4));  // port 165
+  if (REXCVAR_GET(fnv_lsfg)) {
+    options.lsfgDllPath = NextToExecutable("lsfg/Lossless.dll").string();
+    options.lsfgCachePath = NextToExecutable("lsfg/deko3d").string();
+    options.lsfgPerformance = REXCVAR_GET(fnv_lsfg_performance);
+    options.lsfgHalfFlow = REXCVAR_GET(fnv_lsfg_half_flow);
+    options.lsfgMultiplier = REXCVAR_GET(fnv_lsfg_multiplier) == 3 ? 3 : 2;
+  }
   options.asyncVariants = Deko3DAsyncVariantsOn();  // banjo-nx (2026-10-21)
   // The uam thread on the background compile core, below the game's threads (2026-10-18).
   options.compileCore = Deko3DCompileCore();

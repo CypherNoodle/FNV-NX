@@ -2,18 +2,19 @@
 
 **Fallout: New Vegas on Nintendo Switch.** FNV-NX brings the Xbox 360 version to Switch through static recompilation with ReXGlue and a native deko3d renderer. The Windows Vulkan build is used to verify gameplay and renderer changes during development.
 
-FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC955AA`, TU5 `0.0.5.3`), English disc (`6470401C`, TU5 `0.0.5.1`), and French disc (`78FF7252`, TU5 `0.0.5.5`) produce the same patched executable image and share the v1.0 build. The six Xbox 360 DLC packages are optional. Performance and compatibility are still being tested on physical hardware.
+FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC955AA`, TU5 `0.0.5.3`), English disc (`6470401C`, TU5 `0.0.5.1`), and French disc (`78FF7252`, TU5 `0.0.5.5`) produce the same patched executable image and share the same runtime. The six Xbox 360 DLC packages are optional. Performance and compatibility are still being tested on physical hardware.
 
 The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
+
+See the [v1.1 changelog](docs/release-v1.1.md) for the Switch fixes and measurements.
 
 ## Known issues
 
 - Victor's monitor renders, but his face is missing.
-- Save thumbnails can appear black or corrupted in the load menu.
 
 ## Installation
 
-The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, or `tu00000005_00000000` for `78FF7252`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.0 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.0) to use the optimized shader cache.
+The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, or `tu00000005_00000000` for `78FF7252`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.1 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1) to use the optimized shader cache.
 
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
@@ -40,20 +41,37 @@ The TU5 executable patch must match the build.
 
 ### Runtime settings in `fnv.toml`
 
-Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. These values are from the v1.0 Switch release.
+Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.0 Switch profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 | Setting | What it does |
 | --- | --- |
-| `banjo_renut_render_height_handheld` / `banjo_renut_render_height_docked` | Set the 3D render height in each mode. The release uses `720` handheld and `1080` docked. Lower values can reduce GPU load. |
-| `banjo_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
-| `banjo_renut_dynamic_resolution_handheld` / `banjo_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are `false` in v1.0, so the fixed render heights apply. |
-| `banjo_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The release uses `0` to follow the game's original filtering. |
-| `banjo_renut_smaa` / `banjo_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
-| `banjo_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
+| `frame_cap` | Set to `"20"`, `"30"` or `"60"` for a frame rate limit. `"Off"` is the default. Keep the quotes in TOML. Actual FPS can be lower than the limit. |
+| `fnv_gamma` | Output gamma from `0.5` to `2.0`. The default `1.0` keeps the original tone. Lower values brighten the image. Higher values darken it. |
+| `input_menu_combo` | Switch game menu shortcut, default `"A+B+X+Y+L+R"`. For example, use `"L+R+MINUS"`. Thanks to Blur NX for the menu and shortcut. |
+| `fnv_renut_render_height_handheld` / `fnv_renut_render_height_docked` | Set the 3D render height in each mode. The release uses `720` handheld and `1080` docked. Lower values can reduce GPU load. |
+| `fnv_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
+| `fnv_renut_dynamic_resolution_handheld` / `fnv_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are `false` in v1.0, so the fixed render heights apply. |
+| `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The release uses `0` to follow the game's original filtering. |
+| `fnv_renut_smaa` / `fnv_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
+| `fnv_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
 | `audio_switch_frames_in_queue` | Sets the Switch audio buffer. The release uses `16`. A longer queue can reduce dropouts during stalls and adds latency. |
+| `fnv_io_batch_save_writes` / `fnv_io_batch_save_writes_mb` | Experimental Switch save I/O batching. Enable the boolean to stage adjacent save writes in RAM; the size is `4` MiB by default (`1`–`8`). Flush and close still wait for SD writes to finish, so this reduces write calls but does not eliminate stalls on a slow card. |
+| `fnv_io_trace_reads` | Diagnostic read tracing. Off by default; when enabled, logs read path, offset, requested/returned bytes, and cache source. |
+| `fnv_io_trace_reads_max_entries` / `fnv_io_trace_reads_min_bytes` | Trace capacity defaults to `65536` entries (0 means no configured cap); minimum requested size defaults to `0` bytes (include every read). Raise the minimum to avoid tiny-read noise. |
+| `fnv_save_thumbnail_readback` | Reads the screenshot from the GPU when a new TU5 save is created. Enabled by default in builds that include the fix. |
 | `input_xbox_layout` | `false` maps face buttons by letter. `true` maps by position, so the Switch's bottom `B` button acts as Xbox `A`. |
-| `four_core_mode` | Enables access to all four CPU cores on the next launch of the forwarder identified by `banjo_forwarder_program_id`. The release enables it. |
-| `banjo_show_fps` | Shows the FPS and frame timing overlay when set to `true`. Off in v1.0. |
+| `four_core_mode` | Enables access to all four CPU cores on the next launch of the forwarder identified by `fnv_forwarder_program_id`. The release enables it. |
+| `fnv_show_fps` | Shows the FPS and frame timing overlay when set to `true`. Off in v1.0. |
+
+## Experimental Switch rendering settings
+
+Open the in-game menu with the configured shortcut on Switch or F8 on PC. Gamma and the FPS cap apply immediately. The menu saves changes to `fnv.toml` when it closes. FSR 1 and Switch frame generation take effect after a restart.
+
+`fnv_fsr1 = true` uses AMD FidelityFX Super Resolution 1's EASU filter when the 3D scene is smaller than the output. The pass runs after the scene composite and SMAA, before New Vegas draws the HUD. On Switch, output stays at 1280×720 handheld or 1920×1080 docked. Set it to `false` to use the existing scene filter. See [AMD's FSR 1 documentation](https://gpuopen.com/fidelityfx-superresolution/).
+
+Enable `fnv_renut_dynamic_resolution_handheld` or `fnv_renut_dynamic_resolution_docked` to use the faster resolution controller adapted from [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1). `fnv_dynamic_down_s` defaults to 0.5 seconds, `fnv_dynamic_average_weight` to 0.15, and `fnv_dynamic_down_to_room` selects a lower height with GPU headroom. The swapchain output size stays fixed.
+
+Frame generation is opt-in with `fnv_lsfg = true`. Place your own compatible `Lossless.dll` in `switch/fnv-nx/lsfg/`. The release archive excludes the DLL. Use VSync with deko3d swap interval 1. For 60 Hz output, use `fnv_lsfg_multiplier = 2` with `frame_cap = "30"`, or `fnv_lsfg_multiplier = 3` with `frame_cap = "20"`. The first run prepares a shader cache. Restart after changing the multiplier.
 
 ## Building
 
@@ -61,6 +79,7 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. These val
 2. Build and validate the Windows version with Vulkan. Use Visual Studio Build Tools, CMake, Ninja and Python.
 3. Prepare the external GLSL library and deko3d shader cache. Build the Switch NRO with devkitA64, libnx and deko3d from devkitPro.
 4. For a PGO build, train an instrumented `fnv_pgo.nro`, merge streams from the same instrumented binary with `tools/pgo_merge.py`, and build `fnv.nro` with `BANJO_PGO=use`, LTO and the external shader library. Re-train after changing hot code when evaluating performance.
+5. The separate `tools/build_switch_bolt_prepare.bat` path preserves an unstripped AArch64 ELF after GCC PGO+LTO. This is only BOLT preparation: BOLT also needs a compatible Linux `llvm-bolt` tool and a branch profile collected from that exact binary; the GCC `.gcda` PGO files are not a BOLT profile. See [the BOLT notes](docs/bolt-switch.md).
 
 The [build guide](docs/building.md) covers the toolchain and PGO. The [Fallout notes](docs/fnv-notes.md) and [TU5 install notes](docs/fnv-ultimate-notes.md) document the game-specific setup.
 
@@ -80,6 +99,7 @@ The [build guide](docs/building.md) covers the toolchain and PGO. The [Fallout n
 - **Original game** — Obsidian Entertainment developed Fallout: New Vegas and Bethesda Softworks published it. [Official game page](https://www.obsidian.net/games/fallout-new-vegas)
 - **Porting base and guide** — ChanseyIsTheBest for publishing Renut Ultimate and its guide to porting Xbox 360 games to Switch. [Renut Ultimate](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) · [Porting guide](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/main/docs/porting-a-360-game-prompt.md)
 - **Direct3D renderer** — masterspike52 and the reNut contributors. [reNut](https://github.com/masterspike52/reNut)
+- **Save thumbnails and dynamic resolution** — Thanks to YottaImoto for diagnosing the corrupt thumbnails and sharing the F3NX GPU readback fix that we adapted for New Vegas TU5. FNV-NX also uses the faster dynamic resolution controller adapted from YottaImoto's Fallout 3 port. [FNV-NX issue #3](https://github.com/CypherNoodle/FNV-NX/issues/3) · [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1)
 - **Recompilation and graphics** — Tom Clay and the ReXGlue SDK contributors, the Xenia contributors, hedge-dev and the XenosRecomp contributors, and the Plume and devkitPro contributors. [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 See the [project license](LICENSE) for the port code. Fallout: New Vegas and its assets belong to their respective rights holders.

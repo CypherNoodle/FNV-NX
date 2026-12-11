@@ -366,7 +366,7 @@ std::vector<Choice> OnOff() { return {C("On", "true", "true"), C("Off", "false",
 
 std::vector<Setting> MakeSettings(const std::string& file) {
   std::vector<Setting> s;
-  auto add = [&](int label, std::string key, bool restart, std::vector<Choice> choices, int def, std::string help,
+  auto append = [&](std::string label, std::string key, bool restart, std::vector<Choice> choices, int def, std::string help,
                  bool always_in_file = true) {
     // renut-ultimate (2026-11-19, port 189; sasrt-nx's): no row for a key this build does not define (Katamari's
     // frame_cap in a port that took app/src/katamari_keys.cpp out; four_core_mode and the Joy-Con keys off the Switch),
@@ -374,7 +374,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     if (!rex::cvar::GetFlagInfo(key))
       return;
     Setting x;
-    x.label = Tr(label);
+    x.label = std::move(label);
     x.key = std::move(key);
     x.restart = restart;
     x.choices = std::move(choices);
@@ -383,14 +383,41 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     x.always_in_file = always_in_file;
     s.push_back(std::move(x));
   };
+  auto add = [&](int label, std::string key, bool restart, std::vector<Choice> choices, int def, std::string help,
+                 bool always_in_file = true) {
+    append(Tr(label), std::move(key), restart, std::move(choices), def, std::move(help), always_in_file);
+  };
   auto on_off = [] { return std::vector<Choice>{C(Tr(C_ON), "true", "true"), C(Tr(C_OFF), "false", "false")}; };
   // The languages by their own names (the file's value in English).
   std::vector<Choice> languages = {Q(Tr(C_SYSTEM), "System")};
   for (int i = 0; i < kMenuLanguages; ++i)
     languages.push_back(Q(kMenuLanguageNames[i], kMenuLanguageKeys[i]));
   add(T_LANGUAGE, "language", true, languages, 0, Tr(H_LANGUAGE));
-  add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q("60 fps", "60"), Q(Tr(C_OFF), "Off")}, 0,
+  add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q("60 fps", "60"), Q(Tr(C_OFF), "Off"), Q("20 fps", "20")}, 0,
       Tr(H_FRAMERATE));
+  const bool spanish = std::string_view(kMenuLanguageKeys[g_lang]) == "Spanish";
+  std::vector<Choice> gamma;
+  for (int percent = 50; percent <= 200; percent += 5) {
+    const auto value = std::to_string(percent / 100.0);
+    const auto label = value.substr(0, value.find('.') + 3);
+    gamma.push_back(C(label, value, label));
+  }
+  append("Gamma", "fnv_gamma", false, std::move(gamma), 10,
+         spanish ? "1.00 es neutro. Baja el valor para aclarar o súbelo para oscurecer."
+                 : "1.00 is neutral. Lower values brighten the image. Higher values darken it.");
+  append("FSR 1", "fnv_fsr1", true, on_off(), 1,
+         spanish ? "Escala la escena 3D antes del HUD. Se aplica al reiniciar."
+                 : "Upscales the 3D scene before the HUD. Takes effect after restarting.");
+#if REX_PLATFORM_SWITCH
+  append(spanish ? "Generación de cuadros (LSFG)" : "Frame generation (LSFG)",
+         "fnv_lsfg", true, on_off(), 1,
+         spanish ? "Experimental. Requiere Lossless.dll y VSync. Reinicia para aplicar."
+                 : "Experimental. Requires Lossless.dll and VSync. Restart to apply.");
+  append(spanish ? "Multiplicador LSFG" : "LSFG multiplier",
+         "fnv_lsfg_multiplier", true, {C("2x", "2", "2"), C("3x", "3", "3")}, 0,
+         spanish ? "Para 60 FPS de salida, usa 2x a 30 FPS o 3x a 20 FPS. Reinicia para aplicar."
+                 : "For 60 FPS output, use 2x at 30 FPS or 3x at 20 FPS. Restart to apply.");
+#endif
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
        C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},

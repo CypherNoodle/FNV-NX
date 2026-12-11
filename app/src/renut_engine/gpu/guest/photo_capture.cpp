@@ -21,10 +21,12 @@
  * and the cache flushes of both ranges (sub_82646650).
  */
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <memory>
 #include <vector>
 
+#include <rex/cvar.h>
 #include <rex/hook.h>
 
 #include "renut_engine/gpu/banjo_renut_select.h"
@@ -41,6 +43,7 @@
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/texture_layout.h"
+#include "renut_engine/gpu/render/textures.h"
 
 using namespace renut::gpu;
 
@@ -124,3 +127,135 @@ u32 PhotoCapture_hook(u32 photo) {
 
 // katamari-nx (2026-10-30): N&B's photo function; another function in Beautiful Katamari. Compiled, not registered.
 BANJO_RENUT_UNHOOKED_HOOK(sub_82519F78, PhotoCapture_hook);  // sub_82519F78
+
+#if defined(FNV_RENUT_RENDERER)
+REXCVAR_DEFINE_BOOL(fnv_save_thumbnail_readback, true, "FNV/Graphics",
+                    "Read the resolved screenshot into guest memory when TU5 saves");
+REXCVAR_DEFINE_BOOL(fnv_save_thumbnail_trace, false, "FNV/Debug",
+                    "Log the source and staging locks of the TU5 save screenshot");
+
+namespace {
+
+// YottaImoto's F3NX fix reads the resolve back before the guest copies its pixels.
+// The two TU5 call sites let us identify the screenshot source directly.
+const char *ReadSaveThumbnail(u32 texture, u32 locked_address, u32 locked_pitch) {
+  const auto *header = GuestPtr<const d3d::BaseTexture>(texture);
+  const u32 device = native::GlobalDevice();
+  if (!header || !locked_address || !locked_pitch)
+    return "missing lock address or texture header";
+  if (device && IsRecordingCommandBuffer(device))
+    return "device is recording a command buffer";
+  auto &state = State();
+  if (!state.host_ready || state.shutting_down.load(std::memory_order_acquire))
+    return "renderer not ready";
+
+  const TextureFetch fetch = TextureFetch::FromHeader(header->Format);
+  u32 block_width = 0, block_height = 0;
+  FormatBlockSize(fetch.Format(), block_width, block_height);
+  if (fetch.Dimension() != TextureDimension::Tex2D || fetch.Stacked() ||
+      FormatBitsPerPixel(fetch.Format()) != 32 || block_width != 1 || block_height != 1)
+    return "unsupported guest texture layout";
+  u32 width = 0, height = 0, depth = 0;
+  fetch.Size(width, height, depth);
+  const TextureLevelLayout layout = GetTextureLevelLayout(fetch, 0);
+  const u64 physical = (u64(layout.page) << 12) + layout.offset;
+  const u32 locked_physical = d3d::CpuToGpuAddress(locked_address);
+  if (!width || !height || width > 2048 || height > 2048 || layout.in_tail ||
+      !layout.page || height > layout.height || locked_pitch != layout.pitch_texels * sizeof(u32) ||
+      locked_pitch < width * sizeof(u32) || layout.slice_bytes < sizeof(u32) ||
+      physical + layout.slice_bytes > 0x20000000ull ||
+      locked_physical != physical) {
+    RGPU_INFO("[fnv] save thumbnail: lock {:08X} maps to {:08X}, expected {:08X}, "
+              "size {}x{}, pitch {} (expected {})",
+              locked_address, locked_physical, physical, width, height, locked_pitch,
+              layout.pitch_texels * sizeof(u32));
+    return "locked extent does not match the guest texture";
+  }
+
+  if (device)
+    FlushDeferredVertices(device);
+  RunReadyCallbacks();
+  struct Readback {
+    u32 width, height;
+    std::vector<u32> words;
+    const char *failure = "render work did not run";
+  };
+  auto readback = std::make_shared<Readback>(Readback{width, height, {}});
+  render_thread::Queue([texture, readback] {
+    readback->failure = ReadResolvedTextureLocked(texture, readback->width, readback->height, readback->words);
+  });
+  render_thread::Drain();
+  if (readback->failure)
+    return readback->failure;
+
+  auto *dest = GuestPtr<u8>(locked_address);
+  const u32 endian = fetch.Endian();
+  const bool tiled = fetch.Tiled();
+  for (u32 y = 0; y < readback->height; ++y) {
+    for (u32 x = 0; x < readback->width; ++x) {
+      const u32 offset = tiled ? TiledOffset2D(x, y, layout.pitch_texels, 2)
+                               : (y * layout.pitch_texels + x) * sizeof(u32);
+      if (offset > layout.slice_bytes - sizeof(u32))
+        return "pixel exceeds the locked extent";
+      u32 word = readback->words[size_t(y) * readback->width + x];
+      if (endian != 2) {
+        word = __builtin_bswap32(word);
+        if (endian == 1)
+          word = ((word & 0x00FF00FFu) << 8) | ((word >> 8) & 0x00FF00FFu);
+        else if (endian == 3)
+          word = (word << 16) | (word >> 16);
+      }
+      std::memcpy(dest + offset, &word, sizeof(word));
+    }
+  }
+  return nullptr;
+}
+
+} // namespace
+
+REX_EXTERN(__imp__sub_827A3398);
+REX_HOOK_RAW(sub_827A3398) {
+  // The save screenshot copies the rendered source into a staging texture
+  // before packing the rows as RGB in Savegame.dat.
+  constexpr u32 kSourceLockReturn = 0x82621FCC;
+  constexpr u32 kStagingLockReturn = 0x82621FE0;
+  const u32 caller = ctx.lr;
+  const bool source = caller == kSourceLockReturn;
+  const bool trace = REXCVAR_GET(fnv_save_thumbnail_trace) &&
+                     (source || caller == kStagingLockReturn);
+  const bool readback = source && REXCVAR_GET(fnv_save_thumbnail_readback);
+  if (!trace && !readback) {
+    __imp__sub_827A3398(ctx, base);
+    return;
+  }
+
+  const u32 surface = ctx.r3.u32;
+  const u32 locked_rect = ctx.r4.u32;
+  const u32 texture = surface ? LoadU32(surface + 0x18) : 0;
+  const auto lock_start = std::chrono::steady_clock::now();
+  __imp__sub_827A3398(ctx, base);
+  const auto locked = std::chrono::steady_clock::now();
+  const u32 pitch = locked_rect ? LoadU32(locked_rect) : 0;
+  const u32 address = locked_rect ? LoadU32(locked_rect + 4) : 0;
+  if (readback) {
+    const char *failure = ReadSaveThumbnail(texture, address, pitch);
+    if (failure || trace) {
+      const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - locked);
+      RGPU_INFO("[fnv] save thumbnail: source {:08X} readback {} in {:.3f} ms",
+                texture, failure ? failure : "complete", elapsed.count());
+    }
+  }
+  if (!trace)
+    return;
+  const double lock_ms = std::chrono::duration<double, std::milli>(locked - lock_start).count();
+  const char *role = caller == kSourceLockReturn ? "source" : "staging";
+  RGPU_INFO("[save timing] {} thumbnail lock took {:.3f} ms", role, lock_ms);
+  render_thread::Queue([=] {
+    const HostTexture *host = texture ? FindHostTextureLocked(texture) : nullptr;
+    RGPU_INFO("[fnv] save thumbnail {}: surface {:08X}, texture {:08X}, pixels {:08X}, pitch {}, "
+              "host {}x{}, host format {}, guest format {}, GPU-written {}",
+              role, surface, texture, address, pitch, host ? host->width : 0, host ? host->height : 0,
+              host ? u32(host->host_format) : 0, host ? u32(host->guest_format) : 0, host && host->gpu_written);
+  });
+}
+#endif

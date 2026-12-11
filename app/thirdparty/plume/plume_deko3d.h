@@ -744,6 +744,7 @@ namespace plume {
         void waitForCommandFence(RenderCommandFence *fence) override;
     };
 
+    struct Deko3DLsfg;
     struct Deko3DSwapChain : RenderSwapChain {
         Deko3DCommandQueue *queue = nullptr;
         Deko3DDevice *device = nullptr;
@@ -753,6 +754,16 @@ namespace plume {
         std::vector<DkMemBlock> blocks;
         uint32_t width = 0, height = 0;
         bool vsync = true;
+        std::unique_ptr<Deko3DLsfg> lsfg;
+        bool lsfgAttempted = false;
+        bool lsfgPresented = false;
+        bool lsfgReportedIncompatible = false;
+        struct LsfgSource {
+            uint32_t width = 0, height = 0, sceneHeight = 0, gamma = 0, ramp = 0;
+            bool allowed = false;
+            bool operator==(const LsfgSource &) const = default;
+        };
+        LsfgSource lsfgSource, previousLsfgSource;
 
         Deko3DSwapChain(Deko3DCommandQueue *queue, const RenderSwapChainDesc &desc);
         ~Deko3DSwapChain() override;
@@ -832,6 +843,7 @@ namespace plume {
             // banjo-nx (2026-10-21, asyncVariants): nobody waits; the uam thread finishes it (finishAsync) and deletes
             // it. The text and the results are the job's own.
             bool async = false;
+            bool external = false; // a non-game shader; its owner keeps its own DKSH cache
             bool cached = false;  // banjo-nx (2026-10-23): read from the cache file, not compiled (asyncCacheReads)
             bool drawWaits = false;  // banjo-nx (2026-10-23): blocking, and the waiting thread draws (the game stops)
             // banjo-nx (2026-11-20): blocking, for a pipeline its draws badly need (Deko3DSetUrgentVariants: Renut's
@@ -959,7 +971,7 @@ namespace plume {
         // Queues the request once (false: a background thread's, and their cap reached). compileMutex not held.
         bool queueAsync(const Deko3DVariantRequest &request, bool background, bool cached = false);
         bool compile(DkStage stage, uint64_t key, const std::string &source,
-                     std::vector<uint8_t> &dksh, std::string &log);
+                     std::vector<uint8_t> &dksh, std::string &log, bool external = false);
         void finishAsync(CompileJob *job);
         // banjo-nx (2026-10-21): Deko3DRefreshPipeline's work; true while a stage still waits.
         bool refreshPipeline(Deko3DGraphicsPipeline *p, bool &changed);
@@ -1287,6 +1299,11 @@ namespace plume {
         // Port 165 (from fnxf_xiii, its notes of 2026-10-25 and 10-29): the display refreshes each swapchain image is
         // held for with vsync on (1-4; 2 paces a 30 fps game evenly from the display itself).
         uint32_t swapInterval = 1;
+        std::string lsfgDllPath;
+        std::string lsfgCachePath;
+        bool lsfgPerformance = true;
+        bool lsfgHalfFlow = false;
+        uint32_t lsfgMultiplier = 2;
         // sasrt-nx (2026-10-30): a multisampled pipeline gets the standard sample positions for its sample count
         // (dkMultisampleStateSetLocations with none given, as nouveau's gm200_validate_sample_locations). deko3d's
         // dkMultisampleStateDefaults puts every sample at the pixel's centre and dkCmdBufBindMultisampleState always

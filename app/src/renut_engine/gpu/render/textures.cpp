@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <rex/cvar.h>
 #include <xxhash.h>
 
 #include "renut_engine/gpu/banjo_renut_tuning.h"
@@ -32,6 +33,11 @@
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/render/graphics_options.h"
 #include "renut_engine/gpu/backend/video.h"
+
+#if defined(FNV_RENUT_RENDERER)
+REXCVAR_DEFINE_BOOL(fnv_deko3d_linear_resolve_mips, true, "FNV/Graphics",
+                    "Use one bilinear sample for 8-bit resolve mipmaps on Deko3D.");
+#endif
 
 namespace renut::gpu {
 
@@ -2664,6 +2670,12 @@ void UpdateResolveMipsLocked(HostTexture *texture, const plume::RenderRect &rect
                                   (rect.bottom + align - 1) & ~(align - 1));
   TransitionTextureLocked(&t, plume::RenderTextureLayout::SHADER_READ);
   uint32_t source = source_slot;
+  bool linear_box = false;
+#if defined(FNV_RENUT_RENDERER)
+  linear_box = IsDeko3D() && REXCVAR_GET(fnv_deko3d_linear_resolve_mips) &&
+               (t.host_format == plume::RenderFormat::R8G8B8A8_UNORM ||
+                t.host_format == plume::RenderFormat::B8G8R8A8_UNORM);
+#endif
   for (uint32_t i = 0; i < count; ++i) {
     const uint32_t level = i + 1;
     const int32_t span = 1 << level;
@@ -2697,19 +2709,34 @@ void UpdateResolveMipsLocked(HostTexture *texture, const plume::RenderRect &rect
     UtilityPush push{};
     push.scale[0] = push.scale[1] = 1.0f;
     push.texture_index = source;
-    push.sampler_index = kPointClampSamplerSlot;
-    push.param0 = 2.0f;
+    push.sampler_index = linear_box ? kLinearClampSamplerSlot : kPointClampSamplerSlot;
+    const uint32_t source_width = std::max(1u, t.alloc_width >> i);
+    const uint32_t source_height = std::max(1u, t.alloc_height >> i);
+    if (linear_box) {
+      push.translate[0] = 1.0f / float(source_width);
+      push.translate[1] = 1.0f / float(source_height);
+    }
+    // A destination dimension is half its source rounded down, with a minimum
+    // of one texel. Only a one-texel source axis can need edge replication.
+    push.param0 = source_width > 1 ? 1.0f : 0.0f;
+    push.param1 = source_height > 1 ? 1.0f : 0.0f;
     cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
     cmd->drawInstanced(3, 1, 0, 0);
-    source = ScratchSlot(*l.scratch);
+    if (i + 1 < count)
+      source = ScratchSlot(*l.scratch);
   }
 
   TransitionTextureLocked(&t, plume::RenderTextureLayout::COPY_DEST);
+  // Deko3D combines pending barriers until the first copy. The scratch
+  // levels are independent now that their draws have finished recording.
+  for (uint32_t i = 0; i < count; ++i) {
+    if (levels[i].scratch)
+      TransitionTextureLocked(&levels[i].scratch->target, plume::RenderTextureLayout::COPY_SOURCE);
+  }
   for (uint32_t i = 0; i < count; ++i) {
     const Level &l = levels[i];
     if (!l.scratch)
       continue;
-    TransitionTextureLocked(&l.scratch->target, plume::RenderTextureLayout::COPY_SOURCE);
     const plume::RenderBox box(l.region.left, l.region.top, l.region.right, l.region.bottom);
     cmd->copyTextureRegion(
         plume::RenderTextureCopyLocation::Subresource(t.texture.get(), i + 1, 0),
