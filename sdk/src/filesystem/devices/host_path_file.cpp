@@ -43,6 +43,8 @@
 REXCVAR_DEFINE_INT32(masseffect_io_window_kb, 256, "Filesystem",
                      "Read-ahead per file, in KB (0 = off). Read-only data only.");
 
+REXCVAR_DEFINE_BOOL(fnv_io_stream_reuse, true, "Filesystem",
+                    "Reuse XMA window tails and group small read-only Fallout BSA reads.");
 REXCVAR_DEFINE_BOOL(fnv_io_bink_read_ahead, false, "Filesystem",
                     "Use at least a 512 KiB read-ahead window for read-only Bink files.");
 
@@ -817,6 +819,17 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
       kb = std::max(kb, int32_t{512});
     }
   }
+  // Host BSAs interleave distant assets. Let the shared range cache
+  // answer before issuing speculative reads, even on a newly opened handle.
+  if (cache_id_ && kb > 0 && REXCVAR_GET(fnv_io_stream_reuse) &&
+      REXCVAR_GET(fnv_io_range_subreads) && REXCVAR_GET(masseffect_io_ranges_mb) > 0) {
+    const auto &name = entry->name();
+    if (name.size() >= 4 && rex::string::compare_case(name.c_str() + name.size() - 4, ".bsa") == 0) {
+      const bool sound = rex::string::compare_case(name.c_str(), "Fallout - Sound.bsa") == 0;
+      fnv_archive_page_ = std::min(size_t(kb) * 1024u, size_t(sound ? 32768 : 65536));
+      kb = 0;
+    }
+  }
   if (file_handle_ && kb > 0 && entry && entry->is_read_only() && !wants_write) {
     const int64_t max = REXCVAR_GET(masseffect_io_windows_max);
     if (g_live_windows.fetch_add(1, std::memory_order_relaxed) < max) {
@@ -905,6 +918,14 @@ X_STATUS HostPathFile::Rename(const std::filesystem::path& file_path) {
   return entry()->Rename(file_path);
 }
 
+// The music payload can start 20 bytes after a window boundary. Preserve
+// the valid suffix only when it overlaps the next forward read.
+static size_t FnvWindowPrefix(size_t start, size_t bytes, size_t next, size_t wanted) {
+  if (next < start || next - start >= bytes)
+    return 0;
+  return std::min(wanted, bytes - (next - start));
+}
+
 bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint8_t> buffer,
                                    size_t* out_bytes_read, X_STATUS* out_status) {
   if (window_.size() != window_size_) {
@@ -940,7 +961,14 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
     ++filled_window_;  // Only actual disk fills count against the sequential-read heuristic.
     g_filled.fetch_add(1, std::memory_order_relaxed);
   }
-  if (!reused && !file_handle_->Read(byte_offset, window_.data(), window_request, &read)) {
+  size_t prefix = 0;
+  if (!reused && share && REXCVAR_GET(fnv_io_stream_reuse)) {
+    prefix = FnvWindowPrefix(window_start_, window_bytes_, byte_offset, window_request);
+    if (prefix)
+      std::memmove(window_.data(), window_.data() + (byte_offset - window_start_), prefix);
+  }
+  if (!reused && prefix < window_request &&
+      !file_handle_->Read(byte_offset + prefix, window_.data() + prefix, window_request - prefix, &read)) {
     // Real error. The window is turned off and the normal path answers.
     window_bytes_ = 0;
     active_window_ = false;
@@ -949,6 +977,7 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
     return false;
   }
 
+  read += prefix;
   // What was read is valid whether or not it covers the request: they are real bytes of the file and
   // the file is read-only.
   window_start_ = byte_offset;
@@ -975,14 +1004,16 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
   if (share && !reused) {
     SaveRange(cache_id_, byte_offset, uint32_t(window_size_), window_.data(), read);
     g_ranges_failures.fetch_add(1, std::memory_order_relaxed);
-    g_ranges_bytes_disk.fetch_add(read, std::memory_order_relaxed);
+    g_ranges_bytes_disk.fetch_add(read - prefix, std::memory_order_relaxed);
+    if (prefix)
+      g_ranges_bytes_ram.fetch_add(prefix, std::memory_order_relaxed);
   }
   std::memcpy(buffer.data(), window_.data(), response_size);
   *out_bytes_read = response_size;
   *out_status = X_STATUS_SUCCESS;
   g_bytes_ram.fetch_add(response_size, std::memory_order_relaxed);
   TraceFNVRead(trace_path_, byte_offset, request, response_size,
-               reused ? "xma-window-cache" : "read-ahead-fill");
+               reused ? "xma-window-cache" : prefix ? "xma-window-slide" : "read-ahead-fill");
   return true;
 }
 
@@ -1114,6 +1145,30 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
       g_ranges_bytes_ram.fetch_add(n, std::memory_order_relaxed);
       TraceFNVRead(trace_path_, byte_offset, request, n, hit.tail ? "range-pair" : hit.subread ? "range-subread" : "range-exact");
       return X_STATUS_SUCCESS;
+    }
+  }
+
+  // Keep page fills bounded to long enough reads to amortize the SD
+  // transfer. For cross-page or larger requests use the original direct path.
+  if (fnv_archive_page_ && allow_subreads && request >= 4096 &&
+      request <= fnv_archive_page_ / 2 && EligibleRange(fnv_archive_page_)) {
+    const size_t file_size = entry()->size();
+    const size_t from = byte_offset % fnv_archive_page_;
+    const size_t page = byte_offset - from;
+    const size_t length = page < file_size ? std::min(fnv_archive_page_, file_size - page) : 0;
+    if (from < length && request <= length - from) {
+      window_.resize(fnv_archive_page_);
+      size_t n = 0;
+      if (file_handle_->Read(page, window_.data(), length, &n) && n == length) {
+        SaveRange(cache_id_, page, uint32_t(fnv_archive_page_), window_.data(), n);
+        std::memcpy(buffer.data(), window_.data() + from, request);
+        *out_bytes_read = request;
+        g_filled.fetch_add(1, std::memory_order_relaxed);
+        g_ranges_failures.fetch_add(1, std::memory_order_relaxed);
+        g_ranges_bytes_disk.fetch_add(n, std::memory_order_relaxed);
+        TraceFNVRead(trace_path_, byte_offset, request, request, "bsa-page-fill");
+        return X_STATUS_SUCCESS;
+      }
     }
   }
 
