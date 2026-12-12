@@ -51,6 +51,10 @@ fnv_io_batch_save_writes = true
 fnv_stall_watch_seconds = 0  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_stall_watch_seconds)
 fnv_stall_watch_waits = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_stall_watch_waits)
 audio_xma_kick_wake_idle_only = true
+# FNV guest validation, building on Banjo-NX Fast Draw (ChanseyIsTheBest).
+fnv_fast_guest_declarations = true
+fnv_fast_texture_changes = true
+fnv_fast_target_recheck = true
 fnv_renut_fast_draw = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_fast_draw)
 fnv_display_sync = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_display_sync)
 fnv_display_phase_auto = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_display_phase_auto)
@@ -88,5 +92,7 @@ fnv_fsr1 = true
 # Game menu shortcut. Thanks to Blur (blur-nx).
 input_menu_combo = "A+B+X+Y+L+R"
 fnv_gamma = 1.0
+fnv_right_stick_sensitivity = 100  # 50-150%, aim response near the center
+fnv_rumble_strength = 100  # 0-100%, requires vibration enabled
 
 

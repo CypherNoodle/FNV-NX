@@ -47,6 +47,9 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | --- | --- |
 | `frame_cap` | Set to `"20"`, `"30"` or `"60"` for a frame rate limit. `"Off"` is the default. Keep the quotes in TOML. Actual FPS can be lower than the limit. |
 | `fnv_gamma` | Output gamma from `0.5` to `2.0`. The default `1.0` keeps the original tone. Lower values brighten the image. Higher values darken it. |
+| `fnv_right_stick_sensitivity` | Adjust aim near the center from 50% to 150%. Try 75% for finer movement. Full stick travel is preserved. |
+| `fnv_rumble_strength` | Vibration strength from 0% to 100%. The default is 100%. |
+| `fnv_fast_target_recheck` | Let Fast Draw check whether the render targets really changed. Turn this off to isolate a new rendering issue. |
 | `input_menu_combo` | Switch game menu shortcut, default `"A+B+X+Y+L+R"`. For example, use `"L+R+MINUS"`. Thanks to Blur NX for the menu and shortcut. |
 | `fnv_renut_render_height_handheld` / `fnv_renut_render_height_docked` | Set the 3D render height in each mode. The release uses `720` handheld and `1080` docked. Lower values can reduce GPU load. |
 | `fnv_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
