@@ -2,6 +2,12 @@
 
 Draft for Switch testing. Changes since [v1.1](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1). The final package and performance results are pending.
 
+## RC2 changes awaiting hardware testing
+
+- Fast Draw can retain four render states per hash and probe four pipeline slots on a miss. The pipeline table still holds 4,096 entries. Each hit checks the full inputs, generation and provisional status. Set `fnv_pipeline_four_way = false` to compare with the earlier lookup policy.
+- The EDRAM diagnostic now distinguishes a recent binding from a newer write for RGBA16F and R32F views. It reports dimensions, addresses and write order when the RGBA16F view is newer. Cross-format reinterpretation remains unsupported.
+- Reuse overlapping XMA bytes when sliding the read window. Small read-only host archive requests can share aligned pages of up to 32 KiB for Fallout - Sound.bsa and 64 KiB for other BSA files. Set `fnv_io_stream_reuse = false` to compare with the RC1 read policy.
+
 ## Controls
 
 - Joy-Con in handheld mode and connected controllers now share player one. Switching between handheld and docked mode should no longer require restarting the game. A disconnected controller sends neutral input during the reconnection grace period.

@@ -46,7 +46,48 @@ void archive(Dev* device,size_t byte_offset,size_t length){
  assert(done==length);
  for(size_t i=0;i<length;i++)assert(buffer[i]==uint8_t(byte_offset+i));
 }
+"""+part(h,'static size_t FnvWindowPrefix','bool HostPathFile::FillWindow')+"""
+struct FastPipeline {int pipeline=0;uint16_t stamp=0;};
+FastPipeline g_fast_pipelines[4];
+uint16_t g_fast_pipeline_stamp=65533;
+unsigned g_fnv_pipeline_secondary=0;
+bool four=true;
+bool FnvFourWay(){return four;}
+bool probe(unsigned fp_index,int key){
+ auto same_inputs=[&](const FastPipeline& e){return e.pipeline==key;};
+ auto answers=same_inputs;
+ FastPipeline *cp=&g_fast_pipelines[fp_index];
+ bool hit=answers(*cp);
+ if(!hit){
+"""+part(d,'      // Keep the 4096-entry budget','    if (hit) {')+"""
+ if(!hit)c.pipeline=key;
+ return hit;
+}
+void test_rc2(){
+ for(int i=1;i<=4;i++)assert(!probe(0,i));
+ for(int i=1;i<=4;i++)assert(probe(0,i));
+ assert(g_fnv_pipeline_secondary==2);
+ assert(!probe(0,5));assert(!probe(0,1));
+ for(auto& p:g_fast_pipelines)p={};
+ four=false;
+ assert(!probe(0,1));assert(!probe(0,2));assert(!probe(0,3));assert(!probe(0,1));
+ assert(FnvWindowPrefix(0,262144,196628,262144)==65516);
+ assert(FnvWindowPrefix(200,30,201,8)==8);
+ assert(FnvWindowPrefix(200,30,199,8)==0);
+ assert(FnvWindowPrefix(200,30,230,8)==0);
+ size_t fnv_archive_page_=32768;size_t file_size=100003;
+ for(size_t byte_offset=0;byte_offset<110000;byte_offset+=17){
+  for(size_t request:{4096u,6144u,16384u}){
+"""+part(h,'    const size_t from = byte_offset % fnv_archive_page_;','      window_.resize(fnv_archive_page_);')+"""
+    assert(page+from==byte_offset && page+length<=file_size);
+    assert(from+request<=length);
+    }else assert(byte_offset+request>file_size || from+request>fnv_archive_page_);
+  }
+ }
+ puts("RC2 pipeline replacement, timestamp wrap, XMA overlap and archive bounds OK");
+}
 int main(){
+ test_rc2();
  GuestDevice dev;g_targets_reuse.seq=7;g_targets_reuse.epoch=8;
  g_targets_reuse.va[0]=1;g_targets_reuse.va[4]=2;
  assert(ChainTargetsMatch(dev,{8,1}));assert(!ChainTargetsMatch(dev,{9,1}));

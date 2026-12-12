@@ -95,4 +95,7 @@ fnv_gamma = 1.0
 fnv_right_stick_sensitivity = 100  # 50-150%, aim response near the center
 fnv_rumble_strength = 100  # 0-100%, requires vibration enabled
 
-
+# FNV RC2. Thanks to Banjo-NX and Blur NX for the fast pipeline cache.
+fnv_pipeline_four_way = true
+# Read-only XMA and BSA reuse. Thanks to Mass Effect NX for the range cache.
+fnv_io_stream_reuse = true
