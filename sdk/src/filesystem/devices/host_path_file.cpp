@@ -456,6 +456,7 @@ uint64_t g_ranges_stored = 0;     // sasrt-nx (2026-11-09 night): bytes that wen
 // Counters. Atomic so the periodic summary can read them without taking the lock.
 std::atomic<uint64_t> g_ranges_hits{0};
 std::atomic<uint64_t> g_ranges_subreads{0};
+std::atomic<uint64_t> g_ranges_pair_hits{0};
 std::atomic<uint64_t> g_ranges_failures{0};
 std::atomic<uint64_t> g_ranges_bytes_ram{0};
 std::atomic<uint64_t> g_ranges_bytes_disk{0};
@@ -469,8 +470,12 @@ std::atomic<uint64_t> g_ranges_over_ceiling{0};    // skipped for being too larg
 std::atomic<uint64_t> g_sequential_ranges{0};   // rejected as part of the load sweep
 std::atomic<uint64_t> g_sequential_ranges_mb{0};
 
-// Last byte read for each file, to detect the sequential sweep. Guarded by g_ranges_mutex.
-std::unordered_map<uint32_t, uint64_t> g_last_ranges_end;
+// Guarded by g_ranges_mutex. Evictions may leave a conservative upper bound.
+struct RangeFileStats {
+  uint64_t last_end = 0;
+  uint64_t largest_stored = 0;
+};
+std::unordered_map<uint32_t, RangeFileStats> g_range_files;
 
 int64_t FloorBytes() {
   const int64_t old_mb = REXCVAR_GET(masseffect_io_ranges_min_mb);
@@ -513,9 +518,9 @@ constexpr uint64_t kMinSweep = uint64_t(4) << 20;
 
 bool IsSweepAndNote(uint32_t id, uint64_t displacement, uint32_t request) {
   // Call with g_ranges_mutex held.
-  auto it = g_last_ranges_end.find(id);
-  const bool followed = it != g_last_ranges_end.end() && it->second == displacement;
-  g_last_ranges_end[id] = displacement + request;
+  auto [it, inserted] = g_range_files.try_emplace(id);
+  const bool followed = !inserted && it->second.last_end == displacement;
+  it->second.last_end = displacement + request;
   return followed && request >= kMinSweep;
 }
 
@@ -535,10 +540,22 @@ struct RangeHit {
   std::shared_ptr<const std::vector<uint8_t>> data;
   size_t offset = 0;
   bool subread = false;
+  std::shared_ptr<const std::vector<uint8_t>> tail{};
+  size_t tail_offset = 0;
+
+  size_t CopyTo(uint8_t* dest, size_t length) const {
+    const size_t first = std::min(data->size() - offset, length);
+    std::memcpy(dest, data->data() + offset, first);
+    if (!tail)
+      return first;
+    const size_t rest = std::min(length - first, tail->size() - tail_offset);
+    std::memcpy(dest + first, tail->data() + tail_offset, rest);
+    return first + rest;
+  }
 };
 
 RangeHit SearchRange(uint32_t id, uint64_t displacement, uint32_t request, bool eligible,
-                     bool allow_subreads) {
+                     bool allow_subreads, uint32_t minimum = 0) {
   std::lock_guard lock(g_ranges_mutex);
   const auto exact = RangePosition(id, displacement, request);
   if (eligible && exact != g_ranges.end() && RangeMatches(*exact, id, displacement, request)) {
@@ -546,13 +563,59 @@ RangeHit SearchRange(uint32_t id, uint64_t displacement, uint32_t request, bool 
     return {exact->data};
   }
   if (allow_subreads) {
-    auto it = RangePosition(id, displacement, UINT32_MAX);
+    const auto file = g_range_files.find(id);
+    if (file == g_range_files.end())
+      return {};
+    // The caller may accept a shorter read-ahead if the complete guest
+    // request is cached. Keep the original exact key for partial EOF hits.
+    if (minimum && minimum < request)
+      request = minimum;
+    // A BSA read or a shifted music window may span adjacent or overlapping
+    // blocks. Look past shorter keys at the same offset. Never bridge a gap,
+    // a short EOF block or another file. Bound the work under the cache lock.
+    auto next = exact;
+    while (next != g_ranges.end() && next->id == id && next->displacement == displacement)
+      ++next;
+    if (next != g_ranges.begin() && next != g_ranges.end() && next->id == id &&
+        next->displacement - displacement < request) {
+      auto head = next;
+      for (unsigned h = 0; h < 4 && head != g_ranges.begin(); ++h) {
+        --head;
+        if (head->id != id)
+          break;
+        const uint64_t skip = displacement - head->displacement;
+        if (skip >= head->data->size())
+          continue;
+        const size_t available = head->data->size() - size_t(skip);
+        if (available >= request) {
+          head->usage = ++g_ranges_usage;
+          return {head->data, size_t(skip), true};
+        }
+        auto tail = next;
+        for (unsigned k = 0; k < 4 && tail != g_ranges.end() && tail->id == id; ++k, ++tail) {
+          const uint64_t delta = tail->displacement - displacement;
+          if (delta > available)
+            break;
+          if (request - delta > tail->data->size())
+            continue;
+          head->usage = ++g_ranges_usage;
+          tail->usage = ++g_ranges_usage;
+          return {head->data, size_t(skip), true, tail->data, available - size_t(delta)};
+        }
+      }
+    }
+    if (request > file->second.largest_stored)
+      return {};
+    const uint64_t max_offset = file->second.largest_stored - request;
+    // The lower bound already points past smaller requests at this offset.
+    // Include longer entries that start here before walking backwards.
+    auto it = next;
     while (it != g_ranges.begin()) {
       auto& entry = *--it;
       if (entry.id != id)
         break;
       const uint64_t offset = displacement - entry.displacement;
-      if (offset >= g_ranges_bytes)
+      if (offset > max_offset)
         break;
       // A read at EOF may have returned fewer bytes than its requested size.
       // Only reuse a subrange when all bytes are present.
@@ -633,6 +696,10 @@ void SaveRange(uint32_t id, uint64_t displacement, uint32_t request, const uint8
     return;  // Another thread disabled the cache or inserted this range while we allocated.
   }
   g_ranges.insert(position, RangeEntry{id, displacement, request, std::move(copy), ++g_ranges_usage});
+  // IsSweepAndNote created this record before allocation. Only real bytes
+  // count, including the short last XMA window.
+  auto& largest = g_range_files.at(id).largest_stored;
+  largest = std::max<uint64_t>(largest, bytes);
   g_ranges_bytes += bytes;
   g_ranges_stored += bytes;  // sasrt-nx (2026-11-09 night)
 
@@ -679,6 +746,7 @@ StatsRanges ReadStatsRanges() {
   StatsRanges e;
   e.hits = g_ranges_hits.load(std::memory_order_relaxed);
   e.subreads = g_ranges_subreads.load(std::memory_order_relaxed);
+  e.pair_hits = g_ranges_pair_hits.load(std::memory_order_relaxed);
   e.failures = g_ranges_failures.load(std::memory_order_relaxed);
   e.bytes_ram = g_ranges_bytes_ram.load(std::memory_order_relaxed);
   e.bytes_disk = g_ranges_bytes_disk.load(std::memory_order_relaxed);
@@ -844,7 +912,6 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
   }
 
   size_t read = 0;
-  ++filled_window_;
   const bool share = share_xma_window_ && window_size_ < UINT32_MAX && EligibleRange(window_size_);
   const size_t file_size = share ? entry()->size() : 0;
   // Only accept a short window as EOF when it reaches the known end of the
@@ -855,15 +922,22 @@ bool HostPathFile::FillWindow(size_t byte_offset, size_t request, std::span<uint
   const size_t response_size = std::min(request, window_request);
   // Music restarts at the same offsets across opens. Keep the cheap per-handle
   // window hits and consult the shared cache only when replacing the window.
-  const auto cached = share ? SearchRange(cache_id_, byte_offset, uint32_t(window_size_), true, false)
+  const bool subreads = share && REXCVAR_GET(fnv_io_range_subreads);
+  const auto cached = share ? SearchRange(cache_id_, byte_offset, uint32_t(window_size_), true,
+                                          subreads, uint32_t(response_size))
                             : RangeHit{};
-  const bool reused = cached.data && cached.data->size() >= response_size;
+  const bool reused = cached.data &&
+                      (cached.tail || cached.data->size() - cached.offset >= response_size);
   if (reused) {
-    read = cached.data->size();
-    std::memcpy(window_.data(), cached.data->data(), read);
+    read = cached.CopyTo(window_.data(), window_request);
+    if (cached.subread)
+      g_ranges_subreads.fetch_add(1, std::memory_order_relaxed);
+    if (cached.tail)
+      g_ranges_pair_hits.fetch_add(1, std::memory_order_relaxed);
     g_ranges_hits.fetch_add(1, std::memory_order_relaxed);
     g_ranges_bytes_ram.fetch_add(read, std::memory_order_relaxed);
   } else {
+    ++filled_window_;  // Only actual disk fills count against the sequential-read heuristic.
     g_filled.fetch_add(1, std::memory_order_relaxed);
   }
   if (!reused && !file_handle_->Read(byte_offset, window_.data(), window_request, &read)) {
@@ -1030,14 +1104,15 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
   if (eligible_range || allow_subreads) {
     const auto hit = SearchRange(cache_id_, byte_offset, uint32_t(request), eligible_range, allow_subreads);
     if (hit.data) {
-      const size_t n = std::min(hit.data->size() - hit.offset, request);
-      std::memcpy(buffer.data(), hit.data->data() + hit.offset, n);
+      const size_t n = hit.CopyTo(buffer.data(), request);
+      if (hit.tail)
+        g_ranges_pair_hits.fetch_add(1, std::memory_order_relaxed);
       *out_bytes_read = n;
       g_ranges_hits.fetch_add(1, std::memory_order_relaxed);
       if (hit.subread)
         g_ranges_subreads.fetch_add(1, std::memory_order_relaxed);
       g_ranges_bytes_ram.fetch_add(n, std::memory_order_relaxed);
-      TraceFNVRead(trace_path_, byte_offset, request, n, hit.subread ? "range-subread" : "range-exact");
+      TraceFNVRead(trace_path_, byte_offset, request, n, hit.tail ? "range-pair" : hit.subread ? "range-subread" : "range-exact");
       return X_STATUS_SUCCESS;
     }
   }

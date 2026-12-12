@@ -333,11 +333,11 @@ void MaybeSummaryIo(uint64_t now_us) {
   const uint64_t ranges_total = ranges.hits + ranges.failures;
   REXKRNL_INFO(
       "[io] range-cache: {} hits / {} misses ({:.0f} %), {:.1f} MB from RAM against {:.1f} MB "
-      "from the SD; {} subrange hits; {} live entries ({:.1f} MB of {} cap), {} evictions; not inserted: {} below the "
+      "from the SD; {} subrange hits ({} pairs); {} live entries ({:.1f} MB of {} cap), {} evictions; not inserted: {} below the "
       "floor of {} KB, {} above the ceiling, {} from the load sweep ({:.1f} MB){}",
       ranges.hits, ranges.failures,
       ranges_total ? 100.0 * double(ranges.hits) / double(ranges_total) : 0.0,
-      ranges.bytes_ram / (1024.0 * 1024.0), ranges.bytes_disk / (1024.0 * 1024.0), ranges.subreads, ranges.inputs,
+      ranges.bytes_ram / (1024.0 * 1024.0), ranges.bytes_disk / (1024.0 * 1024.0), ranges.subreads, ranges.pair_hits, ranges.inputs,
       ranges.bytes_live / (1024.0 * 1024.0), ranges.cap_mb, ranges.cap_drops, ranges.low_floor,
       ranges.floor_kb, ranges.over_ceiling, ranges.sequential,
       ranges.sequential_bytes / (1024.0 * 1024.0), ranges.no_memory ? " [OFF: out of memory]" : "");

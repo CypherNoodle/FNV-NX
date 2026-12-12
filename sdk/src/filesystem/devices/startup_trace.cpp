@@ -942,7 +942,10 @@ void OnMount(HostPathDevice* device) {
 
 uint32_t OnOpen(HostPathDevice* device, const std::string& path) {
   State& g = G();
-  if (!g.active.load(std::memory_order_relaxed) || device != g.device) {
+  // An opens-only plan is served by TakePreopened. There are no byte
+  // ranges to tag or check under the mutex on every guest audio read.
+  if (!g.active.load(std::memory_order_acquire) || device != g.device ||
+      (g.preloading && (g.ranges.empty() || g.preload_done.load(std::memory_order_relaxed)))) {
     return 0;
   }
   std::lock_guard lock(g.mu);
@@ -965,7 +968,8 @@ uint32_t OnOpen(HostPathDevice* device, const std::string& path) {
 
 bool OnRead(uint32_t tag, uint64_t offset, std::span<uint8_t> buffer, size_t* out_bytes_read) {
   State& g = G();
-  if (!tag || !g.active.load(std::memory_order_relaxed)) {
+  if (!tag || !g.active.load(std::memory_order_relaxed) ||
+      g.preload_done.load(std::memory_order_relaxed)) {
     return false;
   }
   const uint32_t length = uint32_t(buffer.size());
@@ -1072,7 +1076,8 @@ void ReportVerify(uint32_t tag, uint64_t offset, size_t length, bool equal) {
 
 std::unique_ptr<FileHandle> TakePreopened(HostPathDevice* device, const std::string& path) {
   State& g = G();
-  if (!g.active.load(std::memory_order_relaxed) || !g.preloading || device != g.device) {
+  if (!g.active.load(std::memory_order_acquire) || !g.preloading || device != g.device ||
+      g.preload_done.load(std::memory_order_relaxed)) {
     return nullptr;
   }
   std::lock_guard lock(g.mu);

@@ -58,6 +58,7 @@ StatsWindow ReadStatsWindow();
 struct StatsRanges {
   uint64_t hits = 0;
   uint64_t subreads = 0;
+  uint64_t pair_hits = 0;
   uint64_t failures = 0;
   uint64_t bytes_ram = 0;
   uint64_t bytes_disk = 0;
