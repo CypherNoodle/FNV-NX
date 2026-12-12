@@ -42,10 +42,10 @@ EdgeOutput main(SmaaPSInput input)
     const float Lright = dot(SMAASamplePoint(SmaaTexture(g_Push.textureIndex), offset[1].xy).rgb, weights);
     const float Lbottom = dot(SMAASamplePoint(SmaaTexture(g_Push.textureIndex), offset[1].zw).rgb, weights);
     delta.zw = abs(L - float2(Lright, Lbottom));
-    const bool neighbour = dot(step(threshold, delta.zw), float2(1.0, 1.0)) != 0.0;
+    const bool neighbour = any(delta.zw >= threshold);
 
     [branch]
-    if (dot(edges, float2(1.0, 1.0)) != 0.0)
+    if (any(delta.xy >= threshold))
     {
         float2 maxDelta = max(delta.xy, delta.zw);
         const float Lleftleft = dot(SMAASamplePoint(SmaaTexture(g_Push.textureIndex), offset[2].xy).rgb, weights);
@@ -55,7 +55,7 @@ EdgeOutput main(SmaaPSInput input)
         const float finalDelta = max(maxDelta.x, maxDelta.y);
         edges.xy *= step(finalDelta, SMAA_LOCAL_CONTRAST_ADAPTATION_FACTOR * delta.xy);
     }
-    const bool edge = dot(edges, float2(1.0, 1.0)) != 0.0;
+    const bool edge = any(edges != 0.0);
     output.edges = float4(edges, 0.0, 0.0);
     output.depth = edge ? 1.0 : (neighbour ? 0.5 : 0.0);
     return output;

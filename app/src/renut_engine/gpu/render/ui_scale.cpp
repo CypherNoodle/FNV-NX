@@ -14,6 +14,7 @@
 #include "renut_engine/gpu/render/ui_scale.h"
 
 #include <memory>
+#include <string>
 #include <unordered_map>
 
 #include <plume_render_interface.h>
@@ -340,8 +341,7 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
       return false;
   }
   static const uint32_t kLabel = gpu_profile::Label("UI upscale");
-  static const uint32_t kFsrLabel = gpu_profile::Label("FSR 1 scene upscale");
-  gpu_profile::Mark(s, filter == kFsr1Filter ? kFsrLabel : kLabel);
+  gpu_profile::Mark(s, kLabel);
   plume::RenderCommandList *cmd = s.command_list;
   // One barrier for both (plume's deko3d back end merges a call's transitions). The UI target is not cleared: the pass
   // writes every pixel, without blending and with the whole write mask (a partial one would read the target back).
@@ -367,6 +367,14 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   push.sampler_index = kLinearClampSamplerSlot;
   push.param0 = float(width);
   push.param1 = float(height);
+  if (filter == kFsr1Filter) {
+    // FsrEasuCon for a full source viewport. Pack con0 once per pass.
+    // scale already holds the two reciprocals for con1..3.
+    push.translate[0] *= 1.0f / float(width);
+    push.translate[1] *= 1.0f / float(height);
+    push.param0 = 0.5f * push.translate[0] - 0.5f;
+    push.param1 = 0.5f * push.translate[1] - 0.5f;
+  }
   cmd->setGraphicsPipelineLayout(s.utility_layout.get());
   cmd->setGraphicsDescriptorSet(s.texture_set.get(), 0);
   cmd->setGraphicsDescriptorSet(s.sampler_set.get(), 1);
@@ -375,7 +383,16 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface) {
   cmd->setScissors(plume::RenderRect(0, 0, int32_t(width), int32_t(height)));
   cmd->setPipeline(pipeline);
   cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
+  const bool timeFsr = filter == kFsr1Filter && gpu_profile::Timed();
+  if (timeFsr) {
+    const auto label = gpu_profile::Label("FSR 1 EASU " + std::to_string(source_width) + "x" +
+        std::to_string(source_height) + " -> " + std::to_string(width) + "x" + std::to_string(height));
+    gpu_profile::Mark(s, label);
+    gpu_profile::CountDraw(s, label);
+  }
   cmd->drawInstanced(3, 1, 0, 0);
+  if (timeFsr)
+    gpu_profile::Mark(s, kLabel);
 
   ++ui->writes;  // banjo_renut_resolve_skip: the target changed
   // blur-nx (2026-11-18, the band at the top of the race at any internal height but the display's): the pass writes the

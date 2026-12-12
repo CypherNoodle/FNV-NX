@@ -13,8 +13,10 @@ float Encode7e3(float value)
     const float v = clamp(value, 0.0, 31.875);
     if (!(v >= 0.25))
         return floor(v * 512.0 + 0.5);
-    const float exponent = floor(log2(v));
-    return (exponent + 3.0) * 128.0 + floor((v / pow(2.0, exponent) - 1.0) * 128.0 + 0.5);
+    // Normal FP32 and 7e3 have the same leading 1. Rebase the exponent
+    // (127 - 3), then round the 23-bit fraction to 7 bits. A carry into
+    // the exponent is intentional. The clamp above bounds the result to 1023.
+    return float(((asuint(v) - (124u << 23)) + 0x8000u) >> 16);
 }
 
 float4 main(float4 position : SV_Position) : SV_Target0

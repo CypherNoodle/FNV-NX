@@ -2792,9 +2792,8 @@ uint32_t SamplerSlotUncached(const TextureFetch &fetch, RenderScale lod_scale);
 } // namespace
 
 uint32_t SamplerSlotLocked(const TextureFetch &fetch, RenderScale lod_scale) {
-  // Every draw asks for each of its textures: remember the answer by the
-  // fetch constant words the sampler state comes from (clamps in 0, filters,
-  // anisotropy and LOD bias in 3, mip range in 4, border color in 5).
+  // Only key fields consumed by SamplerSlotUncached (texture_layout.h).
+  // Different materials can share a sampler across pitch, swizzle and mip pages.
   struct Memo {
     bool valid = false;
     u32 words[4] = {};
@@ -2807,11 +2806,15 @@ uint32_t SamplerSlotLocked(const TextureFetch &fetch, RenderScale lod_scale) {
   };
   static Memo memo[256];
   const uint32_t min_anisotropy = MinAnisotropy();
-  const u32 words[4] = {fetch.dword[0], fetch.dword[3], fetch.dword[4], fetch.dword[5]};
+  const u32 words[4] = {
+      (fetch.dword[0] >> 10) & 0x1FFu,  // address U/V/W
+      (fetch.dword[3] >> 19) & 0x1FFu,  // mag/min/mip filters and anisotropy
+      fetch.dword[4] & 0x003FF3FCu,     // mip limits [2..9], signed bias [12..21]
+      fetch.dword[5] & 3u};              // border color
   // sasrt-nx (2026-11-11, port 75; its formats batch, row 38)
   const bool f32_point = banjo::renut_gpu::Float32PointFilterOn() && IsFloat32TextureFormat(fetch.Format());
   Memo &entry = memo[(words[0] * 0x9E3779B1u ^ words[1] * 0x85EBCA6Bu ^ words[2] * 0xC2B2AE35u ^
-                      words[3] ^ lod_scale.code * 0x27D4EB2Fu ^ (f32_point ? 0x5BD1E995u : 0u)) >> 24];
+                      words[3] * 0x165667B1u ^ lod_scale.code * 0x27D4EB2Fu ^ (f32_point ? 0x5BD1E995u : 0u)) >> 24];
   if (entry.valid && entry.lod_scale == lod_scale && entry.min_anisotropy == min_anisotropy &&
       entry.f32_point == f32_point && std::memcmp(entry.words, words, sizeof(words)) == 0)
     return entry.slot;

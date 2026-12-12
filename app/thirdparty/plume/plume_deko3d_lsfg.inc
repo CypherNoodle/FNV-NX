@@ -5,7 +5,9 @@
 #include <lsfg/backend/schedule.hpp>
 #include <lsfg/common/dksh.hpp>
 #include <lsfg/common/prepare.hpp>
+#include <lsfg/common/shader_set.hpp>
 #include <lsfg/common/version.hpp>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <utility>
@@ -73,6 +75,7 @@ public:
   std::vector<DkShader> shaders;
   std::vector<Image> images;
   std::vector<uint8_t> hazards;
+  std::vector<bool> presentationOnly;
   unsigned frame = 0, warmup = 0, generated = UINT32_MAX;
   uint32_t width = 0, height = 0;
 
@@ -213,6 +216,10 @@ public:
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
     std::fill(hazards.begin(), hazards.end(), 0);
     for (unsigned dispatch = 0; dispatch < cache.graph.dispatches.size(); ++dispatch) {
+      // During warmup only the real frame is presented. Keep the passes
+      // that build temporal history, but omit writes to presentation images.
+      if (!ready && presentationOnly[dispatch])
+        continue;
       backend::DispatchBinding binding;
       if (!lsfg::succeeded(backend::bind(cache, plan, descriptors, dispatch, frame, binding))) {
         failed = true;
@@ -288,7 +295,25 @@ public:
     }
     if (!lsfg::succeeded(graph::build(config, cache.graph))) return false;
     lsfg::cache::describe(cache.header, cache.graph);
-    return lsfg::succeeded(backend::schedule(cache.graph, schedule)) && schedule.cycle != 0 && load_shaders();
+    if (!lsfg::succeeded(backend::schedule(cache.graph, schedule)) || !schedule.cycle)
+      return false;
+    // The validated graph forbids sampling generated images. Confirm that the
+    // generate shader writes only those outputs in every frame variant.
+    const auto slots = lsfg::shaders::chain_slots();
+    presentationOnly.clear();
+    for (const auto &dispatch : cache.graph.dispatches) {
+      bool outputOnly = slots[dispatch.slot].name == "generate";
+      for (unsigned v = 0; outputOnly && v < dispatch.variant_count; ++v) {
+        const auto &variant = cache.graph.variants[dispatch.variant_first + v];
+        outputOnly = variant.storage_count == 1 &&
+            cache.graph.images[cache.graph.bindings[variant.binding_first + variant.texture_count]].role ==
+                static_cast<uint8_t>(graph::ImageRole::generated);
+      }
+      presentationOnly.push_back(outputOnly);
+    }
+    deko3dLog("LSFG: warmup omits %u presentation-only pass(es) per frame",
+             unsigned(std::count(presentationOnly.begin(), presentationOnly.end(), true)));
+    return load_shaders();
   }
 
   bool canInterpolate() {

@@ -197,6 +197,7 @@ struct VideoState {
   uint32_t last_front_buffer = 0;
   // Depth resolves (draw.cpp): [0] single-sampled source, [1] multisampled.
   std::unique_ptr<plume::RenderShader> depth_resolve_ps[2];
+  std::unique_ptr<plume::RenderShader> resolve_unit_ps;
   std::unique_ptr<plume::RenderShader> resolve_copy_ps;  // banjo-nx (2026-10-18): DrawResolveCopy
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> resolve_copy_pipelines;  // by format
   // halo3-nx (2026-11-03): SyncColorViewLocked's, by the target's format.
