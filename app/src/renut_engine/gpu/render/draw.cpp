@@ -354,6 +354,9 @@ REXCVAR_DEFINE_BOOL(banjo_deko3d_sample_mask, false, "Banjo/Enhancements",
                     "deko3d: the game's MSAA sample mask (PA_SC_AA_MASK) for each draw on a multisampled target (fnxf_xiii: "
                     "per-sample depth restores drew every sample). false: every sample written, as before")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_BOOL(fnv_pipeline_four_way, true, "FNV/Graphics",
+                    "Keep four render states per hash and probe up to four fast pipeline entries.")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(fnv_fast_target_recheck, true, "FNV/Graphics",
                     "Check repeated target writes against the previous surface descriptors before leaving Fast Draw.")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -10974,7 +10977,15 @@ struct RenderStateIdEntry {
   u32 targets[8];  // MakeKey's inputs from the targets: count, formats, depth format, samples, depth words
   uint64_t id;
 };
-RenderStateIdEntry g_rs_ids[256];
+// Retain the primary bank's locality. A lost ID also invalidates otherwise
+// reusable downstream pipeline keys, even when the shader pair is unchanged.
+inline bool FnvFourWay() {
+  static const bool enabled = REXCVAR_GET(fnv_pipeline_four_way);
+  return enabled;
+}
+RenderStateIdEntry g_rs_ids[4][256];
+uint8_t g_rs_victim[256] = {};
+uint64_t g_fnv_rs_secondary = 0, g_fnv_pipeline_secondary = 0;
 uint64_t g_rs_next_id = 1;
 uint64_t g_rs_id_hits = 0, g_rs_id_new = 0;  // the 10 s line's
 uint64_t RenderStateIdLocked(const u32 rs[20], const Targets &t) {
@@ -11013,11 +11024,25 @@ uint64_t RenderStateIdLocked(const u32 rs[20], const Targets &t) {
       h = (h ^ sig[i]) * 0xC4CEB9FE1A85EC53ull;
     slot = u32(h >> 56);
   }
-  RenderStateIdEntry &e = g_rs_ids[slot];
-  if (e.id && SameBytes<sizeof(e.rs)>(e.rs, rs) && SameBytes<sizeof(sig)>(e.targets, sig)) {
-    ++g_rs_id_hits;
-    return e.id;
+  const u32 ways = FnvFourWay() ? 4u : 1u;
+  u32 victim = g_rs_victim[slot] & (ways - 1);
+  for (u32 i = 0; i < ways; ++i) {
+    const auto &candidate = g_rs_ids[i][slot];
+    if (!candidate.id) {
+      victim = i;
+      break;
+    }
+    if (SameBytes<sizeof(candidate.rs)>(candidate.rs, rs) &&
+        SameBytes<sizeof(sig)>(candidate.targets, sig)) {
+      ++g_rs_id_hits;
+      g_fnv_rs_secondary += i != 0;
+      if (victim == i)
+        g_rs_victim[slot] = uint8_t((i + 1) & (ways - 1));
+      return candidate.id;
+    }
   }
+  RenderStateIdEntry &e = g_rs_ids[victim][slot];
+  g_rs_victim[slot] = uint8_t((victim + 1) & (ways - 1));
   ++g_rs_id_new;
   std::memcpy(e.rs, rs, sizeof(e.rs));
   std::memcpy(e.targets, sig, sizeof(sig));
@@ -11105,7 +11130,7 @@ struct FastPipeline {
   u32 misc = 0;
   bool blend_used = true;  // banjo-nx (2026-10-27): BlendConstantUsed(key)
   bool provisional = true;  // banjo-nx (2026-10-28): the answer holds only for its prebuild epoch (LastPipelineProvisional)
-  uint8_t stamp = 0;  // blur-nx (2026-11-18, #16): g_fast_pipeline_stamp at its last use (the older way is replaced)
+  uint16_t stamp = 0;  // blur-nx (2026-11-18, #16): g_fast_pipeline_stamp at its last use (the older way is replaced)
   KeyHot hot;
   PipelineKey key{};
 };
@@ -11138,7 +11163,7 @@ inline u32 DrawKindOf(const Targets &t, const ShaderRecord *ps) {
   return ps ? 2u : (t.color_count == 0 && t.depth ? 0u : 1u);
 }
 uint64_t g_fast_pipeline_generation = 1;  // raised by InvalidateFastDrawLocked
-uint8_t g_fast_pipeline_stamp = 0;  // blur-nx (2026-11-18, #16): one more at each use of an entry
+uint16_t g_fast_pipeline_stamp = 0;  // blur-nx (2026-11-18, #16): one more at each use of an entry
 uint64_t g_fast_record_drops = 0;  // banjo-nx (2026-10-28): InvalidateFastDrawForRecordLocked's calls
 uint64_t g_fast_pipeline_hits = 0, g_fast_pipeline_misses = 0;  // the 10 s line's
 // banjo-nx (2026-10-28, per-draw night): the misses by what the slot held: [0] nothing, [1] another pipeline's answer
@@ -12448,14 +12473,25 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     FastPipeline *cp = &g_fast_pipelines[fp_index];
     bool hit = answers(*cp);
     if (!hit && ::renut::gpu::host_batch::On(::renut::gpu::host_batch::kPipelineTwoWay)) {
-      FastPipeline &other = g_fast_pipelines[fp_index ^ 1u];
-      if (answers(other)) {
-        cp = &other;
-        hit = true;
-      } else if (!same_inputs(*cp) &&
-                 (same_inputs(other) || !other.pipeline ||
-                  (cp->pipeline && uint8_t(g_fast_pipeline_stamp - other.stamp) > uint8_t(g_fast_pipeline_stamp - cp->stamp)))) {
-        cp = &other;
+      // Keep the 4096-entry budget. On a miss, prefer the same inputs
+      // (stale generation/prebuild), then unused slots, then the oldest.
+      const u32 ways = FnvFourWay() ? 4u : 2u;
+      bool matched = same_inputs(*cp);
+      for (u32 way = 1; way < ways; ++way) {
+        FastPipeline &other = g_fast_pipelines[fp_index ^ way];
+        if (answers(other)) {
+          cp = &other;
+          hit = true;
+          g_fnv_pipeline_secondary += way >= 2;
+          break;
+        }
+        if (matched)
+          continue;
+        matched = same_inputs(other);
+        if (matched || !other.pipeline ||
+            (cp->pipeline && uint16_t(g_fast_pipeline_stamp - other.stamp) >
+                                 uint16_t(g_fast_pipeline_stamp - cp->stamp)))
+          cp = &other;
       }
     }
     FastPipeline &c = *cp;
@@ -13100,6 +13136,10 @@ std::string FastDrawReport() {
                                 g_fast_pipeline_hits, g_fast_pipeline_misses, g_fast_pipeline_miss_why[0],
                                 g_fast_pipeline_miss_why[1], g_fast_pipeline_miss_why[2], g_fast_pipeline_miss_why[3],
                                 g_rs_id_hits, g_rs_id_new);
+  if (FnvFourWay())
+    out += fmt::format(" FNV cache secondary state hits {}, pipeline ways 3-4 hits {},",
+                       g_fnv_rs_secondary, g_fnv_pipeline_secondary);
+  g_fnv_rs_secondary = g_fnv_pipeline_secondary = 0;
   g_fast_pipeline_hits = g_fast_pipeline_misses = 0;
   std::fill(std::begin(g_fast_pipeline_miss_why), std::end(g_fast_pipeline_miss_why), 0);
 #if defined(PLUME_DEKO3D)  // banjo-nx (2026-10-29): the pushes are deko3d's (the PC build)
@@ -17370,6 +17410,28 @@ void SyncColorViewLocked(HostSurface *surface, u32 source_va, u32 dest_texture_v
     // two different tile widths at the same base and pitch (0D -> 15).
     static uint32_t logged = 0, logged_f16 = 0;
     const u32 from = latest->format_word & 0x3F, to = surface->format_word & 0x3F;
+    // FNV reuses an EDRAM base for RGBA16F (64 bpp) and R32F (32 bpp).
+    // A later bind is not a later write. A numeric cast or copying the red
+    // channel would also lose the original tile addressing and bit layout.
+    if (from == 0x20 && to == 0x24) {
+      static uint32_t stale = 0, pending = 0;
+      if (!latest->write_seq || latest->write_seq <= surface->write_seq) {
+        if (LogLimited(stale, 2))
+          RGPU_INFO("[fnv edram] 20->24 kept R32F, alias/resolve writes {}/{}",
+                    latest->write_seq, surface->write_seq);
+        return;
+      }
+      if (LogLimited(pending, 8)) {
+        RGPU_WARN("[fnv edram] 20->24 newer RGBA16F, no reinterpretation; frame {} VA {:08X}/{:08X} "
+                  "dst {:08X} size {}x{}/{}x{} info {:08X}/{:08X} color {:08X}/{:08X} "
+                  "writes {}/{} draws {}/{} flags {:X}",
+                  TextureFrameLocked(), latest->guest_va, source_va, dest_texture_va,
+                  latest->width, latest->height, surface->width, surface->height,
+                  latest->info_word, surface->info_word, latest->color_info_word, surface->color_info_word,
+                  latest->write_seq, surface->write_seq, latest->blur_draw_seq, surface->blur_draw_seq, flags);
+      }
+      return;
+    }
     if (from == 0x0D && to == 0x15) {
       if (LogLimited(logged_f16, 8)) {
         const ClearRect rect = source_rect ? *source_rect : ClearRect{0, 0, int32_t(surface->width),
