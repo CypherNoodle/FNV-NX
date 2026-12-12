@@ -36,8 +36,10 @@ For a fresh installation use the [web installer](https://cyphernoodle.github.io/
 
 - Streaming can still cause frame-time spikes. Sustained 30 FPS on stock hardware is not guaranteed.
 - Victor's monitor can appear blank in some sessions. Italian media support remains experimental.
-- Switch retest pending for the new target checks and overlapping reads. Check faces, grass, VATS, the HUD, controller transitions, audio and DLC interiors.
-- The previous test package applied BOLT to `memcpy`, `sub_82D3C7A8` and `sub_82683E90`. Verify the final build log before reporting coverage. The existing GCC profile predates some renderer changes.
+- Switch testing of RC1 confirmed that VATS, hair and the HUD looked correct. Controller transitions, audio and DLC interiors still need explicit confirmation.
+- In the control run with target rechecks disabled, the renderer logged an unsupported EDRAM view pair (0x20 to 0x24). No visual defect was reported. A newer binding alone does not establish which surface contains the last write.
+- RC1 used Fast Draw for 75.59% of draws versus 4.75% in the control run. Pipeline cache conflicts increased. The routes differed, so these results do not establish an FPS gain.
+- RC1 applied BOLT to `memcpy`, `sub_82D3C7A8` and `sub_82683E90`. Verify the final build log before reporting coverage. The existing GCC profile predates some renderer changes.
 
 ## Credits
 
