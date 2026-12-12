@@ -163,7 +163,7 @@ void InputSystem::RefreshDevices() {
     enumerated.clear();
     driver->EnumerateDevices(enumerated);
     for (auto& info : enumerated) {
-      seen.push_back(info);
+      seen.push_back(std::move(info));
       owners.push_back(driver.get());
     }
   }
@@ -171,6 +171,19 @@ void InputSystem::RefreshDevices() {
   // Carry forward ordinals already handed out, so a device keeps its guest user
   // when another pad is unplugged.
   bool changed = seen.size() != devices_.size();
+#if REX_PLATFORM_SWITCH
+  // Polling above still runs. Skip sorting and rebuilding an unchanged list.
+  if (!changed) {
+    size_t i = 0;
+    for (; i < seen.size(); ++i) {
+      const auto& a = seen[i];
+      const auto& b = devices_[i];
+      if (a.id != b.id || owners[i] != device_owners_[i] || a.synthetic != b.synthetic ||
+          a.name != b.name || a.guid != b.guid) break;
+    }
+    if (i == seen.size()) return;
+  }
+#endif
   std::vector<bool> fresh(seen.size(), false);
   for (size_t i = 0; i < seen.size(); i++) {
     auto existing = std::find_if(devices_.begin(), devices_.end(),
@@ -234,7 +247,7 @@ void InputSystem::RefreshDevices() {
   devices_.clear();
   device_owners_.clear();
   for (size_t i : order) {
-    devices_.push_back(seen[i]);
+    devices_.push_back(std::move(seen[i]));
     device_owners_.push_back(owners[i]);
   }
 
@@ -539,6 +552,18 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
     }
   }
 
+#if REX_PLATFORM_SWITCH
+  // Independent packet counters cannot be compared across controllers. A
+  // freshly connected Pro Controller can start thousands of packets behind.
+  if (user_index == 0) {
+    if (any && (!p1_connected_ || std::memcmp(&last_p1_pad_, &merged.gamepad, sizeof(last_p1_pad_)))) {
+      last_p1_pad_ = merged.gamepad;
+      ++p1_packet_;
+    }
+    p1_connected_ = any;
+    merged.packet_number = p1_packet_;
+  }
+#endif
   if (!any) {
     return X_ERROR_DEVICE_NOT_CONNECTED;
   }
@@ -689,6 +714,13 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
   // NOP driver (primary in tool mode, fallback otherwise)
   uint8_t nop_index = tool_mode ? 0 : 1;
   input->AddDriver(std::make_unique<nop::NopInputDriver>(nullptr, nop_index));
+#if REX_PLATFORM_SWITCH
+  // Single-player routing as in YottaImoto's F3NX. Keep physical IDs for HID.
+  if (!tool_mode) {
+    input->SetDeviceAssignment(std::make_unique<SharedAssignment>());
+    return input;
+  }
+#endif
   input->SetDeviceAssignment(std::make_unique<SlotAssignment>());
   return input;
 }

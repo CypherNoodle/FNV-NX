@@ -66,6 +66,8 @@ def write_profiles(game):
         'input_xbox_layout = false\n'
         '# Game menu shortcut. Thanks to Blur (blur-nx).\n'
         'input_menu_combo = "A+B+X+Y+L+R"\n'
+        'fnv_right_stick_sensitivity = 100  # 50-150%. Try 75 for finer aim.\n'
+        'fnv_rumble_strength = 100  # 0-100%. Requires vibration enabled.\n'
         '# FPS limit: "30", "60", or "Off". Restart after editing this file.\n'
         'frame_cap = "Off"\n'
         'fnv_gamma = 1.0  # Lower is brighter, higher is darker (0.5 to 2.0).\n'

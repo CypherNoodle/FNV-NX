@@ -32,9 +32,7 @@ bool SetGameMenuCombo(const std::string& text);
 // banjo-nx (2026-10-21): ported from sa2-nx's driver (per-player maps, Xbox layout, controller applet).
 // One slot per controller the system reports: slot 0 is the handheld (Joy-Cons attached to the console), slots 1-4
 // are players No1-No4 (Pro Controllers, Joy-Con pairs, single Joy-Cons held sideways). Each connected slot is a device;
-// the input system gives devices guest users in connection order, so the handheld and a Pro Controller are players 1
-// and 2. (Before 2026-10-07 the handheld and No1 shared slot 0: a second controller connected in handheld mode
-// became No1 and also drove player 1.)
+// FNV routes them to the same guest player through SharedAssignment.
 class SwitchInputDriver final : public InputDriver {
  public:
   static constexpr size_t kSlotCount = 5;   // the handheld and No1-No4

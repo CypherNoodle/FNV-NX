@@ -15,6 +15,7 @@
 #include <mutex>
 #include <vector>
 
+#include <rex/platform.h>
 #include <rex/input/device_assignment.h>
 #include <rex/input/input.h>
 #include <rex/input/input_driver.h>
@@ -62,6 +63,12 @@ class InputSystem : public system::IInputSystem {
 
   std::unique_ptr<DeviceAssignment> assignment_;
   ActiveDeviceTracker active_devices_;
+#if REX_PLATFORM_SWITCH
+  // FNV has one logical controller. Protected by devices_mutex_.
+  X_INPUT_GAMEPAD last_p1_pad_{};
+  uint32_t p1_packet_ = 0;
+  bool p1_connected_ = false;
+#endif
 
   // Ordered by ordinal. Ordinals are never recycled, so unplugging pad one
   // does not renumber pad two.

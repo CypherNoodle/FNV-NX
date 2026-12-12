@@ -12,6 +12,7 @@
 #include <array>
 #include <bit>
 #include <cctype>
+#include <charconv>
 #include <cmath>  // port 195: input_stick_deadzone
 #include <chrono>  // sasrt-nx (2026-11-03, input_switch_disconnect_grace_ms; port 52)
 #include <cstdio>
@@ -108,8 +109,47 @@ REXCVAR_DEFINE_INT32(input_stick_deadzone, 0, "Input",
                      "The Switch's controllers: an extra stick dead zone in percent of full tilt (0 = none, the "
                      "game's own only; 10 or 20 for drifting sticks). Radial, rescaled so full tilt stays full")
     .range(0, 50);
+// The menu can change the response on the UI thread while guest threads poll HID.
+static std::atomic<int> g_fnv_right_stick_sensitivity{100};
+static const rex::cvar::FlagRegistrar kFnvRightStickSensitivity({
+    .name = "fnv_right_stick_sensitivity",
+    .type = rex::cvar::FlagType::Int32,
+    .category = "FNV/Input",
+    .description = "Right stick response near center (50 to 150 percent). Full tilt keeps full speed.",
+    .setter = [](std::string_view text) {
+      int value = 0;
+      const auto end = text.data() + text.size();
+      const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+      if (ec != std::errc{} || ptr != end || value < 50 || value > 150)
+        return false;
+      g_fnv_right_stick_sensitivity.store(value, std::memory_order_relaxed);
+      return true;
+    },
+    .getter = [] { return std::to_string(g_fnv_right_stick_sensitivity.load(std::memory_order_relaxed)); },
+    .default_value = "100",
+});
+
+static std::atomic<int> g_fnv_rumble_strength{100};
+static const rex::cvar::FlagRegistrar kFnvRumbleStrength({
+    .name = "fnv_rumble_strength",
+    .type = rex::cvar::FlagType::Int32,
+    .category = "FNV/Input",
+    .description = "Vibration amplitude in percent (0 to 100). Applies when input_rumble is enabled.",
+    .setter = [](std::string_view text) {
+      int value = 0;
+      const auto end = text.data() + text.size();
+      const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+      if (ec != std::errc{} || ptr != end || value < 0 || value > 100)
+        return false;
+      g_fnv_rumble_strength.store(value, std::memory_order_relaxed);
+      return true;
+    },
+    .getter = [] { return std::to_string(g_fnv_rumble_strength.load(std::memory_order_relaxed)); },
+    .default_value = "100",
+});
+
 REXCVAR_DEFINE_INT32(input_switch_disconnect_grace_ms, 1000, "Input",
-                     "A controller HID reports as not connected is kept, with its last state, for this long before "
+                     "A controller HID reports as not connected is kept, with neutral input, for this long before "
                      "the game is told it is gone (a Bluetooth hiccup or a layout change clears in well under a "
                      "second); a controller that connects meanwhile (the handheld's Joy-Cons taken off, a new pad) ends "
                      "it at once. 0: reported at once, as before");
@@ -787,8 +827,8 @@ void SwitchInputDriver::Poll(size_t index) {
   padUpdate(&slot.pad);
 
   const bool connected = padIsConnected(&slot.pad);
-  // sasrt-nx (2026-11-03, input_switch_disconnect_grace_ms; port 52): a pad reported absent stays connected, with its
-  // last state, until it has been absent for the grace time; a pad back within it was never gone to the game. The base
+  // sasrt-nx (2026-11-03, input_switch_disconnect_grace_ms; port 52): a pad reported absent stays connected, with
+  // neutral input in FNV, until the grace time expires. The base
   // keeps the handheld on a slot of its own (slot 0), so a pad connecting meanwhile ends the grace: the player moved to
   // it, and the game is not shown two pads for the grace time.
   if (!connected && slot.connected) {
@@ -802,6 +842,10 @@ void SwitchInputDriver::Poll(size_t index) {
     }
     const int64_t absent_ms = (now - slot.disconnected_since_ns) / 1000000;
     if (grace_ms > 0 && absent_ms < grace_ms && connection_counter_ == slot.disconnected_at_count) {
+      // Keep the connection during the grace period without holding a button
+      // or stick from the pad that just left the shared player.
+      slot.state.gamepad = {};
+      slot.state_changed = true;
       return;
     }
     REXLOG_INFO("SwitchInputDriver: pad {} absent for {} ms: reported disconnected{}", index, absent_ms,
@@ -911,6 +955,18 @@ void SwitchInputDriver::Poll(size_t index) {
   }
   gamepad.thumb_lx = ClampStickAxis(left.x);
   gamepad.thumb_ly = ClampStickAxis(left.y);
+  // Radial gain after the optional HID dead zone. At 100% pass through exactly.
+  // r' = r * (s + (1-s)*r^2) is monotone for s in [0.5, 1.5].
+  const int sensitivity = g_fnv_right_stick_sensitivity.load(std::memory_order_relaxed);
+  if (sensitivity != 100 && (right.x || right.y)) {
+    const double x = right.x, y = right.y;
+    const double r2 = (x * x + y * y) / (32767.0 * 32767.0);
+    if (r2 < 1.0) {
+      const double gain = 1.0 + (sensitivity - 100) * 0.01 * (1.0 - r2);
+      right.x = s32(std::round(x * gain));
+      right.y = s32(std::round(y * gain));
+    }
+  }
   gamepad.thumb_rx = ClampStickAxis(right.x);
   gamepad.thumb_ry = ClampStickAxis(right.y);
   /*
@@ -1123,15 +1179,13 @@ void SwitchInputDriver::OnDevicesAssigned(const std::vector<DeviceInfo>& devices
   for (size_t i = 0; i < kSlotCount; ++i) {
     auto& slot = slots_[i];
     if (!slot) continue;
-    uint32_t ordinal = 0;
     const DeviceInfo* assigned = nullptr;
     for (const DeviceInfo& device : devices)
-      if (device.id == slot->id) ordinal = device.ordinal, assigned = &device;
-    slot->ordinal = ordinal;
-    // banjo-nx (2026-10-21): which controller is which player, in the log (two-player checks).
+      if (device.id == slot->id) assigned = &device;
+    slot->ordinal = 0;  // FNV uses the same P1 bindings across dock transitions.
     if (assigned) {
-      REXLOG_INFO("controller: {} ({}) is player {}", assigned->name,
-                  i == 0 ? std::string("handheld") : "No" + std::to_string(i), ordinal + 1);
+      REXLOG_INFO("controller: {} ({}) shares player 1", assigned->name,
+                  i == 0 ? std::string("handheld") : "No" + std::to_string(i));
     }
   }
 }
@@ -1249,8 +1303,14 @@ X_RESULT SwitchInputDriver::SetDeviceVibration(DeviceId id, X_INPUT_VIBRATION* v
   }
 
   // See the vibration_sent comment in Slot: same value as the last one sent, nothing to do.
-  const uint16_t left = uint16_t(vibration->left_motor_speed);
-  const uint16_t right = uint16_t(vibration->right_motor_speed);
+  // Compare the scaled values so a changed setting reaches HID even when the
+  // game repeats a constant effect. Both motors use the same menu snapshot.
+  const uint32_t strength = g_fnv_rumble_strength.load(std::memory_order_relaxed);
+  const auto scale = [strength](uint16_t speed) {
+    return static_cast<uint16_t>((uint32_t(speed) * strength + 50u) / 100u);
+  };
+  const uint16_t left = scale(uint16_t(vibration->left_motor_speed));
+  const uint16_t right = scale(uint16_t(vibration->right_motor_speed));
   // blur-nx (2026-11-17, audit #6): a send the rumble thread could not make is made again.
   if (RumbleThreadOn() && Rumble().TakeFailed(npad_id))
     slot->vibration_sent = false;
@@ -1262,9 +1322,9 @@ X_RESULT SwitchInputDriver::SetDeviceVibration(DeviceId id, X_INPUT_VIBRATION* v
   // XInput's left motor is the heavy low-frequency one, the right motor the
   // light high-frequency one.
   HidVibrationValue value{};
-  value.amp_low = float(uint16_t(vibration->left_motor_speed)) / 65535.0f;
+  value.amp_low = float(left) / 65535.0f;
   value.freq_low = 160.0f;
-  value.amp_high = float(uint16_t(vibration->right_motor_speed)) / 65535.0f;
+  value.amp_high = float(right) / 65535.0f;
   value.freq_high = 320.0f;
   std::array<HidVibrationValue, 2> values = {value, value};
   if (RumbleThreadOn() &&  // blur-nx (2026-11-17, audit #6): sent by the rumble thread when it runs

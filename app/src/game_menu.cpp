@@ -435,6 +435,15 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
       TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
   add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
+  std::vector<Choice> rumble_strength;
+  for (int percent = 0; percent <= 100; percent += 5) {
+    const auto value = std::to_string(percent);
+    rumble_strength.push_back(C(value + "%", value, value));
+  }
+  append(spanish ? "Intensidad de vibración" : "Vibration strength",
+         "fnv_rumble_strength", false, std::move(rumble_strength), 20,
+         spanish ? "Con la vibración activada, 100% conserva la intensidad original y 0% la silencia."
+                 : "With vibration enabled, 100% keeps the original strength and 0% mutes it.");
   add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
   // katamari-nx (2026-11-24, the user: "Make sure 4xmsaa is on by default"): Katamari's default is 4x (its toml and
   // built-in settings), so the menu's reset gives 4x there; the base's default stays off (port 118).
@@ -449,6 +458,15 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
+  std::vector<Choice> right_stick;
+  for (int percent = 50; percent <= 150; percent += 5) {
+    const auto value = std::to_string(percent);
+    right_stick.push_back(C(value + "%", value, value));
+  }
+  append(spanish ? "Sensibilidad del stick derecho" : "Right stick sensitivity",
+         "fnv_right_stick_sensitivity", false, std::move(right_stick), 10,
+         spanish ? "100% es el valor original. Baja a 75% para apuntar con más precisión. El giro máximo se conserva."
+                 : "100% is the original response. Try 75% for finer aim. Full tilt keeps maximum turn speed.");
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
