@@ -8,6 +8,11 @@ fnv_renut_game_gamma = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, 
 fnv_gpu_depth_words_view = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_gpu_depth_words_view)
 fnv_deko3d_split_draws = 0
 fnv_deko3d_depth_compression = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_deko3d_depth_compression)
+# Camera settings apply on restart. Use -1.0 to read that value from Fallout.ini.
+fnv_world_fov = 85.0
+fnv_first_person_fov = 65.0
+fnv_pipboy_fov = 50.0
+fnv_terminal_fov = 0.15
 audio_switch_frames_in_queue = 20
 fnv_renut_alpha_to_mask_test = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_alpha_to_mask_test)
 fnv_renut_draw_counts = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_draw_counts)

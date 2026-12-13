@@ -13,6 +13,7 @@
 #include <rex/filesystem/devices/host_path_entry.h>
 #include <rex/filesystem/devices/host_path_file.h>
 #include "startup_trace.h"
+#include "fnv_fov.h"
 
 #include <algorithm>
 #include <atomic>
@@ -42,6 +43,11 @@
  */
 REXCVAR_DEFINE_INT32(masseffect_io_window_kb, 256, "Filesystem",
                      "Read-ahead per file, in KB (0 = off). Read-only data only.");
+
+REXCVAR_DEFINE_DOUBLE(fnv_world_fov, -1.0, "Graphics", "Fallout world FOV on restart (-1 keeps Fallout.ini).");
+REXCVAR_DEFINE_DOUBLE(fnv_first_person_fov, -1.0, "Graphics", "First-person model FOV on restart.");
+REXCVAR_DEFINE_DOUBLE(fnv_pipboy_fov, -1.0, "Graphics", "Pip-Boy FOV on restart.");
+REXCVAR_DEFINE_DOUBLE(fnv_terminal_fov, -1.0, "Graphics", "Rendered terminal FOV on restart.");
 
 REXCVAR_DEFINE_BOOL(fnv_io_stream_reuse, true, "Filesystem",
                     "Reuse XMA window tails and group small read-only Fallout BSA reads.");
@@ -789,6 +795,25 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
   const bool wants_write =
       (file_access & (FileAccess::kGenericWrite | FileAccess::kFileWriteData |
                       FileAccess::kFileAppendData | FileAccess::kGenericAll)) != 0;
+  // Patch a private copy before any startup or shared read cache. Keep guest
+  // offsets and file length stable, including reads that split an INI value.
+  if (file_handle_ && entry && entry->is_read_only() && !wants_write &&
+      entry->parent() && !entry->parent()->parent() &&
+      rex::string::compare_case(entry->name().c_str(), "Fallout.ini") == 0 &&
+      entry->size() && entry->size() <= 256 * 1024) {
+    const std::array<double, 4> values{REXCVAR_GET(fnv_world_fov), REXCVAR_GET(fnv_first_person_fov),
+                                        REXCVAR_GET(fnv_pipboy_fov), REXCVAR_GET(fnv_terminal_fov)};
+    if (std::any_of(values.begin(), values.end(), [](double v) { return v > 0; })) {
+      std::vector<uint8_t> ini(entry->size());
+      size_t n = 0;
+      if (file_handle_->Read(0, ini.data(), ini.size(), &n) && n == ini.size() &&
+          fnv_fov::Apply(ini, values)) {
+        window_ = std::move(ini);
+        fnv_ini_view_ = true;
+        return;
+      }
+    }
+  }
   /*
    * The RAM cache, with the same conditions as the window except that it has its own cvar. The id
    * is requested once, at open time, so the path map is not touched on every read.
@@ -1072,6 +1097,10 @@ X_STATUS HostPathFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offset,
   }
 
   const size_t request = buffer.size();
+  if (fnv_ini_view_) {
+    *out_bytes_read = fnv_fov::Read(window_, byte_offset, buffer);
+    return *out_bytes_read || !request ? X_STATUS_SUCCESS : X_STATUS_END_OF_FILE;
+  }
   // Records the read (record mode) or serves it from the preload store (preload mode).
   if (trace_tag_ && startup_trace::OnRead(trace_tag_, byte_offset, buffer, out_bytes_read)) {
     if (startup_trace::VerifyEnabled()) {

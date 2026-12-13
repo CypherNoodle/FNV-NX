@@ -405,6 +405,21 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   append("Gamma", "fnv_gamma", false, std::move(gamma), 10,
          spanish ? "1.00 es neutro. Baja el valor para aclarar o súbelo para oscurecer."
                  : "1.00 is neutral. Lower values brighten the image. Higher values darken it.");
+  auto fov = [&](const char* label, const char* key, int first, int last, bool terminal = false) {
+    std::vector<Choice> options{C("Fallout.ini", std::to_string(-1.0), "-1.0")};
+    for (int i = first; i <= last; i += terminal ? 1 : 5) {
+      const auto raw = std::to_string(terminal ? i / 100.0 : double(i));
+      const auto value = terminal ? raw.substr(0, 4) : std::to_string(i) + ".0";
+      options.push_back(C(terminal ? value : std::to_string(i), raw, value));
+    }
+    append(label, key, true, std::move(options), 0,
+           spanish ? "Se guarda al cerrar y se aplica al reiniciar. Fallout.ini restaura el valor del juego."
+                   : "Saved on close. Restart to apply. Select Fallout.ini to use the game's own value.");
+  };
+  fov(spanish ? "FOV del mundo" : "World FOV", "fnv_world_fov", 60, 110);
+  fov(spanish ? "FOV en primera persona" : "First-person FOV", "fnv_first_person_fov", 45, 100);
+  fov("Pip-Boy FOV", "fnv_pipboy_fov", 35, 80);
+  fov(spanish ? "FOV de terminales" : "Terminal FOV", "fnv_terminal_fov", 10, 25, true);
   append("FSR 1", "fnv_fsr1", true, on_off(), 1,
          spanish ? "Escala la escena 3D antes del HUD. Se aplica al reiniciar."
                  : "Upscales the 3D scene before the HUD. Takes effect after restarting.");

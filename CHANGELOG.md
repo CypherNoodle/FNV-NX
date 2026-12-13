@@ -22,6 +22,10 @@ For a fresh installation, use the [web installer](https://cyphernoodle.github.io
 - **Right-stick sensitivity** (`fnv_right_stick_sensitivity`, 50–150%) adjusts movement near the center while preserving full stick travel. Try 75% for finer aiming. The default is 100%.
 - **Vibration strength** (`fnv_rumble_strength`, 0–100%) adjusts rumble when vibration is enabled. The default is 100%.
 
+## Camera
+
+- Set the world, first-person model, Pip-Boy and terminal fields of view independently. Closing the menu saves the settings in `fnv.toml` for the next launch. Choose `Fallout.ini` to restore any original value without editing the game files.
+
 ## Graphics and performance
 
 - Fast Draw rechecks vertex layouts and texture bindings so more draws can reuse unchanged render targets. Changes to the underlying surfaces still trigger full validation.

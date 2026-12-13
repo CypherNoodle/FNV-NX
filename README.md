@@ -47,6 +47,10 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | --- | --- |
 | `frame_cap` | Set to `"20"`, `"30"` or `"60"` for a frame rate limit. `"Off"` is the default. Keep the quotes in TOML. Actual FPS can be lower than the limit. |
 | `fnv_gamma` | Output gamma from `0.5` to `2.0`. The default `1.0` keeps the original tone. Lower values brighten the image. Higher values darken it. |
+| `fnv_world_fov` | World camera, 60–110. The supplied TOML uses 85. |
+| `fnv_first_person_fov` | First-person model, 45–100. The supplied TOML uses 65. |
+| `fnv_pipboy_fov` | Pip-Boy view, 35–80. The supplied TOML uses 50. |
+| `fnv_terminal_fov` | Terminal framing, 0.10–0.25. The supplied TOML uses 0.15. |
 | `fnv_right_stick_sensitivity` | Adjust aim near the center from 50% to 150%. Try 75% for finer movement. Full stick travel is preserved. |
 | `fnv_rumble_strength` | Vibration strength from 0% to 100%. The default is 100%. |
 | `fnv_fast_target_recheck` | Let Fast Draw check whether the render targets really changed. Turn this off to isolate a new rendering issue. |
@@ -67,6 +71,8 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | `fnv_show_fps` | Shows the FPS and frame timing overlay when set to `true`. Off in v1.0. |
 
 ## Experimental Switch rendering settings
+
+FOV settings are saved when you close the menu and apply on the next launch. Choose `Fallout.ini` in any FOV row or use `-1.0` in the TOML to read that setting from the game. Older TOMLs without these keys use the game values. The port modifies a private copy in memory and leaves the original file intact.
 
 Open the in-game menu with the configured shortcut on Switch or F8 on PC. Gamma and the FPS cap apply immediately. The menu saves changes to `fnv.toml` when it closes. FSR 1 and Switch frame generation take effect after a restart.
 

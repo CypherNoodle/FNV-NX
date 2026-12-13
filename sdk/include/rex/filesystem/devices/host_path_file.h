@@ -150,6 +150,7 @@ class HostPathFile : public File {
   // Per-file audit: a window that does not hit turns itself off.
   uint32_t filled_window_ = 0;
   uint32_t window_hits_ = 0;
+  bool fnv_ini_view_ = false;
   bool active_window_ = false;
   bool share_xma_window_ = false;
   size_t fnv_archive_page_ = 0;
