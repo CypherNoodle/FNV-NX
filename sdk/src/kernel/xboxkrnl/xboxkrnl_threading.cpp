@@ -41,6 +41,14 @@
 #include <rex/thread/atomic.h>
 #include <rex/thread/mutex.h>
 
+#if REX_PLATFORM_SWITCH
+#include "../../core/threading_switch.h"
+
+REXCVAR_DEFINE_BOOL(fnv_audio_mixer_priority, true, "Audio",
+                    "FNV TU5: schedule the guest XAudio mixer one priority above game threads on Switch")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+#endif
+
 REXCVAR_DEFINE_BOOL(thread_suspend_log, false, "Kernel",
                     "Diagnostic (culdcept-nx, 2026-11-19): log every NtResumeThread and every NtSuspendThread a thread "
                     "makes on itself ([suspend] lines: the thread, the counts, the guest caller)");
@@ -901,6 +909,44 @@ u32 NtWaitForSingleObjectEx_entry(u32 object_handle, u32 wait_mode, u32 alertabl
 // port 59 (2026-11-10): the objects a multiple wait keeps on the stack (the 360's MAXIMUM_WAIT_OBJECTS).
 static constexpr uint32_t kInlineWaitObjects = 64;
 
+#if REX_PLATFORM_SWITCH
+// TU5 sub_82D56A00 and the mixer loop sub_82D57B98 both use sub_82D56940
+// to wait for stop, reconfiguration or work. The host Audio Worker instead
+// waits for two objects at 82D5A198. Its priority cannot help a ready mixer
+// stuck behind a full guest time slice (10 ms vs 5.33 ms per audio block).
+static void ConfigureFnvMixerThread() {
+  static thread_local bool checked = false;
+  if (checked)
+    return;
+  const auto* ctx = current_ppc_context();
+  if (!ctx || ctx->lr != 0x82D569CCu)
+    return;
+  auto* current = XThread::GetCurrentThread();
+  if (!current || !current->is_guest_thread() || current->main_thread() || !current->thread())
+    return;
+  checked = true;
+  if (!REXCVAR_GET(fnv_audio_mixer_priority))
+    return;
+
+  // Only the dedicated, blocking mixer leaves the time-sliced band. Keep
+  // custom priorities, the guest core mask and all device/decoder priorities.
+  constexpr int mixer = REX_SWITCH_PRIO_GUEST - 1;
+  static_assert(mixer > REX_SWITCH_PRIO_PRESENT && mixer > REX_SWITCH_PRIO_AUDIO);
+  const int previous = current->thread()->priority();
+  if (previous != REX_SWITCH_PRIO_GUEST) {
+    REXKRNL_INFO("[audio] TU5 mixer XThread{:04X} unchanged (priority {}, expected {})",
+                 current->thread()->system_id(), previous, REX_SWITCH_PRIO_GUEST);
+    return;
+  }
+  if (!RexSwitchSetCurrentThreadPriorityOk(mixer)) {
+    REXKRNL_WARN("[audio] TU5 mixer XThread{:04X} priority change rejected", current->thread()->system_id());
+    return;
+  }
+  REXKRNL_INFO("[audio] TU5 mixer XThread{:04X} priority 0x{:X} -> 0x{:X}, core mask unchanged",
+               current->thread()->system_id(), previous, current->thread()->priority());
+}
+#endif
+
 u32 KeWaitForMultipleObjects_entry(u32 count, mapped_u32 objects_ptr, u32 wait_type,
                                    u32 wait_reason, u32 processor_mode, u32 alertable,
                                    mapped_u64 timeout_ptr, mapped_void wait_block_array_ptr) {
@@ -927,6 +973,11 @@ u32 KeWaitForMultipleObjects_entry(u32 count, mapped_u32 objects_ptr, u32 wait_t
   }
 
   uint64_t timeout = timeout_ptr ? static_cast<uint64_t>(*timeout_ptr) : 0u;
+#if REX_PLATFORM_SWITCH
+  // Establish priority before sleeping so it applies on the first wake.
+  if (count == 3 && wait_type == 1 && wait_reason == 3 && processor_mode == 1 && !alertable)
+    ConfigureFnvMixerThread();
+#endif
   X_STATUS result = XObject::WaitMultiple(
       count, reinterpret_cast<XObject**>(objects), wait_type, wait_reason,
       processor_mode, alertable, timeout_ptr ? &timeout : nullptr);

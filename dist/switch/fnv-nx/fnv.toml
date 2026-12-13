@@ -58,6 +58,8 @@ fnv_lsfg_half_flow = false
 # === Audio ===
 audio_switch_frames_in_queue = 24
 audio_switch_pump_frames = 2
+# Give the TU5 mixer priority over game threads. Disable for stock scheduling.
+fnv_audio_mixer_priority = true
 audio_xma_kick_wake_idle_only = true
 fnv_system_core_xma = false
 

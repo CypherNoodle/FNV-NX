@@ -38,6 +38,7 @@ For a fresh installation, use the [web installer](https://cyphernoodle.github.io
 ## Audio and storage
 
 - Switch audio rebuilds the queue after a stall and fades short gaps per client. Profile B requests two blocks per tick with a 24-block target.
+- The Switch scheduler gives the TU5 mixer priority over normal game threads. Set `fnv_audio_mixer_priority = false` to keep the previous scheduling. Console validation is pending.
 
 - XMA decoding processes only active contexts and groups worker notifications. Overlapping music reads reuse buffered data, including the final partial window.
 - With stream reuse enabled, small BSA reads share aligned cache pages. DLC archive reads can span multiple cached windows and fetch only the missing tail when the beginning is already cached.
