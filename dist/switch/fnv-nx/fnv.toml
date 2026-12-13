@@ -1,106 +1,142 @@
-# Existing Banjo, NFSMW and Mass Effect names remain accepted in fnv.toml.
-fnv_renderer = "renut"  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renderer)
-renut_gpu_backend = "deko3d"
-input_xbox_layout = false
-fnv_heap_code_noop = true
-fnv_deko3d_expand_bgra_vertices = true
-fnv_renut_game_gamma = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_game_gamma)
-fnv_gpu_depth_words_view = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_gpu_depth_words_view)
-fnv_deko3d_split_draws = 0
-fnv_deko3d_depth_compression = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_deko3d_depth_compression)
-# Camera settings apply on restart. Use -1.0 to read that value from Fallout.ini.
+# Fallout: New Vegas | FNV-NX
+# Close the game before editing. Restart to apply file changes.
+# Keep these settings at the top level. Section names are comments.
+
+# === Gameplay and camera ===
+# FPS cap options are "20", "30", "60" and "Off".
+frame_cap = "30"
+fnv_show_fps = false
+
+# Use -1.0 for any view to keep its original Fallout.ini value.
 fnv_world_fov = 85.0
 fnv_first_person_fov = 65.0
 fnv_pipboy_fov = 50.0
 fnv_terminal_fov = 0.15
-audio_switch_frames_in_queue = 20
-fnv_renut_alpha_to_mask_test = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_alpha_to_mask_test)
-fnv_renut_draw_counts = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_draw_counts)
-fnv_renut_shared_dedupe = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_shared_dedupe)
-fnv_renut_anisotropy_cap = 8  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_anisotropy_cap)
-four_core_mode = true
-fnv_forwarder_program_id = "05FCBEFDFED8D000"  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_forwarder_program_id)
-log_level = "off"
-fnv_cpu_profiler = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_cpu_profiler)
-fnv_show_fps = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_show_fps)
-switch_perf_count_calls = false
-fnv_io_bink_read_ahead = true
-fnv_io_ranges_mb = 192  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_ranges_mb)
-fnv_io_ranges_min_kb = 0  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_ranges_min_kb)
-fnv_io_ranges_max_mb = 64  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_ranges_max_mb)
-fnv_renut_smaa = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_smaa)
-fnv_renut_smaa_after_ps = "6CCC50CFFD132933"  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_smaa_after_ps)
-fnv_renut_smaa_quality = 1  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_smaa_quality)
-fnv_renut_dynamic_resolution_handheld = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_dynamic_resolution_handheld)
-fnv_renut_dynamic_resolution_docked = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_dynamic_resolution_docked)
-fnv_renut_render_height_handheld = 720  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_render_height_handheld)
-fnv_renut_render_height_docked = 1080  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_render_height_docked)
-fnv_renut_display_height_docked = 1080  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_display_height_docked)
-fnv_io_preload = true  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_preload)
-fnv_io_preload_mb = 32  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_preload_mb)
-fnv_io_preload_coalesce_kb = 512  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_preload_coalesce_kb)
-fnv_io_preload_opens = 0  # Thanks to Mass Effect (masseffect-nx, NebadasSwifty) (masseffect_io_preload_opens)
-fnv_deko3d_stage_submit = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_deko3d_stage_submit)
-fnv_save_thumbnail_trace = false
-renut_gpu_profile = 0.0
-fnv_renut_diag_gpu_shaders = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_diag_gpu_shaders)
-renut_gpu_profile_counters = false
-# FPS limit: "20", "30", "60", or "Off". Restart after editing.
-frame_cap = "30"
-renut_anisotropic_filtering = "8x"
-fnv_save_io_trace = false
-fnv_deko3d_linear_resolve_mips = true
-fnv_io_range_subreads = true
-msaa_level = 4
-fnv_io_batch_save_writes = true
-fnv_stall_watch_seconds = 0  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_stall_watch_seconds)
-fnv_stall_watch_waits = false  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_stall_watch_waits)
-audio_xma_kick_wake_idle_only = true
-# FNV guest validation, building on Banjo-NX Fast Draw (ChanseyIsTheBest).
-fnv_fast_guest_declarations = true
-fnv_fast_texture_changes = true
-fnv_fast_target_recheck = true
-fnv_renut_fast_draw = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_fast_draw)
-fnv_display_sync = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_display_sync)
-fnv_display_phase_auto = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_display_phase_auto)
-fnv_renut_persistent_shared = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_persistent_shared)
-fnv_renut_fetch_data_unread = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_fetch_data_unread)
-fnv_renut_chain_reuse = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_renut_chain_reuse)
-fnv_deko3d_push_constants = true  # Thanks to Banjo-Kazooie: Nuts & Bolts (banjo-nx, ChanseyIsTheBest) (banjo_deko3d_push_constants)
-fnv_io_trace_reads = false
-fnv_io_trace_reads_max_entries = 65536
-fnv_io_trace_reads_min_bytes = 0
-fnv_save_thumbnail_readback = true  # Thanks to YottaImoto (Fallout 3, F3NX)
 
-# Faster dynamic resolution controller: thanks to YottaImoto (Fallout 3, F3NX).
-fnv_dynamic_down_s = 0.5
-fnv_dynamic_average_weight = 0.15
-fnv_dynamic_down_to_room = true
+# === Controls ===
+input_menu_combo = "A+B+X+Y+L+R"
+input_xbox_layout = false
+# Right stick 50-150%. Rumble 0-100% with vibration enabled.
+fnv_right_stick_sensitivity = 100
+fnv_rumble_strength = 100
+
+# === Video and image quality ===
+fnv_gamma = 1.0
+fnv_fsr1 = true
+msaa_level = 4
+fnv_renut_smaa = true
+fnv_renut_smaa_quality = 1
+renut_anisotropic_filtering = "8x"
+fnv_renut_anisotropy_cap = 8
+
+# === Resolution ===
+# Handheld
+fnv_renut_render_height_handheld = 720
+fnv_renut_dynamic_resolution_handheld = true
 fnv_renut_dynamic_handheld_low = 540
 fnv_renut_dynamic_handheld_high = 720
+
+# Docked
+fnv_renut_display_height_docked = 1080
+fnv_renut_render_height_docked = 1080
+fnv_renut_dynamic_resolution_docked = true
 fnv_renut_dynamic_docked_low = 720
 fnv_renut_dynamic_docked_high = 900
-fnv_renut_dynamic_gpu_ms = 32.0
-sasrt_dynamic_up_room_ms = 3.0  # Thanks to Sonic & All-Stars Racing Transformed (sasrt-nx)
-sasrt_dynamic_up_one_step = false  # Thanks to Sonic & All-Stars Racing Transformed (sasrt-nx)
 
-# LSFG: thanks to PalindromicBreadLoaf, Dolphin NX, and NetherSX2 NX.
+# === Frame generation (LSFG) ===
+# Requires your own lsfg/Lossless.dll. For 60 Hz, pair 2x with 30 FPS or 3x with 20 FPS.
 fnv_lsfg = false
-# x2 uses 30 FPS base. x3 uses 20 FPS base. Restart to apply.
 fnv_lsfg_multiplier = 2
 fnv_lsfg_performance = true
 fnv_lsfg_half_flow = false
 
-# AMD FidelityFX Super Resolution 1 (EASU): scale the scene before the HUD.
-fnv_fsr1 = true
+# === Audio ===
+audio_switch_frames_in_queue = 20
+audio_xma_kick_wake_idle_only = true
 
-# Game menu shortcut. Thanks to Blur (blur-nx).
-input_menu_combo = "A+B+X+Y+L+R"
-fnv_gamma = 1.0
-fnv_right_stick_sensitivity = 100  # 50-150%, aim response near the center
-fnv_rumble_strength = 100  # 0-100%, requires vibration enabled
+# === Performance and frame pacing ===
+four_core_mode = true
+fnv_display_sync = true
+fnv_display_phase_auto = true
 
-# FNV RC2. Thanks to Banjo-NX and Blur NX for the fast pipeline cache.
+# Dynamic resolution timing
+fnv_renut_dynamic_gpu_ms = 32.0
+fnv_dynamic_average_weight = 0.15
+fnv_dynamic_down_s = 0.5
+fnv_dynamic_down_to_room = true
+sasrt_dynamic_up_room_ms = 3.0
+sasrt_dynamic_up_one_step = false
+
+# Fast Draw and pipeline cache
+fnv_renut_fast_draw = true
+fnv_fast_guest_declarations = true
+fnv_fast_texture_changes = true
+fnv_fast_target_recheck = true
 fnv_pipeline_four_way = true
-# Read-only XMA and BSA reuse. Thanks to Mass Effect NX for the range cache.
+fnv_renut_persistent_shared = true
+fnv_renut_fetch_data_unread = true
+fnv_renut_chain_reuse = true
+fnv_renut_shared_dedupe = false
+
+# === SD card, streaming and saves ===
+fnv_io_ranges_mb = 192
+fnv_io_ranges_min_kb = 0
+fnv_io_ranges_max_mb = 64
+fnv_io_range_subreads = true
 fnv_io_stream_reuse = true
+fnv_io_bink_read_ahead = true
+fnv_io_batch_save_writes = true
+fnv_save_thumbnail_readback = true
+
+# Startup preload
+fnv_io_preload = true
+fnv_io_preload_mb = 32
+fnv_io_preload_coalesce_kb = 512
+fnv_io_preload_opens = 0
+
+# === Advanced renderer and system settings ===
+# Keep these defaults unless troubleshooting.
+fnv_renderer = "renut"
+renut_gpu_backend = "deko3d"
+fnv_forwarder_program_id = "05FCBEFDFED8D000"
+fnv_heap_code_noop = true
+fnv_renut_game_gamma = true
+fnv_renut_smaa_after_ps = "6CCC50CFFD132933"
+fnv_renut_alpha_to_mask_test = false
+fnv_gpu_depth_words_view = false
+fnv_deko3d_expand_bgra_vertices = true
+fnv_deko3d_depth_compression = true
+fnv_deko3d_linear_resolve_mips = true
+fnv_deko3d_split_draws = 0
+fnv_deko3d_stage_submit = false
+fnv_deko3d_push_constants = true
+
+# === Diagnostics ===
+# Keep logging off for normal play. Use a diagnostic profile for troubleshooting.
+log_level = "off"
+fnv_cpu_profiler = false
+switch_perf_count_calls = false
+fnv_renut_draw_counts = false
+fnv_renut_diag_gpu_shaders = false
+renut_gpu_profile = 0.0
+renut_gpu_profile_counters = false
+fnv_stall_watch_seconds = 0
+fnv_stall_watch_waits = false
+
+# File and save tracing
+fnv_save_thumbnail_trace = false
+fnv_save_io_trace = false
+fnv_io_trace_reads = false
+fnv_io_trace_reads_max_entries = 65536
+fnv_io_trace_reads_min_bytes = 0
+
+# === Credits ===
+# Thanks to ChanseyIsTheBest and Banjo-NX (Banjo-Kazooie: Nuts & Bolts)
+# for reNut, Fast Draw, rendering, thread scheduling and diagnostics.
+# Thanks to Blur NX for the menu shortcut and pipeline cache work.
+# Thanks to NebadasSwifty and Mass Effect NX for range caching and preloading.
+# Thanks to YottaImoto (F3NX) for dynamic resolution and save thumbnails.
+# Thanks to Sonic & All-Stars Racing Transformed NX for resolution timing.
+# Thanks to AMD for FSR 1 (EASU), which scales the scene before the HUD.
+# Thanks to PalindromicBreadLoaf, Dolphin NX and NetherSX2 NX for LSFG.
+# Legacy banjo_, nfsmw_ and masseffect_ names remain supported.
