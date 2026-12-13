@@ -30,6 +30,12 @@
 - Across 21 reporting intervals there were zero conflicts in 222,062 pipeline lookups. Fast Draw handled 75.30% of draws. The range cache served 1,792 of 4,017 requests with zero evictions. After the first 100 seconds, slow reads reached 66.1 ms for BSA and 53.3 ms for XMA.
 - The 15 intervals with more than 100,000 draws had a median source rate of 23.98 FPS. The ten time-aligned intervals had fewer draws than RC2 and a median of 27.06 FPS. This was a diagnostic run with a different workload.
 
+### RC3 audio follow-up
+
+Audio briefly cut out after loading save 32. The log closed the save at 22:20:33.734 and recorded a 63.8 ms music read at 22:20:34.224, followed by several slow ESM reads. No audio queue depletion measurement is available. The cause remains unconfirmed.
+
+The separate `Prueba-audio-24` TOML changes only `audio_switch_frames_in_queue` from 20 to 24 (about 107 to 128 ms). Repeat the same load with the RC3 NRO and compare dropouts and input-to-sound delay. The 24-frame setting is a test, not a release default.
+
 ## Before publishing
 
 - Repeat the same route from the same save at stock clocks. Keep the frame cap, LSFG and dynamic resolution settings fixed. Change one cache option at a time.

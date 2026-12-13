@@ -1,45 +1,58 @@
-# FNV-NX v1.2 candidate
+# FNV-NX v1.2 — Release candidate
 
-Draft for Switch testing. Changes since [v1.1](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1). The final package and performance results are pending.
-
-## Controls
-
-- Joy-Con in handheld mode and connected controllers now share player one. Switching between handheld and docked mode should no longer require restarting the game. A disconnected controller sends neutral input during the reconnection grace period.
-- Adjust right-stick sensitivity in the game menu or with `fnv_right_stick_sensitivity` (50–150%). The curve changes fine aiming and preserves full travel. At 100% input passes through unchanged.
-- Adjust vibration strength with `fnv_rumble_strength` (0–100%). Both controls default to 100% and are saved in `fnv.toml`.
-
-## Graphics and performance
-
-- Fast Draw can keep multiple render states in the same cache location, reducing the need to recreate pipeline keys when materials change.
-- Fast Draw rechecks guest vertex layouts by content, including layouts rebuilt at the same address. It can refresh texture bindings and reuse unchanged render targets when a nearby device write marks the entire block as changed. Changes to surface descriptors, EDRAM bindings or the surface generation still require the full path.
-- Reuse sampler entries across compatible materials. Skip integer-scale lookups for fractional samples and avoid repeating the scale calculation after texture binding.
-- Specialize plain color resolves without exponent bias. Simplify depth and FP10 conversions and check the most recent framebuffer binding before scanning other surfaces.
-- Move FSR 1 EASU setup out of the pixel shader and record the source and destination resolutions when GPU profiling is enabled. Reduce work in the SMAA edge pass.
-- During LSFG warmup, skip passes used only for presentation while retaining temporal history. Frame generation remains optional.
-
-## Audio and storage
-
-- Reuse audio data across consecutive XMA reads and group small BSA archive reads into shared pages.
-- Process only active XMA context bits and publish pending worker tasks together for each register.
-- Reuse adjacent and overlapping read-only cache ranges for music and archives. Short end-of-file reads use the actual byte count. A partially cached XMA window can answer a request when all requested bytes are present.
-- DLC archive reads can span several cached windows. When only a prefix is cached, the next SD read starts at the first missing byte.
-- Skip unnecessary read tracking for plans that only pre-open files and for completed preloads. An optional tool creates music pre-open plans from observed slow opens. Plans are specific to the game files and route used for testing.
+This update focuses on controller switching, finer aiming and smoother loading. It also reduces repeated work when drawing scenes and reading music, textures and DLC from the SD card. Changes are relative to [v1.1](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1).
 
 ## Updating from v1.1
 
 1. Close the game and back up `sdmc:/switch/fnv-nx/fnv.toml`.
-2. From the matching release package, copy `fnv.nro`, `fnv.toml`, `deko3d_glsl.bin`, `deko3d_shaders.bin`, `deko3d_shaders.bin.idx` and `pipeline_list.bin` into `sdmc:/switch/fnv-nx/`. Keep the shader binary and its index together.
-3. Keep your game, matching TU5, DLC and saves. Reapply personal settings to the new TOML. For LSFG, keep your own compatible `lsfg/Lossless.dll`. The DLL is excluded from the package.
+2. Copy these six files from the same v1.2 package into `sdmc:/switch/fnv-nx/`, replacing the previous versions.
 
-For a fresh installation use the [web installer](https://cyphernoodle.github.io/FNV-NX-installer/) once it lists this version. Existing v1.1 fixes for the system keyboard and thumbnails in newly created saves carry forward.
+   - `fnv.nro` and `fnv.toml`
+   - `deko3d_glsl.bin` and `pipeline_list.bin`
+   - `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` (keep this pair together)
+
+3. Keep your game files, matching TU5, DLC and saves. Reapply personal settings to the new TOML. If you use LSFG, keep your own compatible `lsfg/Lossless.dll`. The package excludes this DLL.
+
+For a fresh installation, use the [web installer](https://cyphernoodle.github.io/FNV-NX-installer/) once it lists v1.2. The system keyboard and new-save thumbnail fixes from v1.1 carry forward.
+
+## Controls
+
+- Joy-Con and connected controllers share player one when docking or undocking. The game sends neutral input while waiting for a disconnected controller to reconnect.
+- Open the in-game menu with **A + B + X + Y + L + R** by default. Closing the menu saves changes to `fnv.toml`.
+- **Right-stick sensitivity** (`fnv_right_stick_sensitivity`, 50–150%) adjusts movement near the center while preserving full stick travel. Try 75% for finer aiming. The default is 100%.
+- **Vibration strength** (`fnv_rumble_strength`, 0–100%) adjusts rumble when vibration is enabled. The default is 100%.
+
+## Graphics and performance
+
+- Fast Draw rechecks vertex layouts and texture bindings so more draws can reuse unchanged render targets. Changes to the underlying surfaces still trigger full validation.
+- The renderer checks up to four cache slots for a matching pipeline and retains multiple render states when their keys collide. Compatible materials also share samplers.
+- Simplified color, depth and FP10 HDR processing. Added diagnostics to distinguish the last EDRAM view bound from the last surface written.
+- FSR 1 now calculates scaling constants outside the pixel shader. The SMAA edge pass also does less work.
+- LSFG skips presentation passes during warmup while preserving the frame history needed for interpolation. Frame generation remains optional.
+
+## Audio and storage
+
+- XMA decoding processes only active contexts and groups worker notifications. Overlapping music reads reuse buffered data, including the final partial window.
+- Small BSA reads share aligned cache pages. DLC archive reads can span multiple cached windows and fetch only the missing tail when the beginning is already cached.
+- The loader skips unnecessary tracking after preloading finishes and when a plan only opens files.
+
+## Italian web installer fix
+
+The [installer](https://cyphernoodle.github.io/FNV-NX-installer/) now accepts the original 19,928-byte `Fallout.ini` for Italian Media ID `28D1E279`. No editing is needed. Previously padded 19,929-byte copies still work. This fix is already live and does not require updating the NRO. Thanks to the community member who reported the size difference and tested on Switch.
 
 ## Known issues
 
-- Loading new areas or streaming assets from the SD card can cause brief stutters. At stock clock speeds, the game may drop below 30 FPS.
-- Victor's face may occasionally be missing from his monitor.
-- Support for the Italian edition (Media ID `28D1E279`) is experimental.
+- Audio may briefly cut out just after loading a save. This was reported on RC3 and is under investigation.
+- Streaming new areas from the SD card can cause frame-time spikes. Sustained 30 FPS at stock clocks is not guaranteed.
+- Victor's monitor may occasionally appear blank.
+- Italian media support remains experimental.
 
-See the [v1.2 validation notes](docs/fnv-v1.2-validation.md) for Switch test results and pending checks.
+See the [Switch test results and pending checks](docs/fnv-v1.2-validation.md) for details.
+
+## Developer tools
+
+- Added tools to audit GCC profile coverage, compare UAM shader variants and prepare optional music pre-open plans from local recordings.
+- Added regression tests for cache boundaries and render-target reuse.
 
 ## Credits
 
