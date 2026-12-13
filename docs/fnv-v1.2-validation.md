@@ -20,8 +20,15 @@
 - Pipeline conflicts fell from 13,748 in 248,052 lookups (5.54%) to one in 404,240 (0.00025%). Fast Draw served 75.64% of draws in RC2.
 - The range cache served 1,892 of 4,102 requests (46%, up from 18%). Subrange hits rose from 228 to 1,499. SD traffic was 197.8 MB over 300 seconds versus 194.4 MB over 210 seconds. The slowest logged XMA read took 10.9 ms versus 63.9 ms. BSA reads still reached 60.8 ms.
 - Both 0x20 to 0x24 decisions kept the more recently written R32F surface. The generic warning reached its eight-message limit in 13 ms (four FP10 to RGBA8 and four RGBA8 to FP10). This limits the log, not the number of occurrences. The two views share a tile base, pitch, guest sample count and scale. Binding order alone cannot show whether the resolve read stale data.
-- After RC2, the diagnostic reserves two samples per direction and write order for 0x06/0x3F. Compare the write and draw sequences, clear state and rectangles before considering any bit reinterpretation. The existing FP10 encoder targets 0x36, not RGBA8. Rendering is unchanged. This diagnostic has not been built or run.
+- After RC2, the diagnostic reserves two samples per direction and write order for 0x06/0x3F. Compare the write and draw sequences, clear state and rectangles before considering any bit reinterpretation. The existing FP10 encoder targets 0x36, not RGBA8. Rendering is unchanged. See the RC3 hardware results below.
 - Median FPS across ten-second windows with over 100,000 draws was 26.96 versus 24.75 in RC1. The ten matched time windows gave 23.70 versus 27.63 with more draws in RC2. Different workloads prevent an FPS conclusion.
+
+## RC3 on Switch, December 12, 2026
+
+- Package hashes matched. Build, BOLT and packaging succeeded. BOLT rewrote the same three functions as RC2. LSFG x2 queued frames at 1280 x 720.
+- In frames 3596 and 3608 the 96 x 64 FP10 view was bound later, but the 128 x 128 RGBA8 view had a newer full clear in both cases (write sequences 2572396 vs 2572407 and 2579820 vs 2579866). Keep RGBA8. Copying FP10 would overwrite newer contents. No 0x06 to 0x3F event was captured, so that direction remains unverified. Both 0x20 to 0x24 decisions also retained the later R32F write.
+- Across 21 reporting intervals there were zero conflicts in 222,062 pipeline lookups. Fast Draw handled 75.30% of draws. The range cache served 1,792 of 4,017 requests with zero evictions. After the first 100 seconds, slow reads reached 66.1 ms for BSA and 53.3 ms for XMA.
+- The 15 intervals with more than 100,000 draws had a median source rate of 23.98 FPS. The ten time-aligned intervals had fewer draws than RC2 and a median of 27.06 FPS. This was a diagnostic run with a different workload.
 
 ## Before publishing
 
