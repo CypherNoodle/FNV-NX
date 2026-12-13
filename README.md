@@ -61,7 +61,7 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The release uses `0` to follow the game's original filtering. |
 | `fnv_renut_smaa` / `fnv_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
 | `fnv_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
-| `audio_switch_frames_in_queue` | Sets the Switch audio buffer. The release uses `16`. A longer queue can reduce dropouts during stalls and adds latency. |
+| `audio_switch_frames_in_queue` | The new Switch profile targets 24 blocks (128 ms) and requests two per tick with `audio_switch_pump_frames = 2`. A longer queue can absorb stalls but adds latency. |
 | `fnv_io_batch_save_writes` / `fnv_io_batch_save_writes_mb` | Experimental Switch save I/O batching. Enable the boolean to stage adjacent save writes in RAM; the size is `4` MiB by default (`1`–`8`). Flush and close still wait for SD writes to finish, so this reduces write calls but does not eliminate stalls on a slow card. |
 | `fnv_io_trace_reads` | Diagnostic read tracing. Off by default; when enabled, logs read path, offset, requested/returned bytes, and cache source. |
 | `fnv_io_trace_reads_max_entries` / `fnv_io_trace_reads_min_bytes` | Trace capacity defaults to `65536` entries (0 means no configured cap); minimum requested size defaults to `0` bytes (include every read). Raise the minimum to avoid tiny-read noise. |

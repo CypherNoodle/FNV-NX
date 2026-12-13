@@ -79,7 +79,11 @@ def write_profiles(game):
         'banjo_gpu_depth_words_view = false\n'
         'fnv_deko3d_split_draws = 128\n'
         'banjo_deko3d_depth_compression = false\n'
-        'audio_switch_frames_in_queue = 16\n'
+        'audio_switch_frames_in_queue = 24\n'
+        'audio_switch_pump_frames = 2\n'
+        'audio_xma_kick_wake_idle_only = true\n'
+        'fnv_system_core_xma = false\n'
+        'fnv_io_stream_reuse = false\n'
         'banjo_renut_alpha_to_mask_test = false\n'
         'banjo_renut_draw_counts = false\n'
         '# Filtrado de texturas: 0 = valor del juego; 1, 2, 4, 8 o 16 = limite. Reinicia tras cambiarlo.\n'
@@ -105,7 +109,7 @@ def write_profiles(game):
         + 'banjo_renut_render_height_docked = 720\n'
         + 'banjo_renut_display_height_docked = 720\n'
     )
-    (game / "fnv.toml").write_text(play, encoding="utf-8")
+    shutil.copyfile(Path(__file__).resolve().parent / "profiles" / "fnv.toml", game / "fnv.toml")
     (game / "fnv_smaa.toml").write_text(play, encoding="utf-8")
     (game / "fnv_calidad.toml").write_text(
         play.replace("render_height_handheld = 720", "render_height_handheld = 900")
@@ -140,7 +144,7 @@ def write_profiles(game):
         settings + "banjo_deko3d_kick_submit = true\nbanjo_deko3d_eager_kicks = true\n",
         encoding="utf-8",
     )
-    for name in ("fnv.toml", "fnv_smaa.toml", "fnv_calidad.toml", "fnv_io_trace.toml",
+    for name in ("fnv_smaa.toml", "fnv_calidad.toml", "fnv_io_trace.toml",
                  "fnv_io_preload.toml", "renut_play.toml", "renut_ab.toml", "renut_gpu_test.toml"):
         path = game / name
         path.write_text(normalize_fnv_profile(path.read_text(encoding="utf-8")), encoding="utf-8")
@@ -182,7 +186,7 @@ def write_readme(output, validation, nro_name):
         "`renut_play.toml` desactiva además los contadores detallados del renderizado. "
         "`renut_ab.toml` ejecuta el control "
         "A/B 10 de 30 segundos por mitad.\n\n"
-        "`fnv.toml` usa SMAA medio antes del HUD y 720p. `fnv_calidad.toml` prueba 900p internos "
+        "`fnv.toml` usa el perfil B con LSFG x2. Aporta tu propio lsfg/Lossless.dll o usa fnv_lsfg = false. `fnv_calidad.toml` prueba 900p internos "
         "en portátil y 1080p en dock. Para comparar I/O, prueba primero "
         "`fnv_io_trace.toml` desde el arranque hasta Goodsprings para generar `cache/startup_reads.bin`. "
         "Repite el recorrido con `fnv_io_preload.toml` y compara tiempos de carga, lecturas lentas y "

@@ -51,8 +51,10 @@ fnv_lsfg_performance = true
 fnv_lsfg_half_flow = false
 
 # === Audio ===
-audio_switch_frames_in_queue = 20
+audio_switch_frames_in_queue = 24
+audio_switch_pump_frames = 2
 audio_xma_kick_wake_idle_only = true
+fnv_system_core_xma = false
 
 # === Performance and frame pacing ===
 four_core_mode = true
@@ -83,7 +85,7 @@ fnv_io_ranges_mb = 192
 fnv_io_ranges_min_kb = 0
 fnv_io_ranges_max_mb = 64
 fnv_io_range_subreads = true
-fnv_io_stream_reuse = true
+fnv_io_stream_reuse = false
 fnv_io_bink_read_ahead = true
 fnv_io_batch_save_writes = true
 fnv_save_thumbnail_readback = true

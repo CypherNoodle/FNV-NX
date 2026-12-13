@@ -36,8 +36,10 @@ For a fresh installation, use the [web installer](https://cyphernoodle.github.io
 
 ## Audio and storage
 
+- Switch audio rebuilds the queue after a stall and fades short gaps per client. Profile B requests two blocks per tick with a 24-block target.
+
 - XMA decoding processes only active contexts and groups worker notifications. Overlapping music reads reuse buffered data, including the final partial window.
-- Small BSA reads share aligned cache pages. DLC archive reads can span multiple cached windows and fetch only the missing tail when the beginning is already cached.
+- With stream reuse enabled, small BSA reads share aligned cache pages. DLC archive reads can span multiple cached windows and fetch only the missing tail when the beginning is already cached.
 - The loader skips unnecessary tracking after preloading finishes and when a plan only opens files.
 
 ## Italian web installer fix
@@ -46,7 +48,7 @@ The [installer](https://cyphernoodle.github.io/FNV-NX-installer/) now accepts th
 
 ## Known issues
 
-- Audio may briefly cut out just after loading a save. This was reported on RC3 and is under investigation.
+- Audio can break up after loading a save or during gunfire. The new refill and gap handling still need a Switch retest.
 - Streaming new areas from the SD card can cause frame-time spikes. Sustained 30 FPS at stock clocks is not guaranteed.
 - Victor's monitor may occasionally appear blank.
 - Italian media support remains experimental.

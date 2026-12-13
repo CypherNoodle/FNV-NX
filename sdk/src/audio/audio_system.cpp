@@ -189,8 +189,14 @@ void AudioSystem::WorkerThreadMain() {
     }
 
     if (!pumped) {
+#if REX_PLATFORM_SWITCH
+      // WaitAny is already a blocking wait. Re-arm it immediately after a
+      // timeout or APC so a new mixer request can wake us during loading.
+      continue;
+#else
       SCOPE_profile_cpu_i("apu", "Sleep");
       rex::thread::Sleep(std::chrono::milliseconds(500));
+#endif
     }
   }
   worker_running_ = false;
