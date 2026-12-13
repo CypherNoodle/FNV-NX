@@ -6,11 +6,12 @@ FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC95
 
 The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
 
-See the [v1.1 changelog](docs/release-v1.1.md) for the Switch fixes and measurements.
+See the [v1.2 candidate changelog](CHANGELOG.md) and [v1.1 release notes](docs/release-v1.1.md).
 
 ## Known issues
 
-- Victor's monitor renders, but his face is missing.
+- Victor's monitor can occasionally appear blank.
+- Adaptive LSFG with a 3x ceiling may distort the HUD during camera movement. Try 2x or disable LSFG.
 
 ## Installation
 
@@ -41,11 +42,11 @@ The TU5 executable patch must match the build.
 
 ### Runtime settings in `fnv.toml`
 
-Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.0 Switch profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
+Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.2 candidate profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 | Setting | What it does |
 | --- | --- |
-| `frame_cap` | Set to `"20"`, `"30"` or `"60"` for a frame rate limit. `"Off"` is the default. Keep the quotes in TOML. Actual FPS can be lower than the limit. |
+| `frame_cap` | Set to `"20"`, `"30"` or `"60"` for a frame rate limit. `"Off"` disables the cap. The supplied TOML uses `"30"`. Keep the quotes in TOML. Actual FPS can be lower than the limit. |
 | `fnv_gamma` | Output gamma from `0.5` to `2.0`. The default `1.0` keeps the original tone. Lower values brighten the image. Higher values darken it. |
 | `fnv_world_fov` | World camera, 60–110. The supplied TOML uses 85. |
 | `fnv_first_person_fov` | First-person model, 45–100. The supplied TOML uses 65. |
@@ -58,7 +59,7 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | `fnv_renut_render_height_handheld` / `fnv_renut_render_height_docked` | Set the 3D render height in each mode. The release uses `720` handheld and `1080` docked. Lower values can reduce GPU load. |
 | `fnv_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
 | `fnv_renut_dynamic_resolution_handheld` / `fnv_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are `false` in v1.0, so the fixed render heights apply. |
-| `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The release uses `0` to follow the game's original filtering. |
+| `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The supplied TOML uses `8`. Use `0` to follow the game's original filtering. |
 | `fnv_renut_smaa` / `fnv_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
 | `fnv_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
 | `audio_switch_frames_in_queue` | The new Switch profile targets 24 blocks (128 ms) and requests two per tick with `audio_switch_pump_frames = 2`. A longer queue can absorb stalls but adds latency. |
@@ -81,7 +82,7 @@ Open the in-game menu with the configured shortcut on Switch or F8 on PC. Gamma 
 
 Enable `fnv_renut_dynamic_resolution_handheld` or `fnv_renut_dynamic_resolution_docked` to use the faster resolution controller adapted from [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1). `fnv_dynamic_down_s` defaults to 0.5 seconds, `fnv_dynamic_average_weight` to 0.15, and `fnv_dynamic_down_to_room` selects a lower height with GPU headroom. The swapchain output size stays fixed.
 
-Frame generation is opt-in with `fnv_lsfg = true`. Place your own compatible `Lossless.dll` in `switch/fnv-nx/lsfg/`. The release archive excludes the DLL. Use VSync with deko3d swap interval 1. For 60 Hz output, use `fnv_lsfg_multiplier = 2` with `frame_cap = "30"`, or `fnv_lsfg_multiplier = 3` with `frame_cap = "20"`. The first run prepares a shader cache. Restart after changing LSFG settings in the Game Menu or TOML.
+Frame generation is opt-in with `fnv_lsfg = true`. Place your own compatible `Lossless.dll` in `switch/fnv-nx/lsfg/`. The release archive excludes the DLL. Use VSync with deko3d swap interval 1. For 60 Hz output, use `fnv_lsfg_multiplier = 2` with `frame_cap = "30"`, or `fnv_lsfg_multiplier = 3` with `frame_cap = "20"`. The first run prepares a shader cache. Restart after changing LSFG settings in the Game Menu or TOML. The console overlay reports source FPS. The output target is a separate setting.
 
 In `"fixed"` mode the multiplier sets the output ratio. In experimental `"adaptive"` mode it sets the maximum ratio. The scheduler estimates the source cadence and varies the number of intermediate frames per pair to approach the requested average. It skips interpolation during loading gaps and near or above the target. The target does not cap native frames or guarantee evenly spaced output. Use `frame_cap` separately to limit the game.
 

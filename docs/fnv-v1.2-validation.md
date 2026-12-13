@@ -44,6 +44,26 @@ The third run confirmed 24 frames with `audio_switch_pump_frames = 2` and loggin
 - The Switch audio pump is unchanged from v1.1. XMA register dispatch and read caching changed. Compare save 32 with the same actions and audio options (24 blocks in pairs), changing only `fnv_io_stream_reuse`. Keep `log_level = "warn"` for rex_profile.log and disable draw counters in both runs. This isolates stream reuse, not the entire v1.1 change set.
 - After RC3 the FOV reader passed host tests against the supplied INI and synthetic input. The menu file writer preserved settings across repeated edits of both old and new TOMLs. Both changed translation units passed Switch syntax checks. Verify all four views after a full restart on hardware before release.
 
+## RC4 and RC5 on Switch
+
+The RC5 BOLT log confirms changes to `memcpy`, `sub_82D3C7A8` and `sub_82683E90`. The release candidate uses the same executable code and UAM-04 cache. Its NACP version is 1.2.0. The public TOML disables diagnostics and LSFG. The test profiles used logging and other graphics settings.
+
+### Mixer scheduling
+
+Both fixed 2x tests used a 24-block target, two blocks per tick and CPU sampling off. RC5 confirmed the TU5 mixer moved from priority 0x3B to 0x3A. Across the four consecutive 10-second reports with the highest miss fraction, the RC4 mixer missed 992 of 7,652 requests and RC5 missed 4 of 7,732. The player heard no breakup in the RC5 ant encounter. These are software requests, not counts of audible dropouts. The fights were not frame-matched.
+
+### Adaptive LSFG
+
+The following medians use 10-second reports after skipping the first 50 seconds of each session. Windows include gameplay and menus. Window queue calls include generated frames but cannot establish display timing.
+
+| GPU budget | Ceiling | Reports | Source FPS | Window queue calls/s |
+|---|---|---:|---:|---:|
+| 30 ms | 3x | 23 | 24.4 | 50.1 |
+| 15 ms | 2x | 42 | 29.15 | 33.85 |
+| 15 ms | 2x | 72 | 29.4 | 33.1 |
+
+The tester also changed flow resolution for both 15 ms runs. The comparison does not isolate GPU budget. The longer 30 ms 2x session had no surviving matching queue counters. The tester observed HUD distortion while panning with a 3x ceiling at both 20 and 30 FPS caps. Keep this mode experimental.
+
 ## Before publishing
 
 - Repeat the same route from the same save at stock clocks. Keep the frame cap, LSFG and dynamic resolution settings fixed. Change one cache option at a time.

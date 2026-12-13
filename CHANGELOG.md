@@ -1,6 +1,6 @@
 # FNV-NX v1.2 — Release candidate
 
-This update focuses on controller switching, finer aiming and smoother loading. It also reduces repeated work when drawing scenes and reading music, textures and DLC from the SD card. Changes are relative to [v1.1](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1).
+This update improves audio during combat, adds camera controls and introduces optional adaptive frame generation. It also reduces repeated work when drawing scenes and reading music, textures and DLC from the SD card. Changes are relative to [v1.1](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1).
 
 ## Updating from v1.1
 
@@ -14,6 +14,10 @@ This update focuses on controller switching, finer aiming and smoother loading. 
 3. Keep your game files, matching TU5, DLC and saves. Reapply personal settings to the new TOML. If you use LSFG, keep your own compatible `lsfg/Lossless.dll`. The package excludes this DLL.
 
 For a fresh installation, use the [web installer](https://cyphernoodle.github.io/FNV-NX-installer/) once it lists v1.2. The system keyboard and new-save thumbnail fixes from v1.1 carry forward.
+
+## Switch build
+
+The package includes the PGO and LTO build with profiled BOLT changes to three functions and the UAM-04 shader cache. The bundled TOML groups settings by purpose. It caps the game at 30 FPS and disables logging, profiling and frame generation by default.
 
 ## Controls
 
@@ -34,12 +38,12 @@ For a fresh installation, use the [web installer](https://cyphernoodle.github.io
 - FSR 1 now calculates scaling constants outside the pixel shader. The SMAA edge pass also does less work.
 - Added experimental adaptive LSFG with a 30 or 60 FPS goal and a 2x or 3x ceiling. The Game Menu now exposes pacing mode, target and performance shaders. Fixed mode remains the default.
 - LSFG skips presentation passes during warmup while preserving the frame history needed for interpolation. Frame generation remains optional.
+- For a 30 FPS source cap and a 60 FPS goal, use `frame_cap = "30"`, `fnv_lsfg = true`, `fnv_lsfg_mode = "adaptive"`, `fnv_lsfg_target_fps = 60` and `fnv_lsfg_multiplier = 2`. Restart after changing LSFG settings. The multiplier limits the number of extra frames per pair. The FPS overlay counts source frames.
 
 ## Audio and storage
 
-- Switch audio rebuilds the queue after a stall and fades short gaps per client. Profile B requests two blocks per tick with a 24-block target.
-- The Switch scheduler gives the TU5 mixer priority over normal game threads. Set `fnv_audio_mixer_priority = false` to keep the previous scheduling. Console validation is pending.
-
+- Switch audio rebuilds the queue after a stall and fades short gaps per client. The default audio configuration requests two blocks per tick with a 24-block target.
+- The Switch scheduler gives the TU5 mixer priority over normal game threads. Set `fnv_audio_mixer_priority = false` to keep the previous scheduling. In a Switch combat test, the player heard no interruptions. The mixer missed four requests during the session.
 - XMA decoding processes only active contexts and groups worker notifications. Overlapping music reads reuse buffered data, including the final partial window.
 - With stream reuse enabled, small BSA reads share aligned cache pages. DLC archive reads can span multiple cached windows and fetch only the missing tail when the beginning is already cached.
 - The loader skips unnecessary tracking after preloading finishes and when a plan only opens files.
@@ -50,7 +54,8 @@ The [installer](https://cyphernoodle.github.io/FNV-NX-installer/) now accepts th
 
 ## Known issues
 
-- Audio can break up after loading a save or during gunfire. The new refill and gap handling still need a Switch retest.
+- Adaptive LSFG can miss its output target. With a 3x ceiling, moving the camera can distort the HUD. Try 2x or disable frame generation.
+- Short audio gaps may still occur under heavy load.
 - Streaming new areas from the SD card can cause frame-time spikes. Sustained 30 FPS at stock clocks is not guaranteed.
 - Victor's monitor may occasionally appear blank.
 - Italian media support remains experimental.
