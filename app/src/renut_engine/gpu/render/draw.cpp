@@ -17432,17 +17432,23 @@ void SyncColorViewLocked(HostSurface *surface, u32 source_va, u32 dest_texture_v
       }
       return;
     }
-    if (from == 0x0D && to == 0x15) {
-      if (LogLimited(logged_f16, 8)) {
+    // The most recently bound view may be older than the resolve source.
+    // Reserve samples for each direction and write order so repeated binds
+    // cannot consume the entire diagnostic budget before a newer write.
+    const bool fp10_rgba8 = (from == 0x3F && to == 0x06) || (from == 0x06 && to == 0x3F);
+    if (fp10_rgba8 || (from == 0x0D && to == 0x15)) {
+      static uint32_t logged_fp10[2][2] = {};
+      auto &counter = fp10_rgba8 ? logged_fp10[from == 0x3F][latest->write_seq > surface->write_seq] : logged_f16;
+      if (LogLimited(counter, fp10_rgba8 ? 2 : 8)) {
         const ClearRect rect = source_rect ? *source_rect : ClearRect{0, 0, int32_t(surface->width),
                                                                     int32_t(surface->height)};
         const auto cleared = [](const HostSurface *v) {
           return v->clear_known && v->clear_generation == v->generation && v->clear_writes == v->writes;
         };
-        RGPU_WARN("[fnv edram alias] frame {} 0D->15, no conversion; alias {:08X} resolve {:08X} texture {:08X} "
+        RGPU_WARN("[fnv edram alias] frame {} {:02X}->{:02X}, no conversion; alias {:08X} resolve {:08X} texture {:08X} "
                   "rect ({},{})-({},{}) flags {:X}; alias/resolve size {}x{}/{}x{}, info {:08X}/{:08X}, "
                   "color {:08X}/{:08X}, bind {}/{}, write {}/{}, draw {}/{}, full-clear {}/{}",
-                  TextureFrameLocked(), latest->guest_va, source_va, dest_texture_va,
+                  TextureFrameLocked(), from, to, latest->guest_va, source_va, dest_texture_va,
                   rect.x1, rect.y1, rect.x2, rect.y2, flags, latest->width, latest->height, surface->width,
                   surface->height, latest->info_word, surface->info_word, latest->color_info_word,
                   surface->color_info_word, latest->bound_serial, surface->bound_serial, latest->write_seq,
