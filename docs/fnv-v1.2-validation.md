@@ -32,9 +32,17 @@
 
 ### RC3 audio follow-up
 
-Audio briefly cut out after loading save 32. The log closed the save at 22:20:33.734 and recorded a 63.8 ms music read at 22:20:34.224, followed by several slow ESM reads. No audio queue depletion measurement is available. The cause remains unconfirmed.
+Audio briefly cut out after loading save 32. The log closed the save at 22:20:33.734 and recorded a 63.8 ms music read at 22:20:34.224, followed by several slow ESM reads. The separate rex_profile.log confirms empty software queues. The cause of the delayed supply is still under investigation.
 
-The separate `Prueba-audio-24` TOML changes only `audio_switch_frames_in_queue` from 20 to 24 (about 107 to 128 ms). Repeat the same load with the RC3 NRO and compare dropouts and input-to-sound delay. The 24-frame setting is a test, not a release default.
+The separate `Prueba-audio-24` TOML changes only `audio_switch_frames_in_queue` from 20 to 24 (about 107 to 128 ms). The tester reported fewer interruptions but still heard a dropout near 19 FPS. At 19.7 FPS the mixer lacked data on 220 of 1,912 requests in ten seconds. Across the five affected intervals per run, 2,015 of 9,580 requests missed with 20 frames and 650 of 9,552 with 24. These intervals are selected by misses and are not matched workloads. Neither run reported a wake with every hardware buffer released.
+
+The third run confirmed 24 frames with `audio_switch_pump_frames = 2` and logging enabled. For an equal-duration comparison, take eight consecutive 10-second reports starting at the report boundary nearest the final close of save 32, estimated from pump startup. Include reports with zero misses. The mixer lacked data for 2,015/15,360 requests (13.12%) with 20 frames, 650/15,288 (4.25%) with 24, and 172/15,284 (1.13%) with 24 in pairs. The paired run had no misses in the first three of those reports, then 5, 81, 0, 86 and 0. These are request counts, not audible dropout counts. Gameplay and SD timings varied. The paired setting remains under evaluation.
+
+### Audio regression check and camera follow-up
+
+- The tester still heard dropouts during gameplay with logging disabled. There is no event trace for that run. The two archived v1.1 candidate profiles (with and without BOLT) contained no missing requests, but neither establishes a matched save 32 test. A pre-RC1 UAM/EDRAM run on save 32 had 16 misses. RC2 had 7. The RC3 diagnostic alone cannot explain the first occurrence.
+- The Switch audio pump is unchanged from v1.1. XMA register dispatch and read caching changed. Compare save 32 with the same actions and audio options (24 blocks in pairs), changing only `fnv_io_stream_reuse`. Keep `log_level = "warn"` for rex_profile.log and disable draw counters in both runs. This isolates stream reuse, not the entire v1.1 change set.
+- After RC3 the FOV reader passed host tests against the supplied INI and synthetic input. The menu file writer preserved settings across repeated edits of both old and new TOMLs. Both changed translation units passed Switch syntax checks. Verify all four views after a full restart on hardware before release.
 
 ## Before publishing
 
