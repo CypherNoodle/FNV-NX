@@ -80,7 +80,19 @@ Open the in-game menu with the configured shortcut on Switch or F8 on PC. Gamma 
 
 Enable `fnv_renut_dynamic_resolution_handheld` or `fnv_renut_dynamic_resolution_docked` to use the faster resolution controller adapted from [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1). `fnv_dynamic_down_s` defaults to 0.5 seconds, `fnv_dynamic_average_weight` to 0.15, and `fnv_dynamic_down_to_room` selects a lower height with GPU headroom. The swapchain output size stays fixed.
 
-Frame generation is opt-in with `fnv_lsfg = true`. Place your own compatible `Lossless.dll` in `switch/fnv-nx/lsfg/`. The release archive excludes the DLL. Use VSync with deko3d swap interval 1. For 60 Hz output, use `fnv_lsfg_multiplier = 2` with `frame_cap = "30"`, or `fnv_lsfg_multiplier = 3` with `frame_cap = "20"`. The first run prepares a shader cache. Restart after changing the multiplier.
+Frame generation is opt-in with `fnv_lsfg = true`. Place your own compatible `Lossless.dll` in `switch/fnv-nx/lsfg/`. The release archive excludes the DLL. Use VSync with deko3d swap interval 1. For 60 Hz output, use `fnv_lsfg_multiplier = 2` with `frame_cap = "30"`, or `fnv_lsfg_multiplier = 3` with `frame_cap = "20"`. The first run prepares a shader cache. Restart after changing LSFG settings in the Game Menu or TOML.
+
+In `"fixed"` mode the multiplier sets the output ratio. In experimental `"adaptive"` mode it sets the maximum ratio. The scheduler estimates the source cadence and varies the number of intermediate frames per pair to approach the requested average. It skips interpolation during loading gaps and near or above the target. The target does not cap native frames or guarantee evenly spaced output. Use `frame_cap` separately to limit the game.
+
+```toml
+fnv_lsfg = true
+fnv_lsfg_mode = "adaptive"
+fnv_lsfg_target_fps = 30  # 30 or 60
+fnv_lsfg_multiplier = 2   # 2 or 3
+fnv_lsfg_performance = true
+```
+
+At 20 native FPS, a 60 FPS goal needs a 3x ceiling. Performance mode selects lighter shaders. A 3x ceiling allocates the larger graph even when fewer frames are generated.
 
 ## Building
 

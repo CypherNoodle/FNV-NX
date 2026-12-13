@@ -428,10 +428,21 @@ std::vector<Setting> MakeSettings(const std::string& file) {
          "fnv_lsfg", true, on_off(), 1,
          spanish ? "Experimental. Requiere Lossless.dll y VSync. Reinicia para aplicar."
                  : "Experimental. Requires Lossless.dll and VSync. Restart to apply.");
+  append(spanish ? "Modo LSFG" : "LSFG mode", "fnv_lsfg_mode", true,
+         {Q(spanish ? "Fijo" : "Fixed", "fixed"), Q(spanish ? "Adaptativo" : "Adaptive", "adaptive")}, 0,
+         spanish ? "Adaptativo ajusta los cuadros extra según los FPS reales. Requiere reiniciar."
+                 : "Adaptive varies extra frames with the source rate. Restart to apply.");
+  append(spanish ? "Objetivo LSFG" : "LSFG target", "fnv_lsfg_target_fps", true,
+         {C("30 FPS", "30", "30"), C("60 FPS", "60", "60")}, 1,
+         spanish ? "Solo adaptativo. No limita los FPS reales. Reinicia para aplicar."
+                 : "Adaptive only. Does not cap real frames. Restart to apply.");
+  append(spanish ? "Rendimiento LSFG" : "LSFG performance", "fnv_lsfg_performance", true, on_off(), 0,
+         spanish ? "Reduce el coste de interpolación a cambio de calidad. Requiere reiniciar."
+                 : "Trades interpolation quality for lower GPU cost. Restart to apply.");
   append(spanish ? "Multiplicador LSFG" : "LSFG multiplier",
          "fnv_lsfg_multiplier", true, {C("2x", "2", "2"), C("3x", "3", "3")}, 0,
-         spanish ? "Para 60 FPS de salida, usa 2x a 30 FPS o 3x a 20 FPS. Reinicia para aplicar."
-                 : "For 60 FPS output, use 2x at 30 FPS or 3x at 20 FPS. Restart to apply.");
+         spanish ? "Máximo en adaptativo. En fijo usa 2x a 30 FPS o 3x a 20 FPS. Requiere reiniciar."
+                 : "Adaptive ceiling. For fixed, use 2x at 30 FPS or 3x at 20 FPS. Restart to apply.");
 #endif
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),

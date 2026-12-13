@@ -57,6 +57,8 @@ public:
   uint32_t commandIndex = 0;
   std::chrono::steady_clock::time_point lastPresent{};
   double frameMs = 0;
+  unsigned adaptiveTarget = 0, extraFrames = 0;
+  double remainder = 0.5;
   unsigned cadenceSamples = 0;
   bool failed = false;
   ~Deko3DLsfg() {
@@ -196,10 +198,12 @@ public:
   void resetHistory() {
     frame = warmup = cadenceSamples = 0;
     lastPresent = {};
+    remainder = 0.5;
+    extraFrames = 0;
   }
 
   bool generate(DkCmdBuf commands, const Deko3DTexture &source) {
-    const bool ready = warmedUp();
+    const bool ready = warmedUp() && extraFrames != 0;
     const auto src = source.defaultView(), dst = images[frame % graph::history_image_count].view();
     const DkImageRect rect{0,0,0,width,height,1};
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image);
@@ -215,9 +219,11 @@ public:
         descriptors.image_descriptors * sizeof(DkImageDescriptor), backend::sampler_descriptor_count);
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
     std::fill(hazards.begin(), hazards.end(), 0);
-    for (unsigned dispatch = 0; dispatch < cache.graph.dispatches.size(); ++dispatch) {
-      // During warmup only the real frame is presented. Keep the passes
-      // that build temporal history, but omit writes to presentation images.
+    // Stage zero retains temporal history. Each following stage independently
+    // refines one timestamp. The scheduler validates contiguous stage ranges.
+    const auto &last = schedule.stages[adaptiveTarget && !ready ? 0u : extraFrames];
+    const unsigned end = last.first + last.count;
+    for (unsigned dispatch = 0; dispatch < end; ++dispatch) {
       if (!ready && presentationOnly[dispatch])
         continue;
       backend::DispatchBinding binding;
@@ -254,6 +260,11 @@ public:
       dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
       if (texture_slots) dkCmdBufBindTextures(commands, DkStage_Compute, 0, textures.data(), texture_slots);
       if (storage_slots) dkCmdBufBindImages(commands, DkStage_Compute, 0, storages.data(), storage_slots);
+      // With a 3x ceiling the first timestamp is 1/3. A single extra
+      // frame needs 1/2 instead. Constant buffer zero already holds the
+      // midpoint, so no uniforms in flight need to be overwritten.
+      if (extraFrames == 1 && config.generated_frames == 2 && binding.uniform_buffer == 1)
+        binding.uniform_buffer = 0;
       if (binding.uniform_slot != backend::no_slot)
         dkCmdBufBindUniformBuffer(commands, DkStage_Compute, binding.uniform_slot,
             uniform_memory.gpu() + binding.uniform_buffer * backend::uniform_buffer_stride,
@@ -275,6 +286,7 @@ public:
     if (std::fread(dll.data(), 1, dll.size(), file.get()) != dll.size()) return false;
     file.reset();
 
+    adaptiveTarget = settings.lsfgAdaptive ? settings.lsfgTargetFps : 0;
     config.performance = settings.lsfgPerformance;
     config.generated_frames = settings.lsfgMultiplier == 3 ? 2 : 1;
     config.flow_denominator = settings.lsfgHalfFlow ? 2 : 4;
@@ -320,6 +332,33 @@ public:
     const auto now = std::chrono::steady_clock::now();
     const double elapsed = std::chrono::duration<double, std::milli>(now - lastPresent).count();
     lastPresent = now;
+    extraFrames = config.generated_frames;
+    if (adaptiveTarget) {
+      // Never repay loading pauses with a burst of synthetic frames.
+      if (elapsed < 4.0 || elapsed > 100.0) {
+        resetHistory();
+        lastPresent = now;
+        return false;
+      }
+      frameMs = cadenceSamples ? (7.0 * frameMs + elapsed) / 8.0 : elapsed;
+      if (cadenceSamples < 8) ++cadenceSamples;
+      const double ratio = frameMs * adaptiveTarget / 1000.0;
+      // Avoid repeatedly warming the GPU for sub-percent timing jitter.
+      if (cadenceSamples < 8 || ratio <= (warmup ? 1.002 : 1.01)) {
+        frame = warmup = extraFrames = 0;
+        remainder = 0.5;
+        return false;
+      }
+      extraFrames = 0;
+      if (warmedUp()) {
+        // Each real frame consumes one output slot. Carry only the fractional
+        // demand across pairs (e.g. one midpoint every two pairs at 20 -> 30).
+        remainder += std::min(double(config.generated_frames), ratio - 1.0);
+        extraFrames = std::min(unsigned(config.generated_frames), static_cast<unsigned>(remainder));
+        remainder -= extraFrames;
+      }
+      return true;
+    }
     const double target = config.generated_frames == 2 ? 50.0 : 1000.0 / 30.0;
     // A single missed source frame invalidates the temporal pair even if
     // the average still looks good.

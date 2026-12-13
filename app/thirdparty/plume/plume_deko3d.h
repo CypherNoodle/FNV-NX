@@ -1302,6 +1302,8 @@ namespace plume {
         std::string lsfgDllPath;
         std::string lsfgCachePath;
         bool lsfgPerformance = true;
+        bool lsfgAdaptive = false;
+        uint32_t lsfgTargetFps = 60;
         bool lsfgHalfFlow = false;
         uint32_t lsfgMultiplier = 2;
         // sasrt-nx (2026-10-30): a multisampled pipeline gets the standard sample positions for its sample count

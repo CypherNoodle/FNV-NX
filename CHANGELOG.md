@@ -32,6 +32,7 @@ For a fresh installation, use the [web installer](https://cyphernoodle.github.io
 - The renderer checks up to four cache slots for a matching pipeline and retains multiple render states when their keys collide. Compatible materials also share samplers.
 - Simplified color, depth and FP10 HDR processing. Added diagnostics to distinguish the last EDRAM view bound from the last surface written.
 - FSR 1 now calculates scaling constants outside the pixel shader. The SMAA edge pass also does less work.
+- Added experimental adaptive LSFG with a 30 or 60 FPS goal and a 2x or 3x ceiling. The Game Menu now exposes pacing mode, target and performance shaders. Fixed mode remains the default.
 - LSFG skips presentation passes during warmup while preserving the frame history needed for interpolation. Frame generation remains optional.
 
 ## Audio and storage

@@ -2593,8 +2593,12 @@ namespace plume {
                 auto session = std::make_unique<Deko3DLsfg>(*device);
                 if (session->prepare(settings)) {
                     lsfg = std::move(session);
-                    logf("LSFG: ready; %ux with a sustained %u FPS source",
-                         settings.lsfgMultiplier, 60 / settings.lsfgMultiplier);
+                    if (settings.lsfgAdaptive)
+                        logf("LSFG: adaptive target %u FPS, max %ux, performance %d",
+                             settings.lsfgTargetFps, settings.lsfgMultiplier, int(settings.lsfgPerformance));
+                    else
+                        logf("LSFG: ready; %ux with a sustained %u FPS source",
+                             settings.lsfgMultiplier, 60 / settings.lsfgMultiplier);
                 } else {
                     logf("LSFG: unavailable; check the compatible DLL at %s", settings.lsfgDllPath.c_str());
                 }
@@ -2611,9 +2615,9 @@ namespace plume {
                     if (auto *slot = lsfg->begin()) {
                         // Reserve both lists before replacing the real frame. libnx only allows
                         // one dequeued window image, so present the midpoint before dequeuing again.
-                        const bool needsRestore = lsfg->warmedUp();
+                        const bool needsRestore = lsfg->warmedUp() && lsfg->extraFrames != 0;
                         std::array<Deko3DLsfg::CommandSlot *, 2> remaining{};
-                        const unsigned count = lsfg->config.generated_frames;
+                        const unsigned count = lsfg->extraFrames;
                         bool haveLists = needsRestore;
                         for (unsigned i = 0; i < count && haveLists; ++i) {
                             remaining[i] = lsfg->begin();

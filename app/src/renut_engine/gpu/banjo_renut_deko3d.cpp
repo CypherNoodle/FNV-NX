@@ -26,6 +26,10 @@
 
 REXCVAR_DEFINE_BOOL(fnv_lsfg, false, "FNV/Graphics", "Switch deko3d: experimental LSFG frame generation")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_STRING(fnv_lsfg_mode, "fixed", "FNV/Graphics", "LSFG pacing: fixed or adaptive")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(fnv_lsfg_target_fps, 60, "FNV/Graphics", "Adaptive LSFG output target: 30 or 60 FPS")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(fnv_lsfg_multiplier, 2, "FNV/Graphics", "LSFG multiplier: 2 with a 30 FPS cap, or 3 with a 20 FPS cap")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(fnv_lsfg_performance, true, "FNV/Graphics", "Use the LSFG performance shader graph")
@@ -776,6 +780,8 @@ void InstallShaderCache() {
   if (REXCVAR_GET(fnv_lsfg)) {
     options.lsfgDllPath = NextToExecutable("lsfg/Lossless.dll").string();
     options.lsfgCachePath = NextToExecutable("lsfg/deko3d").string();
+    options.lsfgAdaptive = REXCVAR_GET(fnv_lsfg_mode) == "adaptive";
+    options.lsfgTargetFps = REXCVAR_GET(fnv_lsfg_target_fps) == 30 ? 30 : 60;
     options.lsfgPerformance = REXCVAR_GET(fnv_lsfg_performance);
     options.lsfgHalfFlow = REXCVAR_GET(fnv_lsfg_half_flow);
     options.lsfgMultiplier = REXCVAR_GET(fnv_lsfg_multiplier) == 3 ? 3 : 2;

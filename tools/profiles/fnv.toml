@@ -48,6 +48,11 @@ fnv_renut_dynamic_docked_high = 900
 # === Frame generation (LSFG) ===
 # Requires your own lsfg/Lossless.dll. For 60 Hz, pair 2x with 30 FPS or 3x with 20 FPS.
 fnv_lsfg = true
+# "fixed" or "adaptive". Restart to apply LSFG changes.
+fnv_lsfg_mode = "fixed"
+# Adaptive output goal (30 or 60). frame_cap controls real frames separately.
+fnv_lsfg_target_fps = 60
+# Maximum multiplier in adaptive mode. Performance uses lighter shaders.
 fnv_lsfg_multiplier = 2
 fnv_lsfg_performance = true
 fnv_lsfg_half_flow = false
