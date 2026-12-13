@@ -8,11 +8,19 @@
 - RC1 applied BOLT to `memcpy`, `sub_82D3C7A8` and `sub_82683E90`. Verify the final build log before reporting coverage. The existing GCC profile predates some renderer changes.
 - The UAM-04 test cache includes 64 further shader variants with improved static metrics over UAM-03. The cache check covered 8,243 entries. Measured FPS varied between runs. Final shader selection is pending.
 
-## RC2 changes awaiting hardware testing
+## RC2 on Switch
 
 - Fast Draw can retain four render states per hash and probe four pipeline slots on a miss. The pipeline table still holds 4,096 entries. Each hit checks the full inputs, generation and provisional status. Set `fnv_pipeline_four_way = false` to compare with the earlier lookup policy.
 - The EDRAM diagnostic now distinguishes a recent binding from a newer write for RGBA16F and R32F views. It reports dimensions, addresses and write order when the RGBA16F view is newer. Cross-format reinterpretation remains unsupported.
 - Reuse overlapping XMA bytes when sliding the read window. Small read-only host archive requests can share aligned pages of up to 32 KiB for Fallout - Sound.bsa and 64 KiB for other BSA files. Set `fnv_io_stream_reuse = false` to compare with the RC1 read policy.
+
+### December 12, 2026 console results
+
+- RC2 package hashes matched. BOLT processed the same three functions as RC1. LSFG x2 queued interpolated frames at 1280 x 720.
+- Pipeline conflicts fell from 13,748 in 248,052 lookups (5.54%) to one in 404,240 (0.00025%). Fast Draw served 75.64% of draws in RC2.
+- The range cache served 1,892 of 4,102 requests (46%, up from 18%). Subrange hits rose from 228 to 1,499. SD traffic was 197.8 MB over 300 seconds versus 194.4 MB over 210 seconds. The slowest logged XMA read took 10.9 ms versus 63.9 ms. BSA reads still reached 60.8 ms.
+- Both 0x20 to 0x24 decisions kept the more recently written R32F surface. Eight unsupported conversions between 0x06 and 0x3F remain to investigate.
+- Median FPS across ten-second windows with over 100,000 draws was 26.96 versus 24.75 in RC1. The ten matched time windows gave 23.70 versus 27.63 with more draws in RC2. Different workloads prevent an FPS conclusion.
 
 ## Before publishing
 
