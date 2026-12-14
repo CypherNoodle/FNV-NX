@@ -160,4 +160,3 @@ void describe(ManifestHeader& header, const graph::Graph& graph) noexcept;
 [[nodiscard]] graph::Config configuration(const ManifestHeader& header) noexcept;
 
 }
-

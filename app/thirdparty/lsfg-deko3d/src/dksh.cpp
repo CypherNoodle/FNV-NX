@@ -3,13 +3,10 @@
 
 #include <lsfg/common/dksh.hpp>
 
-#include <atomic>
 #include <cstring>
 
 namespace lsfg::dksh {
 namespace {
-
-std::atomic<Compiler> g_compiler{nullptr};
 
 constexpr std::size_t offset_type = 0;
 constexpr std::size_t offset_entry_point = 4;
@@ -29,21 +26,6 @@ bool aligned(const std::uint32_t value) noexcept {
     return value % section_alignment == 0;
 }
 
-}
-
-void set_compiler(const Compiler compiler) noexcept {
-    g_compiler.store(compiler, std::memory_order_release);
-}
-
-bool compiler_available() noexcept {
-    return g_compiler.load(std::memory_order_acquire) != nullptr;
-}
-
-ErrorCode compile(const std::string_view glsl, Blob& out) {
-    out = Blob{};
-    if (glsl.empty()) return ErrorCode::invalid_argument;
-    const Compiler compiler = g_compiler.load(std::memory_order_acquire);
-    return compiler ? compiler(glsl, out) : ErrorCode::backend_unavailable;
 }
 
 ErrorCode validate(const std::span<const std::uint8_t> bytes, ComputeProgram& out) noexcept {
@@ -105,4 +87,3 @@ ErrorCode validate(const std::span<const std::uint8_t> bytes, ComputeProgram& ou
 }
 
 }
-

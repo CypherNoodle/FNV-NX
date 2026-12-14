@@ -38,4 +38,3 @@ struct ResourceTable {
     const Resource& resource) noexcept;
 
 }
-

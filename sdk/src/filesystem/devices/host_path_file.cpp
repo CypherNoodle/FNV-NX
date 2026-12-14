@@ -52,6 +52,11 @@ REXCVAR_DEFINE_DOUBLE(fnv_terminal_fov, -1.0, "Graphics", "Rendered terminal FOV
 
 REXCVAR_DEFINE_BOOL(fnv_io_stream_reuse, true, "Filesystem",
                     "Reuse XMA window tails and group small read-only Fallout BSA reads.");
+REXCVAR_DEFINE_BOOL(io_cache_id_absolute, true, "Filesystem",
+                    "The read caches key a file by its absolute path (its device's mount path included), so the same "
+                    "name in two devices (every DLC package's catalog files) is two files. false: the path within the "
+                    "device, as before (a read could be answered with another package's bytes)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(fnv_io_bink_read_ahead, false, "Filesystem",
                     "Use at least a 512 KiB read-ahead window for read-only Bink files.");
 
@@ -850,7 +855,8 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
   if (file_handle_ && entry && entry->is_read_only() && !wants_write &&
       (REXCVAR_GET(masseffect_io_cache_mb) > 0 || REXCVAR_GET(masseffect_io_ranges_mb) > 0)) {
     // Guest-relative names can repeat across read-only mounted devices.
-    cache_id_ = IdOfPath(rex::path_to_utf8(entry->host_path()));
+    const bool absolute = REXCVAR_GET(io_cache_id_absolute);
+    cache_id_ = IdOfPath(rex::path_to_utf8(absolute ? std::filesystem::absolute(entry->host_path()) : entry->host_path()));
   }
   if (file_handle_ && entry && entry->is_read_only() && !wants_write && REXCVAR_GET(fnv_io_trace_reads))
     trace_path_ = entry->path();

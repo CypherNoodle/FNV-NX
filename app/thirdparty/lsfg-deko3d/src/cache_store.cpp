@@ -317,4 +317,3 @@ bool same_modules(const Loaded& left, const Contents& right) noexcept {
 }
 
 }
-

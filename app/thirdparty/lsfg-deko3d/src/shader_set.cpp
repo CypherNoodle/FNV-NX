@@ -176,4 +176,3 @@ std::string_view precision_name(const Precision precision) noexcept {
 }
 
 }
-

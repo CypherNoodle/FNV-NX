@@ -86,4 +86,3 @@ std::uint32_t Arena::block_size() const noexcept {
 }
 
 }
-

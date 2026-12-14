@@ -51,4 +51,3 @@ enum class ErrorCode : std::uint32_t {
 [[nodiscard]] std::string_view error_name(ErrorCode code) noexcept;
 
 }
-

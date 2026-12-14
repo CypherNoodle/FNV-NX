@@ -819,4 +819,3 @@ std::string_view sampler_name(const Sampler sampler) noexcept {
 }
 
 }
-

@@ -35,6 +35,7 @@ REXCVAR_DEFINE_BOOL(fnv_dlc_unlock_packs, false, "fnv/DLC",
     "FNV packs that would be hidden from the game when false. None of the six supplied add-ons is unlock-only, so the "
     "hide list is empty and this key currently has no effect.");
 REXCVAR_DECLARE(std::string, dlc_hidden);  // sdk/src/system/xam/content_manager.cpp
+REXCVAR_DECLARE(bool, deadpool_dlc_enabled);  // sdk/src/system/xam/content_manager.cpp (deadpool-nx)
 
 namespace renut::dlc {
 

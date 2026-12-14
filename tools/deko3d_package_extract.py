@@ -25,7 +25,8 @@ def main():
     if magic != b'BDKG':
         sys.exit('not a BDKG package: %r' % magic)
     dictionary = data[32:32 + dict_size]
-    # ZSTD_createDDict in the runtime accepts both trained and raw dictionaries.
+    # Port 568 (fnv-nx): ZSTD_createDDict at run time takes a trained dictionary (magic 37 A4 30 EC) or raw content
+    # (what zstd --train leaves when it cannot train); this tool took only the first.
     zd = zstd.ZstdDict(dictionary, is_raw=not dictionary.startswith(b'\x37\xa4\x30\xec')) if dict_size else None
     os.makedirs(out, exist_ok=True)
     stages = {0: 'vs', 4: 'ps'}

@@ -54,4 +54,3 @@ using DigestHex = std::array<char, digest_hex_size + 1>;
 [[nodiscard]] DigestHex to_hex(const Digest& digest) noexcept;
 
 }
-

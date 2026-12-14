@@ -165,4 +165,3 @@ static_assert(sizeof(ConstantBuffer) == 48);
 [[nodiscard]] std::string_view sampler_name(Sampler sampler) noexcept;
 
 }
-

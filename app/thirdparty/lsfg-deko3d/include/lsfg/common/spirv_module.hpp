@@ -144,4 +144,3 @@ struct PatchSummary {
     PatchSummary& summary) noexcept;
 
 }
-

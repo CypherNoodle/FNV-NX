@@ -2,6 +2,7 @@
 #include "game_menu.h"
 
 #include <algorithm>
+#include <atomic>  // pgr4-nx (2026-12-11): g_renut_game_menu_open
 #include <cfloat>
 #include <cmath>
 #include <string>
@@ -26,7 +27,13 @@
 #include <rex/ui/overlay/achievement_icon_cache.h>
 
 #include "game_menu_fonts.h"
+#include "renut_engine/gpu/banjo_renut_tuning.h"  // port 540: MsaaPerMode / SmaaPerMode
 #include "game_menu_text.h"  // blur-nx (2026-11-18): the menu's text in the Xbox 360's twelve languages
+#if BANJO_RENUT_RENDERER
+namespace renut::gpu {
+std::string OverlayDiag();  // port 436 (Theft4-NX's U21): overlay/overlay_drawer.cpp, the presents that drew the menus
+}  // namespace renut::gpu
+#endif
 
 #include <rex/system/flags.h>              // rex::system::EffectiveLanguage
 #include <rex/system/util/xdbf_utils.h>    // the game's own languages (its XDBF)  // blur-nx (2026-11-18): Dear ImGui's misc/fonts, embedded by CMake (app/CMakeLists.txt)
@@ -49,6 +56,12 @@ int RexSwitchApplyFourCoreMode(int on);  // threading_switch.cpp: the forwarder'
 // blur-nx (2026-11-18): the menu's colour and font, both at once (the font: the atlas made again between frames).
 REXCVAR_DEFINE_STRING(menu_color, "Green", "UI",
                       "The game menu's colour: Green, Yellow, Red, Blue, Purple, Pink, Orange, White or Rainbow");
+// Port 700 (Street12-NX v0.91.0, 2026-11-28, GPL-3.0): the console's shared fonts can be left alone. An emulator without the
+// system archives (Ryujinx with keys and no firmware) throws at the first pl request and the run ends; with this off the menu
+// uses its own font only (System falls back to Roboto, no merged glyphs). On: as before.
+REXCVAR_DEFINE_BOOL(menu_shared_fonts, true, "UI",
+                    "The game menu takes the console's shared fonts (System, and the CJK / Cyrillic glyphs merged into "
+                    "the others). false: its own fonts only (an emulator without the system archives)");
 REXCVAR_DEFINE_STRING(menu_font, "System", "UI",
                       "The game menu's font: System (the console's own), Pixel (the debug overlay's ProggyTiny), "
                       "Roboto, Karla or Cousine. The menu changes it at once (the ImGui drawer's RequestFontRebuild)");
@@ -364,6 +377,74 @@ Choice Q(std::string label, std::string raw) {  // a string key: quoted in the f
 }
 std::vector<Choice> OnOff() { return {C("On", "true", "true"), C("Off", "false", "false")}; }
 
+// Port 540 (pgr3-nx's menu rows, 12 languages): the mode in a split row's label, and the right-stick throttle row.
+struct ModeText {
+  const char *handheld, *docked;
+};
+inline const ModeText kModeText[blur::kMenuLanguages] = {
+    {"handheld", "TV"},          {"portable", "TV"},        {"Handheld", "TV"},        {"portatile", "TV"},
+    {"portátil", "TV"},          {"przenośny", "TV"},       {"портативный", "ТВ"},     {"portátil", "TV"},
+    {"携帯モード", "TVモード"}, {"휴대 모드", "TV 모드"}, {"掌机模式", "电视模式"}, {"掌機模式", "TV模式"},
+};
+
+struct ThrottleText {
+  const char *label, *help;
+};
+inline const ThrottleText kThrottleText[blur::kMenuLanguages] = {
+    {"Right stick throttle",
+     "Push the right stick right to accelerate: all the way is full throttle, halfway is half. The right stick no "
+     "longer moves the camera; ZR still accelerates fully."},
+    {"Accélérateur au stick droit",
+     "Poussez le stick droit vers la droite pour accélérer : à fond, plein gaz ; à mi-course, la moitié. Le stick droit "
+     "ne déplace plus la caméra ; ZR accélère toujours à fond."},
+    {"Gas mit dem rechten Stick",
+     "Rechten Stick nach rechts drücken, um Gas zu geben: ganz ausgelenkt ist Vollgas, halb ist halbes Gas. Der rechte "
+     "Stick bewegt die Kamera nicht mehr; ZR gibt weiterhin Vollgas."},
+    {"Acceleratore sulla levetta destra",
+     "Spingi la levetta destra verso destra per accelerare: fino in fondo è il massimo, a metà è metà. La levetta destra "
+     "non muove più la telecamera; ZR accelera ancora al massimo."},
+    {"Acelerador en el stick derecho",
+     "Empuja el stick derecho hacia la derecha para acelerar: a fondo es aceleración máxima; a medias, la mitad. El "
+     "stick derecho ya no mueve la cámara; ZR sigue acelerando al máximo."},
+    {"Gaz na prawej gałce",
+     "Przechyl prawą gałkę w prawo, aby przyspieszać: do końca to pełny gaz, do połowy – połowa. Prawa gałka nie porusza "
+     "już kamerą; ZR nadal daje pełny gaz."},
+    {"Газ правым стиком",
+     "Отклоните правый стик вправо для газа: до упора — полный газ, наполовину — половина. Правый стик больше не "
+     "управляет камерой; ZR по-прежнему даёт полный газ."},
+    {"Acelerador no analógico direito",
+     "Empurre o analógico direito para a direita para acelerar: até ao fim é aceleração máxima, a meio é metade. O "
+     "analógico direito deixa de mover a câmara; ZR continua a acelerar ao máximo."},
+    {"右スティックでアクセル",
+     "右スティックを右に倒すとアクセル：最後まで倒すと全開、半分で半分。右スティックでカメラは動かなくなります。ZRは引き続き全開です。"},
+    {"오른쪽 스틱 가속",
+     "오른쪽 스틱을 오른쪽으로 밀면 가속: 끝까지 밀면 최대, 절반이면 절반. 오른쪽 스틱으로 카메라를 움직일 수 없게 됩니다. ZR은 계속 "
+     "최대 가속입니다."},
+    {"右摇杆油门", "向右推右摇杆加速：推到底为全油门，推一半为一半油门。右摇杆不再控制镜头；ZR 仍为全油门。"},
+    {"右搖桿油門", "向右推右搖桿加速：推到底為全油門，推一半為一半油門。右搖桿不再控制鏡頭；ZR 仍為全油門。"},
+};
+
+// A row as two, one per console mode (the keys msaa_level_handheld / _docked, banjo_renut_smaa_handheld / _docked): each
+// its own value, both with the single row's default (the per-mode keys' defaults are the single keys'). Only when the
+// per-mode keys rule (banjo_renut_tuning.cpp: not for a config that sets only the single key, where the single row
+// stays and its writes are the ones read) and both keys exist in this build.
+void SplitRow(std::vector<Setting>& s, const std::string& key, bool per_mode, const ModeText& mode) {
+  if (!per_mode || !rex::cvar::GetFlagInfo(key + "_handheld") || !rex::cvar::GetFlagInfo(key + "_docked"))
+    return;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (s[i].key != key)
+      continue;
+    Setting h = s[i], d = s[i];
+    h.key = key + "_handheld";
+    d.key = key + "_docked";
+    h.label = s[i].label + " (" + mode.handheld + ")";
+    d.label = s[i].label + " (" + mode.docked + ")";
+    s[i] = std::move(h);
+    s.insert(s.begin() + long(i) + 1, std::move(d));
+    return;
+  }
+}
+
 std::vector<Setting> MakeSettings(const std::string& file) {
   std::vector<Setting> s;
   auto append = [&](std::string label, std::string key, bool restart, std::vector<Choice> choices, int def, std::string help,
@@ -424,25 +505,14 @@ std::vector<Setting> MakeSettings(const std::string& file) {
          spanish ? "Escala la escena 3D antes del HUD. Se aplica al reiniciar."
                  : "Upscales the 3D scene before the HUD. Takes effect after restarting.");
 #if REX_PLATFORM_SWITCH
-  append(spanish ? "Generación de cuadros (LSFG)" : "Frame generation (LSFG)",
-         "fnv_lsfg", true, on_off(), 1,
-         spanish ? "Experimental. Requiere Lossless.dll y VSync. Reinicia para aplicar."
-                 : "Experimental. Requires Lossless.dll and VSync. Restart to apply.");
-  append(spanish ? "Modo LSFG" : "LSFG mode", "fnv_lsfg_mode", true,
-         {Q(spanish ? "Fijo" : "Fixed", "fixed"), Q(spanish ? "Adaptativo" : "Adaptive", "adaptive")}, 0,
-         spanish ? "Adaptativo ajusta los cuadros extra según los FPS reales. Requiere reiniciar."
-                 : "Adaptive varies extra frames with the source rate. Restart to apply.");
-  append(spanish ? "Objetivo LSFG" : "LSFG target", "fnv_lsfg_target_fps", true,
-         {C("30 FPS", "30", "30"), C("60 FPS", "60", "60")}, 1,
-         spanish ? "Solo adaptativo. No limita los FPS reales. Reinicia para aplicar."
-                 : "Adaptive only. Does not cap real frames. Restart to apply.");
-  append(spanish ? "Rendimiento LSFG" : "LSFG performance", "fnv_lsfg_performance", true, on_off(), 0,
-         spanish ? "Reduce el coste de interpolación a cambio de calidad. Requiere reiniciar."
-                 : "Trades interpolation quality for lower GPU cost. Restart to apply.");
-  append(spanish ? "Multiplicador LSFG" : "LSFG multiplier",
-         "fnv_lsfg_multiplier", true, {C("2x", "2", "2"), C("3x", "3", "3")}, 0,
-         spanish ? "Máximo en adaptativo. En fijo usa 2x a 30 FPS o 3x a 20 FPS. Requiere reiniciar."
-                 : "Adaptive ceiling. For fixed, use 2x at 30 FPS or 3x at 20 FPS. Restart to apply.");
+
+  append(spanish ? "Modo LSFG" : "LSFG mode", "renut_lsfg_mode", true,
+         {C(Tr(C_OFF), "0", "0"), C("30 → 60 FPS", "1", "1"),
+          C("25 → 50 FPS", "2", "2"), C("20 → 40 FPS", "3", "3")}, 0,
+         spanish ? "Requiere la caché Deko3D de Lossless Scaling."
+                 : "Requires the Lossless Scaling Deko3D cache.");
+  append(spanish ? "Rendimiento LSFG" : "LSFG performance", "renut_lsfg_performance", true, on_off(), 0,
+         spanish ? "Usa el modelo de interpolación ligero." : "Use the lighter interpolation model.");
 #endif
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
@@ -460,6 +530,15 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       5, Tr(H_DOCKED));
   add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
       TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
+  // ssasr-nx (2026-11-28, the user: "could we also add an option in the games config in game menu to adjust the gamma
+  // or something like that because it's so bright"): ssasr_brightness (present.cpp), -5 darker to +3 brighter, live.
+  // Only where the key is defined (the add above skips it elsewhere).
+  {
+    std::vector<Choice> steps;
+    for (int b = -5; b <= 3; ++b)
+      steps.push_back(C(b > 0 ? "+" + std::to_string(b) : std::to_string(b), std::to_string(b), std::to_string(b)));
+    add(T_BRIGHTNESS, "ssasr_brightness", false, std::move(steps), 5, Tr(H_BRIGHTNESS));  // 0
+  }
   add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
   std::vector<Choice> rumble_strength;
   for (int percent = 0; percent <= 100; percent += 5) {
@@ -480,6 +559,13 @@ std::vector<Setting> MakeSettings(const std::string& file) {
 #endif
   add(T_MSAA, "msaa_level", false, {C(Tr(C_OFF), "1", "1"), C("2x", "2", "2"), C("4x", "4", "4")}, kMsaaDefault,
       Tr(H_MSAA));
+  // Port 540 (pgr3-nx): MSAA and SMAA per console mode, when the per-mode keys rule (else the rows above stay as they
+  // are: they write the keys that are read).
+  {
+    const ModeText& mode = kModeText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
+    SplitRow(s, "banjo_renut_smaa", banjo::renut_gpu::SmaaPerMode(), mode);
+    SplitRow(s, "msaa_level", banjo::renut_gpu::MsaaPerMode(), mode);
+  }
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
@@ -495,6 +581,19 @@ std::vector<Setting> MakeSettings(const std::string& file) {
                  : "100% is the original response. Try 75% for finer aim. Full tilt keeps maximum turn speed.");
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
+  // Port 540 (pgr3-nx): the right stick as the accelerator (input_right_stick_throttle; off by default; live). Only where
+  // the key is defined (the Switch's input driver).
+  if (rex::cvar::GetFlagInfo("input_right_stick_throttle")) {
+    const ThrottleText& tt = kThrottleText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
+    Setting x;
+    x.label = tt.label;
+    x.key = "input_right_stick_throttle";
+    x.help = tt.help;
+    x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
+    x.default_choice = 0;
+    x.always_in_file = false;
+    s.push_back(std::move(x));
+  }
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
   // combo to open the menu"): input_menu_combo; any other set in the file shows as it is written.
   add(T_MENUBUTTONS, "input_menu_combo", false,
@@ -510,7 +609,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   for (Setting& x : s)  // the render targets are made anew for these: once, when the menu closes
     if (x.key == "banjo_renut_render_height_handheld" || x.key == "banjo_renut_render_height_docked" ||
         x.key == "banjo_renut_dynamic_resolution_handheld" || x.key == "banjo_renut_dynamic_resolution_docked" ||
-        x.key == "msaa_level")
+        x.key == "msaa_level" || x.key == "msaa_level_handheld" || x.key == "msaa_level_docked")
       x.apply_on_close = true;
   add(T_MENUFONT, "menu_font", false,
       {Q(Tr(C_SYSTEM), "System"), Q(Tr(C_PIXEL), "Pixel"), Q("Roboto", "Roboto"), Q("Karla", "Karla"),
@@ -687,8 +786,10 @@ void AddGameMenuFonts(ImFontAtlas* atlas) {
     sizes[0] = 20.0f, sizes[1] = 30.0f, sizes[2] = 17.0f, sizes[3] = 25.0f;
   }
 #if REX_PLATFORM_SWITCH
-  plInitialize(0 /* PlServiceType_User */);  // for the shared fonts (System, and the merged ones)
-  if (!data) {  // System (the default): the console's shared font
+  const bool shared_fonts = REXCVAR_GET(menu_shared_fonts);  // port 700
+  if (shared_fonts)
+    plInitialize(0 /* PlServiceType_User */);  // for the shared fonts (System, and the merged ones)
+  if (!data && shared_fonts) {  // System (the default): the console's shared font
     BlurPlFontData font{};
     if (plGetSharedFontByType(&font, 0 /* PlSharedFontType_Standard */) == 0 && font.address && font.size) {
       data = font.address;
@@ -708,6 +809,8 @@ void AddGameMenuFonts(ImFontAtlas* atlas) {
     ImFont* f = atlas->AddFontFromMemoryTTF(bytes, size, px, &config, kRanges);
 #if REX_PLATFORM_SWITCH
     for (int type : {0 /* Standard */, 4 /* KO */, 1 /* ChineseSimplified */, 3 /* ChineseTraditional */}) {
+      if (!REXCVAR_GET(menu_shared_fonts))  // port 700
+        break;
       BlurPlFontData shared{};
       if (plGetSharedFontByType(&shared, type) != 0 || !shared.address || !shared.size || shared.address == data)
         continue;
@@ -754,6 +857,10 @@ void GameMenuDialog::Toggle() {
     BeginClose();
 }
 
+// pgr4-nx (2026-12-11, blacklight_reswitch's): the menu open, for frame generation's pause
+// (renut_engine/gpu/backend/lsfg_present.cpp); the overlay always has a frame of its own, so its draws cannot tell.
+std::atomic<bool> g_renut_game_menu_open{false};
+
 void GameMenuDialog::Open() {
   // The menu's language: the game's (the language key's choice, "System" the console's), as the game shows it: its own
   // data's language for that one (English when the game lacks it). The rows take it at their first open, and again
@@ -767,7 +874,9 @@ void GameMenuDialog::Open() {
   LoadValues();
   rex::ui::SetGameInputBlocked(true);
   state_ = State::kOpening;
+  g_renut_game_menu_open.store(true, std::memory_order_relaxed);
   scroll_to_row_ = true;
+  draws_since_open_ = 0;  // port 436
   REXLOG_INFO("game menu: open");
 }
 
@@ -778,6 +887,7 @@ void GameMenuDialog::BeginClose() {
       Apply(s);
   Save();
   state_ = State::kClosing;
+  g_renut_game_menu_open.store(false, std::memory_order_relaxed);
   REXLOG_INFO("game menu: closed");
 }
 
@@ -859,7 +969,7 @@ void GameMenuDialog::Apply(Setting& s) {
     return;  // read at start: written for the next one
   const Choice& c = s.choices[size_t(s.value)];
   if (s.key == "frame_cap") {
-    BlurSetFrameCapLive(c.raw == "Off" ? 0 : std::atoi(c.raw.c_str()));
+    BlurSetFrameCapLive(c.raw == "Off" ? 0 : c.raw == "Game" ? -2 : std::atoi(c.raw.c_str()));  // pgr3-nx: -2 "Game"
     return;
   }
   if (s.key == "menu_font") {  // the atlas made again before the next frame, with this font
@@ -938,6 +1048,18 @@ int GameMenuDialog::RowCount() const {
 void GameMenuDialog::OnDraw(ImGuiIO& io) {
   if (state_ == State::kClosed)
     return;
+  rex::ui::NoteGameInputBlockDrawn();  // port 524 (lp3-nx): the input block holds while the menu is drawn
+  // Port 436 (2026-11-30; Theft4-NX's U21): proof in the log that the menu is drawn and presented, not only open (its
+  // first frame and its 120th), with the overlay's counts.
+  if (++draws_since_open_ == 1 || draws_since_open_ == 120) {
+#if BANJO_RENUT_RENDERER
+    const std::string overlay = renut::gpu::OverlayDiag();
+#else
+    const std::string overlay = "not Renut's renderer";
+#endif
+    REXLOG_INFO("game menu: frame {} drawn ({:.0f}x{:.0f}); the overlay so far: {}", draws_since_open_, io.DisplaySize.x,
+                io.DisplaySize.y, overlay);
+  }
   if (state_ == State::kClosing) {
     // Nothing drawn; the game gets its controllers back once every button is up (the + that closed the menu too).
     if (!AnyButtonDown()) {

@@ -55,8 +55,6 @@ struct Blob {
     ComputeProgram program;
 };
 
-using Compiler = ErrorCode (*)(std::string_view glsl, Blob& out);
-void set_compiler(Compiler compiler) noexcept;
 [[nodiscard]] bool compiler_available() noexcept;
 
 [[nodiscard]] ErrorCode compile(std::string_view glsl, Blob& out);
@@ -64,4 +62,3 @@ void set_compiler(Compiler compiler) noexcept;
 [[nodiscard]] ErrorCode validate(std::span<const std::uint8_t> bytes, ComputeProgram& out) noexcept;
 
 }
-

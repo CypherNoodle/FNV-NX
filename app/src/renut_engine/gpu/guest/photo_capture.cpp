@@ -182,7 +182,8 @@ const char *ReadSaveThumbnail(u32 texture, u32 locked_address, u32 locked_pitch)
   };
   auto readback = std::make_shared<Readback>(Readback{width, height, {}});
   render_thread::Queue([texture, readback] {
-    readback->failure = ReadResolvedTextureLocked(texture, readback->width, readback->height, readback->words);
+    readback->failure = ReadResolvedTextureLocked(texture, readback->width, readback->height, readback->words)
+                            ? nullptr : "resolved texture readback failed";
   });
   render_thread::Drain();
   if (readback->failure)

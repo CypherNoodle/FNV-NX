@@ -93,4 +93,3 @@ struct Rejection {
     Rejection& why);
 
 }
-

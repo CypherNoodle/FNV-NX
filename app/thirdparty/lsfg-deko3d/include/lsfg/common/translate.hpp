@@ -69,4 +69,3 @@ struct Module {
 [[nodiscard]] std::string_view slot_kind_name(SlotKind kind) noexcept;
 
 }
-

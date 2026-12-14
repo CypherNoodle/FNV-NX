@@ -52,4 +52,3 @@ struct DispatchBinding {
     DispatchBinding& out) noexcept;
 
 }
-

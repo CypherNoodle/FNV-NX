@@ -33,4 +33,3 @@ struct Schedule {
 [[nodiscard]] ErrorCode schedule(const graph::Graph& graph, Schedule& out);
 
 }
-

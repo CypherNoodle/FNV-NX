@@ -65,4 +65,3 @@ using Progress = std::function<void(const ModuleReport&)>;
 [[nodiscard]] std::string directory_for(std::string_view root, const Result& result);
 
 }
-

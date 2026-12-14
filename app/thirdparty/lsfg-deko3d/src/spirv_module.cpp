@@ -609,4 +609,3 @@ ErrorCode patch_storage_image_format(
 }
 
 }
-

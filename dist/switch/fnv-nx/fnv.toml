@@ -46,16 +46,12 @@ fnv_renut_dynamic_docked_low = 720
 fnv_renut_dynamic_docked_high = 900
 
 # === Frame generation (LSFG) ===
-# Requires your own lsfg/Lossless.dll. For 60 Hz, pair 2x with 30 FPS or 3x with 20 FPS.
-fnv_lsfg = false
-# "fixed" or "adaptive". Restart to apply LSFG changes.
-fnv_lsfg_mode = "adaptive"
-# Adaptive output goal (30 or 60). frame_cap controls real frames separately.
-fnv_lsfg_target_fps = 60
-# Maximum multiplier in adaptive mode. Performance uses lighter shaders.
-fnv_lsfg_multiplier = 2
-fnv_lsfg_performance = true
-fnv_lsfg_half_flow = false
+# 0 = Off, 1 = 30→60 FPS, 2 = 25→50 FPS, 3 = 20→40 FPS.
+# Prepare the Deko3D shader cache for your own Lossless.dll.
+# Shared cache: sdmc:/config/lsfg/Cache/Deko3D/{Performance,Quality}.
+renut_lsfg_mode = 0
+renut_lsfg_performance = true
+renut_lsfg_flow = 4
 
 # === Audio ===
 audio_switch_frames_in_queue = 24

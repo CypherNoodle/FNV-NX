@@ -66,4 +66,3 @@ struct ModuleRequest {
 [[nodiscard]] std::string_view precision_name(Precision precision) noexcept;
 
 }
-

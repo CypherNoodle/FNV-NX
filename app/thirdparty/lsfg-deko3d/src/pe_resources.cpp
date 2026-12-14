@@ -315,4 +315,3 @@ std::span<const std::uint8_t> resource_data(
 }
 
 }
-

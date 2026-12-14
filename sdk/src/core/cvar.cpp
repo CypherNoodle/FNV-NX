@@ -15,9 +15,13 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include <CLI/CLI.hpp>
 
@@ -55,6 +59,38 @@ std::vector<FlagEntry>& GetRegistryStorage() {
 std::unordered_map<std::string, size_t>& GetRegistryIndex() {
   static std::unordered_map<std::string, size_t> index;
   return index;
+}
+
+// Serialize a string cvar value as a TOML value. Let toml++ choose the
+// representation and do the escaping for us (it uses a literal '...' string
+// for values like Windows paths, e.g. 'X:\\Game', and a basic "..." string
+// otherwise). Writing the value raw instead would produce invalid TOML that
+// toml++ rejects on the next LoadConfig, silently discarding the whole file
+// and reverting the game to stock defaults.
+std::string FormatTomlString(std::string_view value) {
+  std::ostringstream oss;
+  toml::value v = toml::value<std::string>(std::string(value));
+  oss << v;
+  return oss.str();
+}
+
+// Format a parsed TOML scalar node back into its TOML literal form so an
+// existing config key that the cvar registry does not own can be written back
+// verbatim when saving. Returns an empty string for unsupported types.
+std::string FormatTomlNode(const toml::node& value) {
+  if (value.is_boolean()) {
+    return value.as_boolean()->get() ? "true" : "false";
+  }
+  if (value.is_integer()) {
+    return std::to_string(value.as_integer()->get());
+  }
+  if (value.is_floating_point()) {
+    return std::to_string(value.as_floating_point()->get());
+  }
+  if (value.is_string()) {
+    return FormatTomlString(value.as_string()->get());
+  }
+  return std::string();
 }
 
 // Values that arrived before their cvar was registered; runtime-loaded
@@ -602,7 +638,7 @@ std::string SerializeToTOML(std::string_view category) {
   for (const auto& entry : GetRegistryStorage()) {
     if (entry.category == category && entry.getter() != entry.default_value) {
       if (entry.type == FlagType::String) {
-        result += entry.name + " = \"" + entry.getter() + "\"\n";
+        result += entry.name + " = " + FormatTomlString(entry.getter()) + "\n";
       } else {
         result += entry.name + " = " + entry.getter() + "\n";
       }
@@ -795,7 +831,7 @@ void SaveConfig(const std::filesystem::path& config_path) {
   const auto aliases = fallout ? FnvConfigAliases() : ConfigNames{};
   std::string content = SerializeConfig(fallout ? &aliases : nullptr);
   if (content.empty()) {
-    REXLOG_DEBUG("SaveConfig: no modified flags to save");
+    REXLOG_DEBUG("SaveConfig: no flags to save");
     return;
   }
 

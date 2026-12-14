@@ -1,5 +1,7 @@
 #pragma once
 #include <rex/cvar.h>
+
+REXCVAR_DECLARE(bool, deadpool_fps_overlay_skip_empty);  // renut_engine/FPS.cpp (deadpool-nx)
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/keybinds.h>
 #include "imgui.h"
@@ -67,9 +69,13 @@ public:
         if (!fpsManager || !fpsManager->showFPS) return;
         if (!AppImGuiReady()) return;  // renut-ultimate (port 66)
 
-        const auto hostFps = rex::cvar::Query<double>("present_host_fps");
-        const auto generatedFps = rex::cvar::Query<double>("present_fsr3_generated_fps");
-        if (fpsManager->counters.empty() && !(hostFps > 0.5 || generatedFps > 0.5)) return;
+        // deadpool-nx (2026-11-19, v1.0.0): no window when there is nothing to show in it (no counter yet, no host or
+        // generated rate): an empty dark box in the corner otherwise.
+        float hostFps = static_cast<float>(rex::cvar::Query<double>("present_host_fps"));
+        float generatedFps = static_cast<float>(rex::cvar::Query<double>("present_fsr3_generated_fps"));
+        if (REXCVAR_GET(deadpool_fps_overlay_skip_empty) && fpsManager->counters.empty() && hostFps <= 0.5f &&
+            generatedFps <= 0.5f)
+            return;
 
         const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration;
 
