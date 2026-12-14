@@ -55,13 +55,22 @@ size_t StfsContainerFile::ReadRuns(uint8_t* out, size_t byte_offset, size_t leng
   const auto& list = entry_->block_list();
   size_t i = 0;
   size_t src_offset = 0;  // the file offset record i starts at
-  if (byte_offset >= cursor_offset_ && cursor_index_ < list.size()) {
-    i = cursor_index_;
-    src_offset = cursor_offset_;
-  }
-  while (i < list.size() && src_offset + list[i].length <= byte_offset) {
-    src_offset += list[i].length;  // wholly before the read
-    ++i;
+  auto* package = static_cast<StfsContainerDevice*>(entry_->device());
+  if (package->header().metadata.volume_type == XContentVolumeType::kStfs) {
+    // ReadSTFS stores one record per logical block, even for fragmented BSAs.
+    // Only the last record can be short. Physical offsets still come from list.
+    i = byte_offset / StfsContainerDevice::kBlockSize;
+    src_offset = i * StfsContainerDevice::kBlockSize;
+  } else {
+    // SVOD coalesces runs into variable-length records.
+    if (byte_offset >= cursor_offset_ && cursor_index_ < list.size()) {
+      i = cursor_index_;
+      src_offset = cursor_offset_;
+    }
+    while (i < list.size() && src_offset + list[i].length <= byte_offset) {
+      src_offset += list[i].length;
+      ++i;
+    }
   }
 
   size_t pos = byte_offset;  // the file offset of out
@@ -164,19 +173,42 @@ X_STATUS StfsContainerFile::ReadSync(std::span<uint8_t> buffer, size_t byte_offs
                    entry_->name());
       }
     } else {
-      auto window = std::min_element(windows.begin(), windows.end(), [](const auto& a, const auto& b) {
-        return a.last_used < b.last_used;
-      });
+      const size_t start = byte_offset + done;
+      const size_t end = byte_offset + length;
+      // A backward seek can leave the entire suffix in another window.
+      // Keep that window alive until the missing prefix has been read.
+      auto suffix = windows.end();
+      for (auto it = windows.begin(); it != windows.end(); ++it) {
+        if (it->entry == entry_ && it->offset > start && it->offset < end &&
+            end - it->offset <= it->bytes.size() &&
+            (suffix == windows.end() || it->offset < suffix->offset))
+          suffix = it;
+      }
+      auto window = windows.end();
+      for (auto it = windows.begin(); it != windows.end(); ++it)
+        if (it != suffix && (window == windows.end() || it->last_used < window->last_used))
+          window = it;
+      const size_t fill = suffix == windows.end() ? std::min(kReadAhead, entry_->size() - start)
+                                                  : suffix->offset - start;
       window->entry = entry_;
-      window->offset = byte_offset + done;
-      window->bytes.resize(std::min(kReadAhead, entry_->size() - window->offset));
-      window->bytes.resize(ReadRuns(window->bytes.data(), window->offset, window->bytes.size()));
+      window->offset = start;
+      window->bytes.resize(fill);
+      window->bytes.resize(ReadRuns(window->bytes.data(), start, fill));
       ++device->archive_window_fills_;
       window->last_used = ++device->archive_window_clock_;
       const size_t n = std::min(length - done, window->bytes.size());
       if (n)
         std::memcpy(buffer.data() + done, window->bytes.data(), n);
       done += n;
+      if (suffix != windows.end() && n == fill) {
+        // Never append data after a short disk read. Adjacent cache windows
+        // also answer the next identical read through the prefix loop above.
+        const size_t tail = length - done;
+        std::memcpy(buffer.data() + done, suffix->bytes.data(), tail);
+        suffix->last_used = ++device->archive_window_clock_;
+        device->archive_window_hit_bytes_ += tail;
+        done += tail;
+      }
     }
     *out_bytes_read = done;
   } else {

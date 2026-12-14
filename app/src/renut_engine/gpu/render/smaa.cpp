@@ -34,6 +34,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <plume_render_interface.h>
@@ -107,7 +108,28 @@ struct PassTexture {
 
 using PipelineMap = std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>>;  // by the target's format
 
-struct Smaa {
+struct SmaaSet {
+  // At the target's host size and format.
+  uint32_t width = 0, height = 0;
+  plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
+  PassTexture src, edges, weights, mask;
+  std::unique_ptr<plume::RenderFramebuffer> edge_framebuffer, weights_framebuffer;
+  bool Matches(uint32_t w, uint32_t h, plume::RenderFormat f) const {
+    return width == w && height == h && format == f && edge_framebuffer && weights_framebuffer;
+  }
+  void Release() {
+    edge_framebuffer.reset();
+    weights_framebuffer.reset();
+    src.Release();
+    edges.Release();
+    weights.Release();
+    mask.Release();
+    width = height = 0;
+  }
+};
+
+struct Smaa : SmaaSet {
+  SmaaSet spare;  // One previous DRS size, never the external blend target.
   bool failed = false;  // a shader or pipeline could not be made: SMAA stays off
   uint64_t retry_frame = 0;  // sasrt-nx (2026-11-09 night; port 58): its textures could not be made: tried again then
   std::unique_ptr<plume::RenderShader> vs, edge_ps, weights_ps[2], blend_ps;
@@ -115,11 +137,6 @@ struct Smaa {
   PipelineMap edge_pipelines, blend_pipelines;
   PassTexture area, search;
   bool lookup_uploaded = false;
-  // At the target's host size and format.
-  uint32_t width = 0, height = 0;
-  plume::RenderFormat format = plume::RenderFormat::UNKNOWN;
-  PassTexture src, edges, weights, mask;
-  std::unique_ptr<plume::RenderFramebuffer> edge_framebuffer, weights_framebuffer;
   // The blend pass's framebuffer: the target with the mask, for the surface and generation it was made for.
   const HostSurface *target_surface = nullptr;
   uint64_t target_generation = 0;
@@ -315,20 +332,47 @@ bool Prepare(VideoState &s, HostSurface *surface, uint32_t width, uint32_t heigh
       return false;  // the upload ring is full this frame: the next one
     m.lookup_uploaded = true;
   }
-  if (m.width != width || m.height != height || m.format != surface->format || !m.src.texture) {
-    m.width = width;
-    m.height = height;
-    m.format = surface->format;
-    m.check.Release();  // the comparison's: made again at the new size when wanted
-    m.check_weights.Release();
-    m.check_edges.Release();
+  using namespace banjo::renut_gpu;
+  if (m.spare.src.texture && (MemoryLow() || MemoryCritical()))
+    m.spare.Release();
+  if (!m.Matches(width, height, surface->format)) {
+    m.target_framebuffer.reset();
     m.check_framebuffer.reset();
     m.check_weights_framebuffer.reset();
     m.check_edges_framebuffer.reset();
-    if (!MakeTexture(s, m.src, width, height, surface->format, "renut SMAA source") ||
-        !MakeTexture(s, m.edges, width, height, kEdgesFormat, "renut SMAA edges") ||
-        !MakeTexture(s, m.weights, width, height, kWeightsFormat, "renut SMAA weights") ||
-        !MakeTexture(s, m.mask, width, height, kMaskFormat, "renut SMAA mask")) {
+    m.check.Release();
+    m.check_weights.Release();
+    m.check_edges.Release();
+    auto &active = static_cast<SmaaSet &>(m);
+    if (m.spare.Matches(width, height, surface->format)) {
+      std::swap(active, m.spare);
+    } else {
+      m.spare.Release();
+      const auto room = g_heap_free_mb.load(std::memory_order_relaxed);
+      if (IsDeko3D() && m.src.texture && width <= 1280 && height <= 736 &&
+          m.width <= 1280 && m.height <= 736 && room != UINT32_MAX &&
+          room > MemoryLowMarkMb() + 16 && !MemoryLow() && !MemoryCritical())
+        std::swap(active, m.spare);
+      else
+        active.Release();
+    }
+  }
+  if (!m.Matches(width, height, surface->format)) {
+    m.width = width;
+    m.height = height;
+    m.format = surface->format;
+    const auto allocate = [&]() {
+      return MakeTexture(s, m.src, width, height, surface->format, "renut SMAA source") &&
+             MakeTexture(s, m.edges, width, height, kEdgesFormat, "renut SMAA edges") &&
+             MakeTexture(s, m.weights, width, height, kWeightsFormat, "renut SMAA weights") &&
+             MakeTexture(s, m.mask, width, height, kMaskFormat, "renut SMAA mask");
+    };
+    bool ready = allocate();
+    if (!ready && m.spare.src.texture) {
+      m.spare.Release();
+      ready = allocate();
+    }
+    if (!ready) {
       // sasrt-nx (2026-11-09 night; port 58; SASRT's run mem12: a memory emergency, 27 textures not made in a second):
       // out of memory for a moment, most likely: frames without SMAA for 60 frames, then tried again, not off for the
       // rest of the session

@@ -65,6 +65,11 @@ REXCVAR_DEFINE_BOOL(pacman_renut_queue_drain, true, "PacMan/Renderer",
                     "Also keeps late input from pushing the frames back into it (1 ms more margin a late image)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DECLARE(bool, pacman_renut_double_buffer);  // gpu/backend/video.cpp
+#if defined(PLUME_DEKO3D)
+REXCVAR_DECLARE(bool, fnv_lsfg);
+REXCVAR_DECLARE(std::string, fnv_lsfg_mode);
+REXCVAR_DECLARE(int32_t, fnv_lsfg_target_fps);
+#endif
 // pacman-nx (2026-11-03, the user: "look how futari does it"): futari-nx's futari_vblank_display_sync and
 // futari_vblank_phase_auto (futari_renut_vblank.cpp, docs/futari-notes.md "Input lag"). See display_sync.h.
 // renut-ultimate (2026-11-12, port 97; the user's call): off by default. It fixed pacman-nx's input lag at its full
@@ -594,8 +599,17 @@ uint64_t NextRelease(uint64_t now, uint64_t previous, uint64_t frame_ns, bool *a
   // with 15-17 ms of that in the limiter, the GPU 18 ms, the 1 % lows 33-35 fps). It goes at its own time instead; at or
   // above the cap the releases are the grid's (the previous one on it, the frame a whole number of refreshes), the same.
   // A frame of one refresh only (a 60 cap at 60 Hz: each image is shown at the refresh after it, on the grid or not); a
-  // cap of two refreshes or more keeps its cadence by the grid, as before.
-  if (previous && refreshes == 1 && release > previous + frame && NoLateSnapOn()) {
+  // Adaptive 30 -> 60 also presents a midpoint. After a late game frame,
+  // snapping the next release forward can cost almost a whole refresh.
+  // Ignore sub-millisecond grid drift so steady frames stay phase anchored.
+  bool avoid_snap = refreshes == 1;
+#if defined(PLUME_DEKO3D)
+  static const bool adaptive60 = REXCVAR_GET(fnv_lsfg) && REXCVAR_GET(fnv_lsfg_mode) == "adaptive" &&
+                                 REXCVAR_GET(fnv_lsfg_target_fps) == 60;
+  if (adaptive60 && refreshes == 2 && release > previous + frame + 500000u)
+    avoid_snap = true;
+#endif
+  if (previous && avoid_snap && release > previous + frame && NoLateSnapOn()) {
     g_late_snaps_avoided.fetch_add(1, std::memory_order_relaxed);
     return std::max(now, previous + frame);  // not anchored: off the grid, as a late frame's release
   }

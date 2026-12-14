@@ -60,6 +60,24 @@ public:
   unsigned adaptiveTarget = 0, extraFrames = 0;
   double remainder = 0.5;
   unsigned cadenceSamples = 0;
+  struct Report {
+    unsigned inputs = 0, generated = 0, blocked = 0, sourceChanges = 0, scaleChanges = 0;
+    unsigned gaps = 0, busy = 0, warming = 0, noExtra = 0;
+  } report;
+
+  void startReportFrame(bool allowed, bool changed, bool scaled) {
+    if (report.inputs == 300) {
+      deko3dLog("LSFG: %u inputs, %u generated, %u blocked, %u source resets, "
+                "%u scale changes, %u timing gaps, %u busy, %u warming, %u without demand",
+                report.inputs, report.generated, report.blocked, report.sourceChanges,
+                report.scaleChanges, report.gaps, report.busy, report.warming, report.noExtra);
+      report = {};
+    }
+    ++report.inputs;
+    report.blocked += !allowed;
+    report.sourceChanges += allowed && changed;
+    report.scaleChanges += scaled;
+  }
   bool failed = false;
   ~Deko3DLsfg() {
     // The swapchain idles the queue before releasing the session.
@@ -76,7 +94,17 @@ public:
   }
   std::vector<DkShader> shaders;
   std::vector<Image> images;
-  std::vector<uint8_t> hazards;
+  // Descriptors and variants are constant until the output graph is rebuilt.
+  // Cache commands' arguments, never command buffers or fence ownership.
+  struct Dispatch {
+    std::array<DkResHandle, backend::max_texture_slots> textures{};
+    std::array<DkResHandle, backend::max_storage_slots> storages{};
+    unsigned textureCount = 0, storageCount = 0;
+    unsigned pass = 0, groupsX = 0, groupsY = 0, uniformSlot = 0, uniformBuffer = 0;
+    struct Sync { bool barrier = false; uint32_t invalidate = 0; };
+    Sync full, warm;
+  };
+  std::vector<Dispatch> dispatches;
   std::vector<bool> presentationOnly;
   unsigned frame = 0, warmup = 0, generated = UINT32_MAX;
   uint32_t width = 0, height = 0;
@@ -105,6 +133,55 @@ public:
       maker.control = pass.dksh.data();
       dkShaderInitialize(&shaders[i], &maker);
       if (!dkShaderIsValid(&shaders[i])) return false;
+    }
+    return true;
+  }
+
+  bool prepareDispatches() {
+    const size_t stride = cache.graph.dispatches.size();
+    dispatches.clear();
+    dispatches.resize(stride * schedule.cycle);
+    std::vector<uint8_t> full(images.size()), warm(images.size());
+    for (unsigned phase = 0; phase < schedule.cycle; ++phase) {
+      // Each generate() begins with a full barrier. The active stages are
+      // always a prefix. Warmup skips output-only passes inside that prefix.
+      std::fill(full.begin(), full.end(), 0);
+      std::fill(warm.begin(), warm.end(), 0);
+      for (unsigned i = 0; i < stride; ++i) {
+        backend::DispatchBinding b;
+        if (!lsfg::succeeded(backend::bind(cache, plan, descriptors, i, phase, b)))
+          return false;
+        auto &d = dispatches[phase * stride + i];
+        d.pass = b.pass;
+        d.groupsX = b.groups_x;
+        d.groupsY = b.groups_y;
+        d.uniformSlot = b.uniform_slot;
+        d.uniformBuffer = b.uniform_buffer;
+        for (unsigned j = 0; j < b.texture_count; ++j) {
+          const auto &t = b.textures[j];
+          d.textures[t.slot] = dkMakeTextureHandle(t.descriptor, t.sampler);
+          d.textureCount = std::max(d.textureCount, t.slot + 1);
+        }
+        for (unsigned j = 0; j < b.storage_count; ++j) {
+          const auto &t = b.storages[j];
+          d.storages[t.slot] = dkMakeImageHandle(t.descriptor);
+          d.storageCount = std::max(d.storageCount, t.slot + 1);
+        }
+        const auto recordSync = [&](std::vector<uint8_t> &access, Dispatch::Sync &sync) {
+          for (unsigned j = 0; j < b.texture_count; ++j)
+            if (access[b.textures[j].image] & 2) {
+              sync.barrier = true;
+              sync.invalidate = DkInvalidateFlags_Image;
+            }
+          for (unsigned j = 0; j < b.storage_count; ++j)
+            if (access[b.storages[j].image]) sync.barrier = true;
+          if (sync.barrier) std::fill(access.begin(), access.end(), 0);
+          for (unsigned j = 0; j < b.texture_count; ++j) access[b.textures[j].image] |= 1;
+          for (unsigned j = 0; j < b.storage_count; ++j) access[b.storages[j].image] |= 2;
+        };
+        recordSync(full, d.full);
+        if (!presentationOnly[i]) recordSync(warm, d.warm);
+      }
     }
     return true;
   }
@@ -184,7 +261,7 @@ public:
       memcpy(static_cast<uint8_t *>(uniform_memory.cpu()) + i * backend::uniform_buffer_stride,
              &constants, sizeof(constants));
     }
-    hazards.assign(images.size(), 0);
+    if (!prepareDispatches()) return false;
     frame = warmup = 0;
     width = w; height = h;
 
@@ -218,7 +295,6 @@ public:
     dkCmdBufBindSamplerDescriptorSet(commands, descriptor_memory.gpu() +
         descriptors.image_descriptors * sizeof(DkImageDescriptor), backend::sampler_descriptor_count);
     dkCmdBufBarrier(commands, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
-    std::fill(hazards.begin(), hazards.end(), 0);
     // Stage zero retains temporal history. Each following stage independently
     // refines one timestamp. The scheduler validates contiguous stage ranges.
     const auto &last = schedule.stages[adaptiveTarget && !ready ? 0u : extraFrames];
@@ -226,50 +302,21 @@ public:
     for (unsigned dispatch = 0; dispatch < end; ++dispatch) {
       if (!ready && presentationOnly[dispatch])
         continue;
-      backend::DispatchBinding binding;
-      if (!lsfg::succeeded(backend::bind(cache, plan, descriptors, dispatch, frame, binding))) {
-        failed = true;
-        return false;
-      }
-      bool barrier = false;
-      uint32_t invalidate = 0;
-      for (unsigned i = 0; i < binding.texture_count; ++i)
-        if (hazards[binding.textures[i].image] & 2) { barrier = true; invalidate |= DkInvalidateFlags_Image; }
-      for (unsigned i = 0; i < binding.storage_count; ++i)
-        if (hazards[binding.storages[i].image]) barrier = true;
-      if (barrier) {
-        dkCmdBufBarrier(commands, DkBarrier_Primitives, invalidate);
-        std::fill(hazards.begin(), hazards.end(), 0);
-      }
-      std::array<DkResHandle, backend::max_texture_slots> textures{};
-      std::array<DkResHandle, backend::max_storage_slots> storages{};
-      unsigned texture_slots = 0, storage_slots = 0;
-      for (unsigned i = 0; i < binding.texture_count; ++i) {
-        const auto &texture = binding.textures[i];
-        textures[texture.slot] = dkMakeTextureHandle(texture.descriptor, texture.sampler);
-        texture_slots = std::max(texture_slots, texture.slot + 1);
-        hazards[texture.image] |= 1;
-      }
-      for (unsigned i = 0; i < binding.storage_count; ++i) {
-        const auto &storage = binding.storages[i];
-        storages[storage.slot] = dkMakeImageHandle(storage.descriptor);
-        storage_slots = std::max(storage_slots, storage.slot + 1);
-        hazards[storage.image] |= 2;
-      }
-      const DkShader *shader = &shaders[binding.pass];
+      const auto &d = dispatches[frame * cache.graph.dispatches.size() + dispatch];
+      const auto &sync = ready ? d.full : d.warm;
+      if (sync.barrier) dkCmdBufBarrier(commands, DkBarrier_Primitives, sync.invalidate);
+      const DkShader *shader = &shaders[d.pass];
       dkCmdBufBindShaders(commands, DkStageFlag_Compute, &shader, 1);
-      if (texture_slots) dkCmdBufBindTextures(commands, DkStage_Compute, 0, textures.data(), texture_slots);
-      if (storage_slots) dkCmdBufBindImages(commands, DkStage_Compute, 0, storages.data(), storage_slots);
-      // With a 3x ceiling the first timestamp is 1/3. A single extra
-      // frame needs 1/2 instead. Constant buffer zero already holds the
-      // midpoint, so no uniforms in flight need to be overwritten.
-      if (extraFrames == 1 && config.generated_frames == 2 && binding.uniform_buffer == 1)
-        binding.uniform_buffer = 0;
-      if (binding.uniform_slot != backend::no_slot)
-        dkCmdBufBindUniformBuffer(commands, DkStage_Compute, binding.uniform_slot,
-            uniform_memory.gpu() + binding.uniform_buffer * backend::uniform_buffer_stride,
-            backend::uniform_buffer_stride);
-      dkCmdBufDispatchCompute(commands, binding.groups_x, binding.groups_y, 1);
+      if (d.textureCount) dkCmdBufBindTextures(commands, DkStage_Compute, 0, d.textures.data(), d.textureCount);
+      if (d.storageCount) dkCmdBufBindImages(commands, DkStage_Compute, 0, d.storages.data(), d.storageCount);
+      // When 3x needs just one frame, use the midpoint instead of 1/3.
+      if (d.uniformSlot != backend::no_slot) {
+        const unsigned index = extraFrames == 1 && config.generated_frames == 2 && d.uniformBuffer == 1
+                                   ? 0u : d.uniformBuffer;
+        dkCmdBufBindUniformBuffer(commands, DkStage_Compute, d.uniformSlot,
+            uniform_memory.gpu() + index * backend::uniform_buffer_stride, backend::uniform_buffer_stride);
+      }
+      dkCmdBufDispatchCompute(commands, d.groupsX, d.groupsY, 1);
     }
     dkCmdBufBarrier(commands, DkBarrier_Primitives, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
     frame = (frame + 1) % schedule.cycle;
@@ -336,6 +383,7 @@ public:
     if (adaptiveTarget) {
       // Never repay loading pauses with a burst of synthetic frames.
       if (elapsed < 4.0 || elapsed > 100.0) {
+        if (g_deko3dCounts) ++report.gaps;
         resetHistory();
         lastPresent = now;
         return false;
@@ -344,7 +392,10 @@ public:
       if (cadenceSamples < 8) ++cadenceSamples;
       const double ratio = frameMs * adaptiveTarget / 1000.0;
       // Avoid repeatedly warming the GPU for sub-percent timing jitter.
-      if (cadenceSamples < 8 || ratio <= (warmup ? 1.002 : 1.01)) {
+      // Start filling history on the first valid interval. The graph's
+      // measured warmup still gates output. Fixed mode keeps its stability gate.
+      if (ratio <= (warmup ? 1.002 : 1.01)) {
+        if (g_deko3dCounts) ++report.noExtra;
         frame = warmup = extraFrames = 0;
         remainder = 0.5;
         return false;
@@ -375,8 +426,11 @@ public:
 
   CommandSlot *begin() {
     auto &slot = commands[commandIndex];
-    commandIndex = (commandIndex + 1) % (config.generated_frames == 2 ? commands.size() : 3);
+    // A 2x pair consumes two lists. Allow three pairs in flight in adaptive
+    // mode, allocating lazily and retaining the fence check on every reuse.
+    commandIndex = (commandIndex + 1) % ((adaptiveTarget || config.generated_frames == 2) ? commands.size() : 3);
     if (slot.submitted && dkFenceWait(&slot.fence, 0) != DkResult_Success) {
+      if (g_deko3dCounts) ++report.busy;
       return nullptr;
     }
     if (!slot.memory) {

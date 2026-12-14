@@ -6,7 +6,7 @@ FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC95
 
 The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
 
-See the [v1.2 candidate changelog](CHANGELOG.md) and [v1.1 release notes](docs/release-v1.1.md).
+See the [v1.2 changelog](CHANGELOG.md) and [v1.1 release notes](docs/release-v1.1.md).
 
 ## Known issues
 
@@ -15,7 +15,7 @@ See the [v1.2 candidate changelog](CHANGELOG.md) and [v1.1 release notes](docs/r
 
 ## Installation
 
-The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, or `tu00000005_00000000` for `78FF7252`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.1 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.1) to use the optimized shader cache.
+The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, or `tu00000005_00000000` for `78FF7252`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.2 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.2) to use the optimized shader cache.
 
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
@@ -42,7 +42,7 @@ The TU5 executable patch must match the build.
 
 ### Runtime settings in `fnv.toml`
 
-Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.2 candidate profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
+Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.2 profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 | Setting | What it does |
 | --- | --- |
@@ -52,14 +52,14 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | `fnv_first_person_fov` | First-person model, 45–100. The supplied TOML uses 65. |
 | `fnv_pipboy_fov` | Pip-Boy view, 35–80. The supplied TOML uses 50. |
 | `fnv_terminal_fov` | Terminal framing, 0.10–0.25. The supplied TOML uses 0.15. |
-| `fnv_right_stick_sensitivity` | Adjust aim near the center from 50% to 150%. Try 75% for finer movement. Full stick travel is preserved. |
+| `fnv_right_stick_sensitivity` | Adjust aim near the center from 50% to 150%. The release uses 75% for finer movement. Full stick travel is preserved. |
 | `fnv_rumble_strength` | Vibration strength from 0% to 100%. The default is 100%. |
 | `fnv_fast_target_recheck` | Let Fast Draw check whether the render targets really changed. Turn this off to isolate a new rendering issue. |
 | `input_menu_combo` | Switch game menu shortcut, default `"A+B+X+Y+L+R"`. For example, use `"L+R+MINUS"`. Thanks to Blur NX for the menu and shortcut. |
 | `fnv_renut_render_height_handheld` / `fnv_renut_render_height_docked` | Set the 3D render height in each mode. The release uses `720` handheld and `1080` docked. Lower values can reduce GPU load. |
 | `fnv_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
-| `fnv_renut_dynamic_resolution_handheld` / `fnv_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are `false` in v1.0, so the fixed render heights apply. |
-| `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The supplied TOML uses `8`. Use `0` to follow the game's original filtering. |
+| `fnv_renut_dynamic_resolution_handheld` / `fnv_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are enabled by default in v1.2 (540–720p handheld, 720–900p docked). |
+| `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The supplied TOML uses `4`. Use `0` to follow the game's original filtering. |
 | `fnv_renut_smaa` / `fnv_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
 | `fnv_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
 | `audio_switch_frames_in_queue` | The new Switch profile targets 24 blocks (128 ms) and requests two per tick with `audio_switch_pump_frames = 2`. A longer queue can absorb stalls but adds latency. |

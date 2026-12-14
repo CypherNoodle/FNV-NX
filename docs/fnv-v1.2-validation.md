@@ -42,7 +42,7 @@ The third run confirmed 24 frames with `audio_switch_pump_frames = 2` and loggin
 
 - The tester still heard dropouts during gameplay with logging disabled. There is no event trace for that run. The two archived v1.1 candidate profiles (with and without BOLT) contained no missing requests, but neither establishes a matched save 32 test. A pre-RC1 UAM/EDRAM run on save 32 had 16 misses. RC2 had 7. The RC3 diagnostic alone cannot explain the first occurrence.
 - The Switch audio pump is unchanged from v1.1. XMA register dispatch and read caching changed. Compare save 32 with the same actions and audio options (24 blocks in pairs), changing only `fnv_io_stream_reuse`. Keep `log_level = "warn"` for rex_profile.log and disable draw counters in both runs. This isolates stream reuse, not the entire v1.1 change set.
-- After RC3 the FOV reader passed host tests against the supplied INI and synthetic input. The menu file writer preserved settings across repeated edits of both old and new TOMLs. Both changed translation units passed Switch syntax checks. Verify all four views after a full restart on hardware before release.
+- After RC3 the FOV reader passed host tests against the supplied INI and synthetic input. The menu file writer preserved settings across repeated edits of both old and new TOMLs. Both changed translation units passed Switch syntax checks. The RC5 tester confirmed that changing FOV works on Switch. Persistence of all four views across a full restart was not separately reported.
 
 ## RC4 and RC5 on Switch
 
@@ -61,12 +61,22 @@ The following medians use 10-second reports after skipping the first 50 seconds 
 | 30 ms | 3x | 23 | 24.4 | 50.1 |
 | 15 ms | 2x | 42 | 29.15 | 33.85 |
 | 15 ms | 2x | 72 | 29.4 | 33.1 |
+| 30 ms | 2x | 36 | 25.15 | 34.8 |
 
-The tester also changed flow resolution for both 15 ms runs. The comparison does not isolate GPU budget. The longer 30 ms 2x session had no surviving matching queue counters. The tester observed HUD distortion while panning with a 3x ceiling at both 20 and 30 FPS caps. Keep this mode experimental.
+The tester also changed flow resolution for both 15 ms runs. The comparison does not isolate GPU budget. The repeat 30 ms 2x run with Half Flow off peaked at 48.9 queue calls/s after startup. All 41 full reports recorded zero mixer requests without data. The tester observed HUD distortion while panning with a 3x ceiling at both 20 and 30 FPS caps. Keep this mode experimental.
 
-## Before publishing
+### RC6 adaptive 2x on Switch
 
-- Repeat the same route from the same save at stock clocks. Keep the frame cap, LSFG and dynamic resolution settings fixed. Change one cache option at a time.
-- Compare conflicts per pipeline lookup, frame times and SD reads. Check the new EDRAM write-order messages against any visible defect.
-- Test switching controllers while docking and undocking, music transitions, a DLC interior, VATS, hair, the HUD and a fresh save thumbnail.
-- Confirm the final shader cache and index match, check PGO, LTO and BOLT logs, disable diagnostic tracing and check that the package excludes Lossless.dll.
+With a 60 FPS goal, 30 ms dynamic GPU budget and Half Flow off, the RC6 repeat had 22 ten-second reports after excluding the first 50 seconds. Median source FPS was 25.85 and median window queue rate was 51.3/s (peak interval 58.7/s at 29.4 source FPS). RC5 had 25.15 and 34.8/s respectively over 36 reports. The aggregate queue/source ratio rose from 1.38 to 1.98. Routes and diagnostic overhead differed. These counters measure submissions, not displayed frames.
+
+In all 22 complete LSFG batches, 6,365 of 6,600 inputs received a generated frame. The last 18 batches (16:35:35 to 16:39:12, entirely after startup) generated 5,300 of 5,400. The 100 skipped opportunities comprised 47 warming, 28 timing gaps and 25 without demand. No busy command slots or blocked inputs occurred in those batches. The 45 scale changes and 11 source resets are events, not additional skipped frames. The final incomplete batch is excluded. All 27 audio reports had zero requests without data.
+
+## RC7 and RC8 comparison
+
+On December 13, 2026, twelve 10-second profiler windows after startup and loading (RC7 windows 8–19 and RC8 windows 6–17) averaged 24.79 and 26.18 source FPS respectively. Window queue rates were 49.16 and 52.31 per second. Queued frames do not measure physical display cadence. The routes and draw counts differed, so the comparison cannot isolate an optimization. The RC8 cache did not reach its 192 MiB cap during the run.
+
+RC8 used GCC PGO and LTO. BOLT rewrote `memcpy`, `sub_82D3C7A8` and `sub_82683E90`. Three other candidates were unchanged. The release uses the same NRO and UAM-04 shader pair. The public profile disables logging, draw and call counters, and LSFG. The hardware run used counters and adaptive LSFG. The public configuration has not had a separate console run.
+
+## Further checks
+
+Repeat controller transitions, music changes, a DLC interior and a fresh save on hardware. Longer runs should exercise eviction and measure frame pacing across area transitions.

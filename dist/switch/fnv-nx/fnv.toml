@@ -17,17 +17,19 @@ fnv_terminal_fov = 0.15
 input_menu_combo = "A+B+X+Y+L+R"
 input_xbox_layout = false
 # Right stick 50-150%. Rumble 0-100% with vibration enabled.
-fnv_right_stick_sensitivity = 100
+fnv_right_stick_sensitivity = 75
 fnv_rumble_strength = 100
 
 # === Video and image quality ===
 fnv_gamma = 1.0
-fnv_fsr1 = true
-msaa_level = 4
+fnv_fsr1 = false
+# Bilinear fallback when FSR 1 is off.
+banjo_renut_upscale_filter = 0
+msaa_level = 2
 fnv_renut_smaa = true
 fnv_renut_smaa_quality = 1
-renut_anisotropic_filtering = "8x"
-fnv_renut_anisotropy_cap = 8
+renut_anisotropic_filtering = "4x"
+fnv_renut_anisotropy_cap = 4
 
 # === Resolution ===
 # Handheld
@@ -47,7 +49,7 @@ fnv_renut_dynamic_docked_high = 900
 # Requires your own lsfg/Lossless.dll. For 60 Hz, pair 2x with 30 FPS or 3x with 20 FPS.
 fnv_lsfg = false
 # "fixed" or "adaptive". Restart to apply LSFG changes.
-fnv_lsfg_mode = "fixed"
+fnv_lsfg_mode = "adaptive"
 # Adaptive output goal (30 or 60). frame_cap controls real frames separately.
 fnv_lsfg_target_fps = 60
 # Maximum multiplier in adaptive mode. Performance uses lighter shaders.
@@ -69,12 +71,14 @@ fnv_display_sync = true
 fnv_display_phase_auto = true
 
 # Dynamic resolution timing
-fnv_renut_dynamic_gpu_ms = 32.0
+fnv_renut_dynamic_gpu_ms = 30.0
 fnv_dynamic_average_weight = 0.15
 fnv_dynamic_down_s = 0.5
 fnv_dynamic_down_to_room = true
+fnv_renut_dynamic_up_s = 1.0
 sasrt_dynamic_up_room_ms = 3.0
-sasrt_dynamic_up_one_step = false
+sasrt_dynamic_up_one_step = true
+sasrt_dynamic_cpu_aware = false
 
 # Fast Draw and pipeline cache
 fnv_renut_fast_draw = true
@@ -101,7 +105,9 @@ fnv_save_thumbnail_readback = true
 fnv_io_preload = true
 fnv_io_preload_mb = 32
 fnv_io_preload_coalesce_kb = 512
-fnv_io_preload_opens = 0
+fnv_io_preload_opens = 8
+# Ignore PC timestamps when opening files from the SD card. Sizes are still checked.
+fnv_io_preload_check_mtime = false
 
 # === Advanced renderer and system settings ===
 # Keep these defaults unless troubleshooting.

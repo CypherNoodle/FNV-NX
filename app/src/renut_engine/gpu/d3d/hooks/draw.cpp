@@ -117,7 +117,8 @@ bool ReadVector4(u32 va, float out[4]) {
 //                             UINT VertexCount) [0x821FB758]
 void D3DDevice_DrawVertices_hook(u32 device, u32 primitive, u32 start_vertex, u32 vertex_count) {
   static std::atomic<int> fnv_draw_logs{0};
-  if (fnv_draw_logs.fetch_add(1) < 8) REXSYS_ERROR("FNV hook: DrawVertices dev={:08X} prim={} start={} count={}", device, primitive, start_vertex, vertex_count);
+  if (fnv_draw_logs.load(std::memory_order_relaxed) < 8 &&
+      fnv_draw_logs.fetch_add(1, std::memory_order_relaxed) < 8) REXSYS_ERROR("FNV hook: DrawVertices dev={:08X} prim={} start={} count={}", device, primitive, start_vertex, vertex_count);
   if (!Active())
     return;
   DrawCall call;
@@ -616,7 +617,8 @@ void D3DDevice_SetVertexShader_hook(u32 device, u32 shader) {
 void D3DDevice_SetPixelShader_hook(u32 device, u32 shader) {
   {
     static std::atomic<int> logged{0};
-    if (logged.fetch_add(1) < 12)
+    if (logged.load(std::memory_order_relaxed) < 12 &&
+      logged.fetch_add(1, std::memory_order_relaxed) < 12)
       RGPU_WARN("FNV SetPixelShader device {:08X} shader {:08X}", device, shader);
   }
   native::SetPixelShader(native::DeviceAt(device), shader);

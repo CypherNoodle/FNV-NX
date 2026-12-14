@@ -476,6 +476,16 @@ struct DeltaHeader {
 // The most a delta holds: every chunk and every group.
 constexpr size_t kDeltaMaxBytes = sizeof(DeltaHeader) + d3d::kDeviceSnapshotSize;
 
+// FNV immediate PPC draws usually change only a few adjacent registers.
+// Fixed lengths let AArch64 inline the small snapshot and replay copies.
+inline void CopyDeltaGroups(u8 *dst, const u8 *src, u32 count) {
+  switch (count) {
+    case 1: std::memcpy(dst, src, kDeltaUnitBytes); break;
+    case 2: std::memcpy(dst, src, 2 * kDeltaUnitBytes); break;
+    default: std::memcpy(dst, src, count * kDeltaUnitBytes); break;
+  }
+}
+
 // Calls f(first, count) for each run of consecutive groups in an m_Pending mask (bit 63 - group).
 template <typename F>
 void ForEachGroupRun(uint64_t mask, F f) {
@@ -680,7 +690,7 @@ const u8 *DeviceForDraw(const DrawCapture &capture) {
     for (const auto [dirty, base] : {std::pair{h.vs, kDeltaVertexF}, std::pair{h.ps, kDeltaPixelF}}) {
       ForEachGroupRun(dirty, [&](u32 first, u32 count) {
         const u32 bytes = count * kDeltaUnitBytes;
-        std::memcpy(g_delta_device + base + first * kDeltaUnitBytes, from, bytes);
+        CopyDeltaGroups(g_delta_device + base + first * kDeltaUnitBytes, from, count);
         from += bytes;
       });
     }
@@ -1154,7 +1164,7 @@ DrawCapture *CaptureDelta(u32 device_va, const DrawCall &call) {
     for (const auto [dirty, base] : {std::pair{vs, kDeltaVertexF}, std::pair{ps, kDeltaPixelF}}) {
       ForEachGroupRun(dirty, [&](u32 first, u32 count) {
         const u32 group_bytes = count * kDeltaUnitBytes;
-        std::memcpy(to, bytes + base + first * kDeltaUnitBytes, group_bytes);
+        CopyDeltaGroups(to, bytes + base + first * kDeltaUnitBytes, count);
         to += group_bytes;
       });
     }

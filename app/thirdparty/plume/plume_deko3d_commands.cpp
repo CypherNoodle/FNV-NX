@@ -2603,8 +2603,20 @@ namespace plume {
                     logf("LSFG: unavailable; check the compatible DLL at %s", settings.lsfgDllPath.c_str());
                 }
             }
-            if (lsfg && (!lsfgSource.allowed || lsfgSource != previousLsfgSource))
-                lsfg->resetHistory();
+            if (lsfg) {
+                // Adaptive LSFG samples the composed swapchain at output resolution.
+                // A DRS-only change preserves its geometry, gamma and temporal pair.
+                auto previous = previousLsfgSource;
+                const bool scaled = previous.allowed && lsfgSource.allowed &&
+                                    previous.sceneHeight != lsfgSource.sceneHeight;
+                if (lsfg->adaptiveTarget)
+                    previous.sceneHeight = lsfgSource.sceneHeight;
+                const bool changed = lsfgSource != previous;
+                if (g_deko3dCounts)
+                    lsfg->startReportFrame(lsfgSource.allowed, changed, scaled);
+                if (!lsfgSource.allowed || changed)
+                    lsfg->resetHistory();
+            }
             previousLsfgSource = lsfgSource;
             if (lsfg && !lsfg->failed && lsfgSource.allowed && lsfg->canInterpolate()) {
                 if (!lsfg->width && !lsfg->allocate(width, height)) {
@@ -2616,6 +2628,10 @@ namespace plume {
                         // Reserve both lists before replacing the real frame. libnx only allows
                         // one dequeued window image, so present the midpoint before dequeuing again.
                         const bool needsRestore = lsfg->warmedUp() && lsfg->extraFrames != 0;
+                        if (g_deko3dCounts && !needsRestore) {
+                            if (lsfg->warmedUp()) ++lsfg->report.noExtra;
+                            else ++lsfg->report.warming;
+                        }
                         std::array<Deko3DLsfg::CommandSlot *, 2> remaining{};
                         const unsigned count = lsfg->extraFrames;
                         bool haveLists = needsRestore;
@@ -2655,6 +2671,7 @@ namespace plume {
                                 lsfg->submit(list);
                                 dkQueuePresentImage(device->queue, swapchain, int(next));
                             }
+                            if (g_deko3dCounts) lsfg->report.generated += count;
                             if (!lsfgPresented) {
                                 lsfgPresented = true;
                                 logf("LSFG: first interpolated and original frames queued at %ux%u (format %u)",

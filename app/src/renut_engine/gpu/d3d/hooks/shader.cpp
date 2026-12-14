@@ -862,7 +862,8 @@ ShaderRecord *EnsureGuestPixelShaderLockedLazy(u32 shader_va) {
 void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
   {
     static std::atomic<int> logged{0};
-    if (logged.fetch_add(1) < 12)
+    if (logged.load(std::memory_order_relaxed) < 12 &&
+      logged.fetch_add(1, std::memory_order_relaxed) < 12)
       RGPU_WARN("FNV RegisterVertexShader shader {:08X} physical {:08X}", shader, physical);
   }
   auto *bytes = GuestPtr<u8>(shader);
@@ -902,7 +903,8 @@ void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
 void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
   {
     static std::atomic<int> logged{0};
-    if (logged.fetch_add(1) < 12)
+    if (logged.load(std::memory_order_relaxed) < 12 &&
+      logged.fetch_add(1, std::memory_order_relaxed) < 12)
       RGPU_WARN("FNV RegisterPixelShader shader {:08X} physical {:08X}", shader, physical);
   }
   auto *bytes = GuestPtr<u8>(shader);
@@ -921,7 +923,8 @@ void XGRegisterPixelShader_hook(u32 shader, u32 physical) {
 u32 D3DDevice_CreateVertexShader_hook(mapped_u32 function) {
   {
     static std::atomic<int> logged{0};
-    if (logged.fetch_add(1) < 12)
+    if (logged.load(std::memory_order_relaxed) < 12 &&
+      logged.fetch_add(1, std::memory_order_relaxed) < 12)
       RGPU_WARN("FNV CreateVertexShader function {:08X}", u32(function));
   }
   return CreateShaderRecord(static_cast<const be_u32 *>(function), false);

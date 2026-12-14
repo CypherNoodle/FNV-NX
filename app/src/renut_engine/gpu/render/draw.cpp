@@ -3587,13 +3587,17 @@ UploadAllocation UploadFloatConstants(const FloatConstants &constants, const u32
     const u8 *cached = last.bytes + group * kConstantGroupBytes;
     const u8 *guest = constants.Register(group * 4);
     uint64_t diff = 0;
-    for (u32 i = 0; i < 4; ++i) {
-      if (!((registers >> i) & 1))
-        continue;
-      uint64_t a[2], b[2];
-      std::memcpy(a, cached + i * 16, 16);
-      std::memcpy(b, guest + i * 16, 16);
-      diff |= (a[0] ^ b[0]) | (a[1] ^ b[1]);
+    // Compare dense light vectors together and skip inactive material lanes.
+    if (registers == 0xFu) {
+      diff = std::memcmp(cached, guest, kConstantGroupBytes) != 0;
+    } else {
+      for (u32 bits = registers; bits; bits &= bits - 1) {
+        const u32 i = u32(std::countr_zero(bits));
+        if (std::memcmp(cached + i * 16, guest + i * 16, 16)) {
+          diff = 1;
+          break;
+        }
+      }
     }
     reuse = diff == 0;
   }
@@ -3817,10 +3821,15 @@ inline bool StageSwapOn() {
   // banjo-nx (2026-10-26, Unleashed-style step 3): the groups with a register the shader reads that the buffer does not
   // hold, found word by word (RegisterGroups); only those and the dirty ones are looked at below: a held group the
   // replay has not written since needs nothing (the loop went through every group the shader reads, at every draw).
+  // FNV material and lighting passes frequently reuse all register groups.
+  // Reduce the missing words first, avoiding eight nibble lookups on a hit.
   u32 need[8];
-  for (u32 w = 0; w < 8; ++w)
+  u32 missing = 0;
+  for (u32 w = 0; w < 8; ++w) {
     need[w] = used[w] & ~(own_literals ? own_literals[w] : 0u) & ~last.valid[w];
-  const uint64_t unheld = RegisterGroups(need);
+    missing |= need[w];
+  }
+  const uint64_t unheld = missing ? RegisterGroups(need) : 0;
   const bool all_held = tracked && (dirty & summary.groups) == 0 && unheld == 0;
   for (uint64_t check = all_held ? 0 : summary.groups & (unheld | dirty); check; check &= check - 1) {
     const u32 bit = u32(std::countr_zero(check));
@@ -3837,13 +3846,17 @@ inline bool StageSwapOn() {
     const u8 *cached = last.bytes + group * kConstantGroupBytes;
     const u8 *guest = constants.Register(group * 4);
     uint64_t diff = 0;
-    for (u32 i = 0; i < 4; ++i) {
-      if (!((registers >> i) & 1))
-        continue;
-      uint64_t a[2], b[2];
-      std::memcpy(a, cached + i * 16, 16);
-      std::memcpy(b, guest + i * 16, 16);
-      diff |= (a[0] ^ b[0]) | (a[1] ^ b[1]);
+    // Compare dense light vectors together and skip inactive material lanes.
+    if (registers == 0xFu) {
+      diff = std::memcmp(cached, guest, kConstantGroupBytes) != 0;
+    } else {
+      for (u32 bits = registers; bits; bits &= bits - 1) {
+        const u32 i = u32(std::countr_zero(bits));
+        if (std::memcmp(cached + i * 16, guest + i * 16, 16)) {
+          diff = 1;
+          break;
+        }
+      }
     }
     ++g_const_compared;
     g_const_same += diff == 0;
@@ -12488,9 +12501,11 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
         if (matched)
           continue;
         matched = same_inputs(other);
-        if (matched || !other.pipeline ||
-            (cp->pipeline && uint16_t(g_fast_pipeline_stamp - other.stamp) >
-                                 uint16_t(g_fast_pipeline_stamp - cp->stamp)))
+        // Keep the first empty way, especially the prefetched primary. Still
+        // search all ways for a live or stale match before filling that slot.
+        if (matched || (cp->pipeline &&
+                        (!other.pipeline || uint16_t(g_fast_pipeline_stamp - other.stamp) >
+                                                uint16_t(g_fast_pipeline_stamp - cp->stamp))))
           cp = &other;
       }
     }
@@ -16618,6 +16633,35 @@ void ClearTargets(const Targets &t, u32 flags, const plume::RenderRect &rect, co
   }
 }
 
+// Batch only graphics transitions. Copy/resolve layouts need their own
+// stage and the normal helpers retain all backend-specific fallbacks.
+bool FnvResolveBarriers(HostSurface *src, HostTexture *dst) {
+#if defined(PLUME_DEKO3D)
+  using L = plume::RenderTextureLayout;
+  if (!IsDeko3D() || !src || !src->texture || !dst || !dst->texture ||
+      (src->layout != L::COLOR_WRITE && src->layout != L::DEPTH_WRITE) ||
+      dst->layout != L::SHADER_READ || src->texture.get() == dst->texture.get())
+    return false;
+  auto *cmd = State().command_list;
+  if (!cmd)
+    return false;
+  plume::RenderTextureBarrier list[2];
+  u32 count = 0;
+  const auto add = [&](auto *image, L layout) {
+    ++g_layout_epoch;
+    NoteGpuWriteLayoutLocked(layout);
+    list[count++] = plume::RenderTextureBarrier(image->texture.get(), layout);
+    image->layout = layout;
+  };
+  add(src, L::SHADER_READ);
+  add(dst, L::COLOR_WRITE);
+  cmd->barriers(plume::RenderBarrierStage::GRAPHICS, nullptr, 0, list, count);
+  return true;
+#else
+  return false;
+#endif
+}
+
 // Depth resolve (shaders/host/depth_resolve.hlsli): 'src' of the depth target
 // to ('dest_x', 'dest_y') of the destination and of its guest words, in guest
 // pixels (the destination is of the surface's scale).
@@ -16639,8 +16683,10 @@ bool ResolveDepth(HostSurface *surface, HostTexture *dest, const ClearRect &src,
   const bool split = SasrtResolveSplitOn();  // renut-ultimate (2026-11-13, sasrt_gpu_diag_resolve_split)
   if (split) [[unlikely]]
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 0));
-  TransitionSurfaceLocked(surface, plume::RenderTextureLayout::SHADER_READ);
-  TransitionTextureLocked(dest, plume::RenderTextureLayout::COLOR_WRITE);
+  if (!FnvResolveBarriers(surface, dest)) {
+    TransitionSurfaceLocked(surface, plume::RenderTextureLayout::SHADER_READ);
+    TransitionTextureLocked(dest, plume::RenderTextureLayout::COLOR_WRITE);
+  }
   TransitionTextureLocked(dest->words.get(), plume::RenderTextureLayout::COLOR_WRITE);
   if (split) [[unlikely]] {
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 1));
@@ -17291,7 +17337,7 @@ bool DrawSampleGridResolveLocked(HostSurface *grid, HostTexture *dest, const plu
 // renut-ultimate (2026-11-13, sasrt-nx's sasrt_gpu_diag_resolve_split): 'split_surface', DrawResolveCopy's source with
 // the split diagnostic on (its parts 1 and 2 are marked here, part 0 there); null for none (the staging sources).
 bool DrawCopyFromSlotLocked(uint32_t source_slot, HostTexture *dest, const plume::RenderRect &rect, uint32_t host_x,
-                            uint32_t host_y, float color_scale, const HostSurface *split_surface = nullptr) {
+                            uint32_t host_y, float color_scale, const HostSurface *split_surface = nullptr, HostSurface *src = nullptr) {
   auto &s = State();
   if (source_slot == kInvalidDescriptor || !s.resolve_copy_ps || !dest->texture || !dest->render_target)
     return false;
@@ -17328,7 +17374,11 @@ bool DrawCopyFromSlotLocked(uint32_t source_slot, HostTexture *dest, const plume
   plume::RenderCommandList *cmd = s.command_list;
   const HostSurface *const surface = split_surface;
   const bool split = surface != nullptr;  // renut-ultimate (2026-11-13, sasrt_gpu_diag_resolve_split)
-  TransitionTextureLocked(dest, plume::RenderTextureLayout::COLOR_WRITE);
+  if (!src || !FnvResolveBarriers(src, dest)) {
+    if (src)
+      TransitionSurfaceLocked(src, plume::RenderTextureLayout::SHADER_READ);
+    TransitionTextureLocked(dest, plume::RenderTextureLayout::COLOR_WRITE);
+  }
   if (split) [[unlikely]] {
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 1));
     gpu_profile::CountDraw(s, SasrtResolvePartLabel(surface, 1));  // its resolves a frame
@@ -17378,8 +17428,7 @@ bool DrawResolveCopy(HostSurface *surface, HostTexture *dest, const plume::Rende
   const bool split = SasrtResolveSplitOn();  // renut-ultimate (2026-11-13, sasrt_gpu_diag_resolve_split)
   if (split) [[unlikely]]
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 0));
-  TransitionSurfaceLocked(surface, plume::RenderTextureLayout::SHADER_READ);
-  return DrawCopyFromSlotLocked(source_slot, dest, rect, host_x, host_y, color_scale, split ? surface : nullptr);
+  return DrawCopyFromSlotLocked(source_slot, dest, rect, host_x, host_y, color_scale, split ? surface : nullptr, surface);
 }
 
 // halo3-nx (2026-11-03): a resolve about to read 'surface', when another format's target over the same EDRAM view was drawn to

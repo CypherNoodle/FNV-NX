@@ -16,6 +16,7 @@
 #include "fnv_fov.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <map>
@@ -636,6 +637,47 @@ RangeHit SearchRange(uint32_t id, uint64_t displacement, uint32_t request, bool 
   return {};
 }
 
+// Keep the exact LRU policy, including for partial BSA and XMA reads.
+// A large incoming read may displace dozens of small entries. Find the
+// oldest in bounded batches and compact once, preserving the lookup order.
+using RangeGarbage = std::vector<std::shared_ptr<const std::vector<uint8_t>>>;
+size_t EvictRangesLocked(uint64_t limit, RangeGarbage* gone) {
+  const size_t before = g_ranges.size();
+  while (g_ranges_bytes > limit && !g_ranges.empty()) {
+    std::array<const RangeEntry*, 32> batch;
+    const auto older = [](const RangeEntry* a, const RangeEntry* b) {
+      return a->usage < b->usage;
+    };
+    size_t n = 0;
+    for (const auto& entry : g_ranges) {
+      if (n == batch.size()) {
+        if (entry.usage >= batch.front()->usage) continue;
+        std::pop_heap(batch.begin(), batch.end(), older);
+        --n;
+      }
+      batch[n++] = &entry;
+      std::push_heap(batch.begin(), batch.begin() + n, older);
+    }
+    std::sort_heap(batch.begin(), batch.begin() + n, older);
+    uint64_t cutoff = 0;
+    for (size_t i = 0; i < n && g_ranges_bytes > limit; ++i) {
+      cutoff = batch[i]->usage;
+      g_ranges_bytes -= batch[i]->data->size();
+    }
+    auto out = g_ranges.begin();
+    for (auto it = g_ranges.begin(); it != g_ranges.end(); ++it) {
+      if (it->usage <= cutoff) {
+        if (gone) gone->push_back(std::move(it->data));
+      } else {
+        if (out != it) *out = std::move(*it);
+        ++out;
+      }
+    }
+    g_ranges.erase(out, g_ranges.end());
+  }
+  return before - g_ranges.size();
+}
+
 /*
  * Stores what the disk just returned. Called after the read, with the lock released for the whole
  * trip to the SD.
@@ -711,19 +753,8 @@ void SaveRange(uint32_t id, uint64_t displacement, uint32_t request, const uint8
   g_ranges_bytes += bytes;
   g_ranges_stored += bytes;  // sasrt-nx (2026-11-09 night)
 
-  // LRU: evict the oldest until it fits. The entry just added has the highest use count, so it is
-  // never the one evicted.
-  while (g_ranges_bytes > cap && g_ranges.size() > 1) {
-    size_t old = 0;
-    for (size_t i = 1; i < g_ranges.size(); ++i) {
-      if (g_ranges[i].usage < g_ranges[old].usage) {
-        old = i;
-      }
-    }
-    g_ranges_bytes -= g_ranges[old].data->size();
-    g_ranges.erase(g_ranges.begin() + static_cast<ptrdiff_t>(old));
-    g_ranges_evictions.fetch_add(1, std::memory_order_relaxed);
-  }
+  if (g_ranges_bytes > cap && g_ranges.size() > 1)
+    g_ranges_evictions.fetch_add(EvictRangesLocked(std::max<uint64_t>(cap, bytes), nullptr), std::memory_order_relaxed);
   g_ranges_inputs.store(g_ranges.size(), std::memory_order_relaxed);
   g_ranges_bytes_live.store(g_ranges_bytes, std::memory_order_relaxed);
 }
@@ -734,16 +765,9 @@ uint64_t TrimRangeCache(uint64_t keep_bytes) {  // sasrt-nx (2026-11-09): host_p
   uint64_t freed = 0;
   {
     std::lock_guard lock(g_ranges_mutex);
-    while (g_ranges_bytes > keep_bytes && !g_ranges.empty()) {
-      size_t old = 0;
-      for (size_t i = 1; i < g_ranges.size(); ++i)
-        if (g_ranges[i].usage < g_ranges[old].usage) old = i;
-      const uint64_t bytes = g_ranges[old].data ? g_ranges[old].data->size() : 0;
-      g_ranges_bytes -= std::min<uint64_t>(bytes, g_ranges_bytes);
-      freed += bytes;
-      gone.push_back(std::move(g_ranges[old].data));
-      g_ranges.erase(g_ranges.begin() + long(old));
-    }
+    const auto before = g_ranges_bytes;
+    EvictRangesLocked(keep_bytes, &gone);
+    freed = before - g_ranges_bytes;
     g_ranges_inputs.store(g_ranges.size(), std::memory_order_relaxed);
     g_ranges_bytes_live.store(g_ranges_bytes, std::memory_order_relaxed);
   }

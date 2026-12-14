@@ -966,7 +966,8 @@ void D3DDevice_RunCommandBuffer_hook(u32 device_va, u32 command_buffer,
 // render_thread::kMaxFramesAhead ahead.
 void D3DDevice_Swap_hook(u32 device_va, u32 front_buffer, u32 parameters) {
   static std::atomic<int> fnv_swap_logs{0};
-  if (fnv_swap_logs.fetch_add(1) < 8) {
+  if (fnv_swap_logs.load(std::memory_order_relaxed) < 8 &&
+      fnv_swap_logs.fetch_add(1, std::memory_order_relaxed) < 8) {
     u8 *dev = GuestPtr<u8>(device_va);
     u32 rt0 = 0, rt1 = 0;
     if (dev) {
