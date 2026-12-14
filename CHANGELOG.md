@@ -4,6 +4,9 @@ This update improves audio during combat, adds camera controls and introduces op
 
 ## Updating from v1.1
 
+> [!IMPORTANT]
+> **v1.2 includes new shaders.** Copy all seven files from `switch/fnv-nx/` in the v1.2 ZIP into `sdmc:/switch/fnv-nx/`, keeping the `cache/` subfolder. Updating only `fnv.nro` and `fnv.toml` leaves the old shaders in place. Always replace `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` together.
+
 1. Close the game and back up `sdmc:/switch/fnv-nx/fnv.toml`.
 2. Copy these seven files from the same v1.2 package into `sdmc:/switch/fnv-nx/`, replacing the previous versions.
 
@@ -64,7 +67,6 @@ The [installer](https://cyphernoodle.github.io/FNV-NX-installer/) now accepts th
 - Short audio gaps may still occur under heavy load.
 - Streaming new areas from the SD card can cause frame-time spikes. Sustained 30 FPS at stock clocks is not guaranteed.
 - Victor's monitor may occasionally appear blank.
-- Italian media support remains experimental.
 
 See the [Switch test results and pending checks](docs/fnv-v1.2-validation.md) for details.
 

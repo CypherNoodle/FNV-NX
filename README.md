@@ -8,6 +8,9 @@ The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested S
 
 See the [v1.2 changelog](CHANGELOG.md) and [v1.1 release notes](docs/release-v1.1.md).
 
+> [!IMPORTANT]
+> **v1.2 includes new shaders.** Copy all seven files from `switch/fnv-nx/` in the v1.2 ZIP into `sdmc:/switch/fnv-nx/`, keeping the `cache/` subfolder. Updating only `fnv.nro` and `fnv.toml` leaves the old shaders in place. Always replace `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` together.
+
 ## Known issues
 
 - Victor's monitor can occasionally appear blank.
@@ -15,7 +18,7 @@ See the [v1.2 changelog](CHANGELOG.md) and [v1.1 release notes](docs/release-v1.
 
 ## Installation
 
-The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, or `tu00000005_00000000` for `78FF7252`. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.2 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.2) to use the optimized shader cache.
+The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, `tu00000005_00000000` for `78FF7252`, or `tu00000006_00000000` for Italian `28D1E279`. The Italian edition was tested on Switch. Keep the original 19,928-byte `Fallout.ini` unchanged. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.2 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.2) to use the optimized shader cache.
 
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
@@ -30,6 +33,7 @@ Copy the contents of `SD/` to the SD card root. Launch the Homebrew Menu in appl
 | `dlc/` | Optional DLC packages |
 | `deko3d_glsl.bin` | Shader library required by builds with external shaders |
 | `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` | Precompiled shaders and their startup index |
+| `cache/startup_reads.bin` | Startup plan for music files |
 | `pipeline_list.bin` and `cache/vfs_index_game_root.bin` | Optional pipeline warmup list and game-file index |
 
 ### Extracting Title Update 5
