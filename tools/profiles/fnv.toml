@@ -17,6 +17,9 @@ fnv_terminal_fov = 0.15
 input_menu_combo = "A+B+X+Y+L+R"
 input_xbox_layout = false
 # Right stick 50-150%. Rumble 0-100% with vibration enabled.
+# Additional radial dead zones (0 to 50% in 1% steps). -1 inherits input_stick_deadzone.
+fnv_left_stick_deadzone = -1
+fnv_right_stick_deadzone = -1
 fnv_right_stick_sensitivity = 75
 fnv_rumble_strength = 100
 

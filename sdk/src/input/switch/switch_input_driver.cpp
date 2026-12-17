@@ -152,6 +152,39 @@ REXCVAR_DEFINE_INT32(input_stick_deadzone, 0, "Input",
                      "The Switch's controllers: an extra stick dead zone in percent of full tilt (0 = none, the "
                      "game's own only; 10 or 20 for drifting sticks). Radial, rescaled so full tilt stays full")
     .range(0, 50);
+// -1 inherits the shared driver setting for existing configs. An explicit
+// value replaces it for this stick, including 0 to disable the extra zone.
+static std::atomic<int32_t> g_fnv_left_stick_deadzone{-1};
+static std::atomic<int32_t> g_fnv_right_stick_deadzone{-1};
+
+static rex::cvar::FlagRegistrar RegisterStickDeadzone(const char* name, const char* description,
+                                                     std::atomic<int32_t>& setting) {
+  return rex::cvar::FlagRegistrar({
+      .name = name,
+      .type = rex::cvar::FlagType::Int32,
+      .category = "FNV/Input",
+      .description = description,
+      .setter = [&setting](std::string_view text) {
+        int32_t value = 0;
+        const char* end = text.data() + text.size();
+        const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+        if (ec != std::errc{} || ptr != end || value < -1 || value > 50)
+          return false;
+        setting.store(value, std::memory_order_relaxed);
+        return true;
+      },
+      .getter = [&setting] { return std::to_string(setting.load(std::memory_order_relaxed)); },
+      .default_value = "-1",
+  });
+}
+
+static const auto kFnvLeftStickDeadzone =
+    RegisterStickDeadzone("fnv_left_stick_deadzone", "Extra left stick dead zone (0 to 50 percent, -1 inherits).",
+                          g_fnv_left_stick_deadzone);
+static const auto kFnvRightStickDeadzone =
+    RegisterStickDeadzone("fnv_right_stick_deadzone", "Extra right stick dead zone (0 to 50 percent, -1 inherits).",
+                          g_fnv_right_stick_deadzone);
+
 // The menu can change the response on the UI thread while guest threads poll HID.
 static std::atomic<int> g_fnv_right_stick_sensitivity{100};
 static const rex::cvar::FlagRegistrar kFnvRightStickSensitivity({
@@ -1388,21 +1421,25 @@ void SwitchInputDriver::Poll(size_t index) {
   gamepad.left_trigger = (held & table.left_trigger) ? 0xFF : 0;
   gamepad.right_trigger = (held & table.right_trigger) ? 0xFF : 0;
   // HID reports up as positive Y, like XInput, so no inversion is needed.
-  if (const int32_t dz = REXCVAR_GET(input_stick_deadzone); dz > 0) {  // port 195
-    auto apply = [dz](HidAnalogStickState& st) {
-      const float len = std::sqrt(float(st.x) * float(st.x) + float(st.y) * float(st.y));
-      const float inner = 32767.0f * float(dz) / 100.0f;
-      if (len <= inner) {
-        st = HidAnalogStickState{};
-        return;
-      }
-      const float out = std::min(32767.0f, (len - inner) * 32767.0f / (32767.0f - inner));
-      st.x = s32(float(st.x) * out / len);
-      st.y = s32(float(st.y) * out / len);
-    };
-    apply(left);
-    apply(right);
-  }
+  const int32_t shared_deadzone = REXCVAR_GET(input_stick_deadzone);
+  const auto apply_deadzone = [shared_deadzone](HidAnalogStickState& stick, int32_t configured) {
+    const int32_t percent = configured < 0 ? shared_deadzone : configured;
+    if (percent == 0)
+      return;
+    constexpr float kFullTilt = 32767.0f;
+    const float x = float(stick.x), y = float(stick.y);
+    const float length = std::sqrt(x * x + y * y);
+    const float inner = kFullTilt * float(percent) / 100.0f;
+    if (length <= inner) {
+      stick = {};
+      return;
+    }
+    const float output = std::min(kFullTilt, (length - inner) * kFullTilt / (kFullTilt - inner));
+    stick.x = s32(x * output / length);
+    stick.y = s32(y * output / length);
+  };
+  apply_deadzone(left, g_fnv_left_stick_deadzone.load(std::memory_order_relaxed));
+  apply_deadzone(right, g_fnv_right_stick_deadzone.load(std::memory_order_relaxed));
   gamepad.thumb_lx = ClampStickAxis(left.x);
   gamepad.thumb_ly = ClampStickAxis(left.y);
   // Radial gain after the optional HID dead zone. At 100% pass through exactly.

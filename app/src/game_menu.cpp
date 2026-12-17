@@ -570,6 +570,18 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
+  std::vector<Choice> stick_deadzone{C("Global", "-1", "-1")};
+  for (int percent = 0; percent <= 50; ++percent) {
+    const auto value = std::to_string(percent);
+    stick_deadzone.push_back(C(value + "%", value, value));
+  }
+  const char* deadzone_help = spanish
+      ? "Zona muerta adicional. Global usa el ajuste común y 0% deja la respuesta original del juego."
+      : "Additional dead zone. Global inherits the shared setting and 0% keeps the original game response.";
+  append(spanish ? "Zona muerta del stick izquierdo" : "Left stick dead zone",
+         "fnv_left_stick_deadzone", false, stick_deadzone, 0, deadzone_help);
+  append(spanish ? "Zona muerta del stick derecho" : "Right stick dead zone",
+         "fnv_right_stick_deadzone", false, std::move(stick_deadzone), 0, deadzone_help);
   std::vector<Choice> right_stick;
   for (int percent = 50; percent <= 150; percent += 5) {
     const auto value = std::to_string(percent);
