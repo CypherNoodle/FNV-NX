@@ -341,6 +341,10 @@ void ReleaseHostSurfaceLocked(u32 surface_va);
 // Bindless slot of the surface's target (the depth plane for depth targets,
 // multisampled when the target is), or kInvalidDescriptor.
 uint32_t SurfaceSampleSlotLocked(HostSurface *surface);
+// pgr3-nx (2026-12-14, pgr3_post_handover): the colour target whose image lacks a part of its content until something needs it
+// (render/draw.cpp, g_pgr3_pending), or null; and the call before its image is sampled.
+extern HostSurface *g_pgr3_pending_surface;
+void Pgr3PendingBeforeReadLocked();
 // banjo-nx (2026-10-18): its stencil view's slot (uint), or kInvalidDescriptor.
 uint32_t SurfaceStencilSlotLocked(HostSurface *surface);
 

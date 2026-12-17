@@ -319,6 +319,9 @@ enum DrawSwitchId : uint8_t {
   kDsRecordOpsInline,  // pgr4-nx (A/B 588)
   kDsZeroStreamOnce,  // pgr4-nx (A/B 590)
   kDsGiveBatchBig,  // pgr4-nx (A/B 592)
+  kDsPgr3ViewportSkip,  // pgr3-nx (A/B 428)
+  kDsPgr3RingL2,        // pgr3-nx (A/B 430)
+  kDsPgr3DiagNofill,    // pgr3-nx (A/B 432)
   kDsCount,
   // renut_draw_switch_table, set once as the render thread starts (LatchTuning); kept by the reset. pgr4-nx (A/B 551):
   // the table's last byte (192 bytes now: 127 entries filled its first two lines).
@@ -706,6 +709,7 @@ bool ConsoleModeDocked();  // that latched mode (asked directly before the first
 int SmaaQuality();
 double SmaaThreshold();
 std::string SmaaAfterPsList();
+int32_t CompositeMinWidth();  // port 821: banjo_renut_composite_min_width
 std::string SmaaAlsoAfterPsList();  // ssasr-nx (2026-12-01): banjo_renut_smaa_also_after_ps
 int32_t SmaaCompareSeconds();  // banjo_renut_diag_smaa_compare_s
 void CountSkinOnce(uint32_t kind);
@@ -749,6 +753,8 @@ void CountChainReuseN(const uint64_t counts[5][2]);
 // uam's banjo flags (banjo_deko3d_uam_prmt, banjo_deko3d_uam_gvn, banjo_deko3d_uam_uniform_branches,
 // banjo_deko3d_uam_wide_rows); 1471 by default.
 unsigned Deko3DUamFlags();
+// Port 794: uam's second word of switches (1: dFdy as Mesa had it, renut_deko3d_uam_dfdy_exact = false); 0 by default.
+unsigned Deko3DUamFlags2();
 // banjo_background_compile_core / banjo_deko3d_compile_priority (2026-10-18): the uam thread's core and priority.
 int Deko3DCompileCore();
 // sasrt-nx (2026-11-22, sasrt_compile_threads_core -1): what places the uam thread (every core of the process), or null

@@ -77,6 +77,10 @@ struct UiScalePass {
   std::unique_ptr<plume::RenderShader> vs, ps[4];
   std::unordered_map<uint32_t, std::unique_ptr<plume::RenderPipeline>> pipelines;  // by the target's format and filter
   // The UI target's framebuffer, for the surface and generation it was made for.
+  // pgr3-nx (2026-12-14): a replaced one (here and below) is retired with the frame, not destroyed where the next is made: a
+  // destructor on the render thread waits until the command stage has played everything recorded. HandOverBeforeWholeWriteLocked
+  // gives the UI target another image every frame in a game that resolves its front buffer (PGR3), so that was one wait a frame
+  // (the record worker's line: "before an object went 232 ... framebuffers 232" a 10 s at 23 fps).
   const HostSurface *target = nullptr;
   uint64_t target_generation = 0;
   std::unique_ptr<plume::RenderFramebuffer> framebuffer;
@@ -208,7 +212,7 @@ bool FsrTexture(VideoState &s, uint32_t width, uint32_t height, plume::RenderFor
   UiScalePass &p = g_pass;
   if (p.fsr && p.fsr_width == width && p.fsr_height == height && p.fsr_format == format)
     return true;
-  p.fsr_framebuffer.reset();
+  Video::DropFramebufferLocked(p.fsr_framebuffer);
   if (p.fsr_slot != kInvalidDescriptor)
     Video::FreeTextureSlotLocked(p.fsr_slot);
   p.fsr_slot = kInvalidDescriptor;
@@ -228,18 +232,20 @@ bool FsrTexture(VideoState &s, uint32_t width, uint32_t height, plume::RenderFor
     return false;
   Video::SetTextureSlotLocked(p.fsr_slot, p.fsr.get(), p.fsr_view.get());
   const plume::RenderTexture *colors[1] = {p.fsr.get()};
+  Video::DropFramebufferLocked(p.fsr_framebuffer);
   p.fsr_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(colors, 1, nullptr));
   if (!p.fsr_framebuffer)
     return false;
   // renut_fsr_masked: the mask and EASU's texture with it (the UI target's framebuffers with it are made at their use).
-  p.fsr_mask_framebuffer.reset();
-  p.fsr_ui_mask_framebuffer.reset();
-  p.fsr_both_framebuffer.reset();
+  Video::DropFramebufferLocked(p.fsr_mask_framebuffer);
+  Video::DropFramebufferLocked(p.fsr_ui_mask_framebuffer);
+  Video::DropFramebufferLocked(p.fsr_both_framebuffer);
   p.fsr_ui_target = nullptr;
   p.fsr_mask = s.device->createTexture(plume::RenderTextureDesc::DepthTarget(width, height, kFsrMaskFormat));
   p.fsr_mask_layout = plume::RenderTextureLayout::UNKNOWN;
   if (p.fsr_mask) {
     p.fsr_mask->setName("renut FSR 1 mask");
+    Video::DropFramebufferLocked(p.fsr_mask_framebuffer);
     p.fsr_mask_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(colors, 1, p.fsr_mask.get()));
   }
   p.fsr_width = width;
@@ -342,6 +348,7 @@ HostSurface *UiDepthPassLocked(HostSurface *depth, bool begin, const plume::Rend
   if (!ui || source_slot == kInvalidDescriptor)
     return nullptr;
   if (p.depth_target != ui || p.depth_generation != ui->generation || !p.depth_framebuffer) {
+    Video::DropFramebufferLocked(p.depth_framebuffer);
     p.depth_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(nullptr, 0, ui->texture.get()));
     p.depth_target = ui;
     p.depth_generation = ui->generation;
@@ -518,6 +525,7 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface, uint32_t source_override,
   UiScalePass &p = g_pass;
   if (p.target != ui || p.target_generation != ui->generation || !p.framebuffer) {
     const plume::RenderTexture *colors[1] = {ui->texture.get()};
+    Video::DropFramebufferLocked(p.framebuffer);
     p.framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(colors, 1, nullptr));
     p.target = ui;
     p.target_generation = ui->generation;
@@ -640,8 +648,10 @@ bool UiScaleAfterCompositeLocked(HostSurface *surface, uint32_t source_override,
       if (rcas_masked && (p.fsr_ui_target != ui || p.fsr_ui_generation != ui->generation || !p.fsr_both_framebuffer ||
                           !p.fsr_ui_mask_framebuffer)) {
         const plume::RenderTexture *both[2] = {p.fsr.get(), ui->texture.get()};
+        Video::DropFramebufferLocked(p.fsr_both_framebuffer);
         p.fsr_both_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(both, 2, p.fsr_mask.get()));
         const plume::RenderTexture *one[1] = {ui->texture.get()};
+        Video::DropFramebufferLocked(p.fsr_ui_mask_framebuffer);
         p.fsr_ui_mask_framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(one, 1, p.fsr_mask.get()));
         p.fsr_ui_target = ui;
         p.fsr_ui_generation = ui->generation;
@@ -779,6 +789,7 @@ bool FxaaToUiLocked(HostSurface *surface) {
   UiScalePass &p = g_pass;
   if (p.target != ui || p.target_generation != ui->generation || !p.framebuffer) {
     const plume::RenderTexture *colors[1] = {ui->texture.get()};
+    Video::DropFramebufferLocked(p.framebuffer);
     p.framebuffer = s.device->createFramebuffer(plume::RenderFramebufferDesc(colors, 1, nullptr));
     p.target = ui;
     p.target_generation = ui->generation;

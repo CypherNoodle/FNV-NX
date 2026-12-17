@@ -29,6 +29,9 @@ fnv_fsr1 = false
 # Bilinear fallback when FSR 1 is off.
 banjo_renut_upscale_filter = 0
 msaa_level = 2
+# Empty follows the SMAA setting. You can choose Off, SMAA or FXAA per mode.
+renut_aa_handheld = ""
+renut_aa_docked = ""
 fnv_renut_smaa = true
 fnv_renut_smaa_quality = 1
 renut_anisotropic_filtering = "4x"

@@ -39,6 +39,8 @@
 #include <rex/system/xthread.h>
 #include <rex/kernel/guest_block_hook.h>  // game-code batch 4, idea 256
 #include <rex/system/thread_cpu_rule.h>  // port 531
+#include <rex/runahead.h>
+#include <rex/trail.h>
 #include <rex/thread.h>
 #include <rex/vec128.h>
 
@@ -249,6 +251,8 @@ XThread::XThread(KernelState* kernel_state, uint32_t stack_size, uint32_t xapi_t
 }
 
 XThread::~XThread() {
+  if (thread_state_) rex::trail::ThreadEnds(thread_state_->context());  // port 779 (one that never reached Exit)
+  if (thread_state_) rex::runahead::ThreadEnds(thread_state_->context());  // T14
   if (main_fiber_) {
     main_fiber_->Destroy();
     main_fiber_ = nullptr;
@@ -757,6 +761,8 @@ X_STATUS XThread::Exit(int exit_code) {
   // into pthread_exit(). Otherwise ReleaseHandle() below may delete `this`
   // while this method is still running.
   auto self = retain_object(this);
+  rex::trail::ThreadEnds(thread_state_->context());  // port 779
+  rex::runahead::ThreadEnds(thread_state_->context());  // T14
 
   // Mark as terminated before running down APCs.
   auto kthread = guest_object<X_KTHREAD>();
@@ -805,6 +811,8 @@ X_STATUS XThread::Exit(int exit_code) {
 
 X_STATUS XThread::Terminate(int exit_code) {
   // TODO(benvanik): inform the profiler that this thread is exiting.
+  rex::trail::ThreadEnds(thread_state_->context());  // port 779
+  rex::runahead::ThreadEnds(thread_state_->context());  // T14
 
   // Set exit code.
   X_KTHREAD* thread = guest_object<X_KTHREAD>();
@@ -913,9 +921,12 @@ void XThread::Execute() {
   RexAppGuestThreadStarting(creation_params_.start_address, creation_params_.start_context, base,
                             thread_name_.c_str(), active_cpu());
 
+  if (guest_thread_) rex::trail::ThreadStarts(ctx, thread_name_.c_str(), base);  // port 779
+  if (guest_thread_) rex::runahead::ThreadStarts(ctx, thread_name_.c_str());  // T14 (rex/runahead.h)
+
   // Execute the function
   REXSYS_NOISY_DEBUG("XThread::Execute - Calling function at {:08X}", address);
-  func(*ctx, base);
+  rex::ppc::CallGuest(func, *ctx, base);
 
   exit_code = static_cast<int>(ctx->r3.u32);
 
