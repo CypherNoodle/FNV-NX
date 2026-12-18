@@ -182,6 +182,12 @@ banjo_deko3d_light_branch = false
 banjo_deko3d_skin_once = true
 banjo_deko3d_eager_kicks = true
 banjo_renut_smaa = true
+# The user (2026-12-18): SMAA, FXAA and the upscale hooked to Katamari's frame (an emulator draw log): the copy of the
+# depth-of-field composite back into the scene's target before the HUD, counted only after that composite (the copy shader
+# is also every frame's final copy, the 2D menus' too), and the final copy drawn at the display's resolution.
+banjo_renut_smaa_after_ps = "1A1FE07D0DD2A67A"
+banjo_renut_composite_after_ps = "1A1FE07D0DD2A67A:464A90A8C7EB2388"
+banjo_renut_ui_follow_ps = "1A1FE07D0DD2A67A"
 banjo_renut_fur_shells_percent = 75
 banjo_renut_portrait_fur_shells_percent = 50
 banjo_renut_portrait_msaa_samples = 2

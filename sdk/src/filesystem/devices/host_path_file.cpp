@@ -45,6 +45,10 @@
 REXCVAR_DEFINE_INT32(masseffect_io_window_kb, 256, "Filesystem",
                      "Read-ahead per file, in KB (0 = off). Read-only data only.");
 
+REXCVAR_DEFINE_INT32(fnv_render_distance_percent, 100, "Graphics",
+                     "Scale Fallout.ini LOD and grass distances on restart. 100 keeps original distances.")
+    .range(50, 125)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_DOUBLE(fnv_world_fov, -1.0, "Graphics", "Fallout world FOV on restart (-1 keeps Fallout.ini).");
 REXCVAR_DEFINE_DOUBLE(fnv_first_person_fov, -1.0, "Graphics", "First-person model FOV on restart.");
 REXCVAR_DEFINE_DOUBLE(fnv_pipboy_fov, -1.0, "Graphics", "Pip-Boy FOV on restart.");
@@ -839,11 +843,12 @@ HostPathFile::HostPathFile(uint32_t file_access, HostPathEntry* entry,
       entry->size() && entry->size() <= 256 * 1024) {
     const std::array<double, 4> values{REXCVAR_GET(fnv_world_fov), REXCVAR_GET(fnv_first_person_fov),
                                         REXCVAR_GET(fnv_pipboy_fov), REXCVAR_GET(fnv_terminal_fov)};
-    if (std::any_of(values.begin(), values.end(), [](double v) { return v > 0; })) {
+    const int distance = REXCVAR_GET(fnv_render_distance_percent);
+    if (distance != 100 || std::any_of(values.begin(), values.end(), [](double v) { return v > 0; })) {
       std::vector<uint8_t> ini(entry->size());
       size_t n = 0;
       if (file_handle_->Read(0, ini.data(), ini.size(), &n) && n == ini.size() &&
-          fnv_fov::Apply(ini, values)) {
+          fnv_fov::Apply(ini, values, distance)) {
         window_ = std::move(ini);
         fnv_ini_view_ = true;
         return;

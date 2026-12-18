@@ -1,4 +1,21 @@
-# FNV-NX on reNut Ultimate 67a15767
+# FNV-NX on reNut Ultimate 14672d47
+
+Last upstream commit `14672d476db11053325eb9e36fa16c37fe98e01c` (2026-12-18).
+
+Merged both commits after 906d6a25. The renderer now includes MAKO, UAM patch 19,
+the composite guards and the Xenos gradient and loop fixes from d800cb15.
+14672d47 updates the sync tooling and documentation. The Git merge preserves
+upstream ancestry. New upstream defaults specific to Katamari stay out of fnv.toml.
+
+Resolved the menu, shader list and Fast Draw guards together with Fallout settings.
+The toolchain selects the configured libnx script before preparing BOLT.
+Combined the audio, controller and XAM changes with the local SDK after normalizing
+line endings. Kept Fallout's README and added MAKO attribution.
+The original overlay fix was confirmed on Switch with LSFG on and off.
+The 16 MAKO checks, Switch module compilation and INI checks passed.
+The new combined package still needs console testing.
+
+## Earlier integration at 67a15767
 
 This integration merges reNut Ultimate through `67a157676304f12ddbd9c90f8eb3380a40c0d081`.
 The original FNV-NX snapshot has a separate Git history. The bridge commit
@@ -13,7 +30,7 @@ release needs a profile collected for the new tree and shader cache.
 ## Frame generation
 
 Switch frame generation uses the base's `lsfg_present.cpp` and its separate
-present thread. The menu and the shipped configuration use `renut_lsfg_mode`.
+present thread. The menu and the shipped configuration use `fnv_lsfg_mode`.
 The modes turn generation off, or target 60, 50 and 40 presentations per second
 from 30, 25 and 20 source FPS respectively. Each active mode adds one frame
 per real frame. The old adaptive controller and 3x mode remain in the v1.2

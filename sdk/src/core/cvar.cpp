@@ -134,9 +134,11 @@ bool ApplyFromSource(FlagEntry& entry, std::string_view value, Source source) {
 using ConfigNames = std::unordered_map<std::string, std::string>;
 
 std::string FnvConfigName(std::string_view name) {
+  if (name == "memory_runahead")
+    return "fnv_memory_runahead";
   if (name.starts_with("renut_lsfg_"))
     return "fnv_" + std::string(name.substr(std::string_view("renut_").size()));
-  if (name == "renut_aa_handheld" || name == "renut_aa_docked")
+  if (name == "renut_aa_handheld" || name == "renut_aa_docked" || name.starts_with("renut_mako_"))
     return "fnv_" + std::string(name);
   for (const std::string_view prefix : {"banjo_", "nfsmw_", "masseffect_"}) {
     if (name.starts_with(prefix))
@@ -766,6 +768,12 @@ void LoadConfig(const std::filesystem::path& config_path) {
   try {
     auto config = toml::parse_file(config_path.string());
     if (config_path.filename() == "fnv.toml") {
+      // Older Fallout profiles set both fnv_fsr1 and a fallback filter. Migrate
+      // that combination in memory. A saved menu choice wins on later starts.
+      if (config.contains("fnv_renut_upscale_filter"))
+        config.erase("fnv_fsr1");
+      else if (config["fnv_fsr1"].value_or(false))
+        config.insert_or_assign("fnv_renut_upscale_filter", 2);
       const auto aliases = FnvConfigAliases();
       ApplyTomlTable(config, "", &aliases);
     } else {

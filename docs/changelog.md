@@ -1319,3 +1319,28 @@ Ports 1-43 are the first round: the universal fixes of the other ports' renderer
   included). A stretch that overlaps one rewritten already, or holds a rewrite of an earlier run, stays as it was: 70 rewrites, none
   nested, a second run writes nothing. Tests: test_i359_interleaved_not_nested (fails on the old tool); the equivalence check lets only
   the scripts' nested files differ and finds no nest in the tool's.
+- Ports 910-921: The Evil Within's (github.com/BanhMi93P/evil_within-nx dbd9f88a, GPL-3.0) general fixes, audited and hardened
+  (the user, 2026-12-18: "port audit and harden from these 3"). On: an OpenFile miss under a writable folder asks the host once
+  more (911, the save header made behind the cache), the vertex fetch's lead taken only where readable (913, a whole buffer was
+  zeroed), shader loop counts and starts as unsigned bytes (915, as Xenos), setGradientsH / V and register-gradient fetches
+  (916; narrowed at the merge to computed-LOD fetches and declared only where used), the generator's kept file times counting
+  the included tomls (917). Build settings with the old values: RENUT_FAST_PIPELINES (914), switch_shaders.ps1 -PcBuild (918),
+  LIBNX_ROOT (919). Off: the audio threads on the system core (910), XamContentResolve (912), dirty block-rows for compressed
+  and mipped textures (920), 5:6:5 textures as the Xenos expands them (921). 915 and 916 change shader text: rebuild a game's
+  shader package and DKSH cache after the sync. ultimate-fixes.md rows 910-921.
+- Ports 930-944: MUA2-nx's (github.com/FurryLilManChild/MUA2-nx 0.5.0 d16a208d, GPL-3.0) general fixes, audited and hardened. The
+  horizon waits file gets ports 727 and 674's rules (930, 931) and an optional semaphore spin (932, off); an output gain with a
+  soft limit (933, 1.0 = none), a second game-menu button set (934, empty), the quit-to-main-menu crash fixed (935: the host
+  threads paused and the code blocks' swap undone before hbloader takes the NRO back; on, not console-tested here), the build
+  stamp from the last code commit (936), a colour resolve read as a 3D LUT written back to guest memory (937, on), 16-bit
+  fixed-point targets as FP32 or SNORM (938, 939: off here, on in MUA2's toml), sub-1x variants for the DKSH cache tool (940),
+  and four tools (941 member write-backs, 942 the blank-frames dump, off; 943 PNG statistics; 944 RenderDoc textures). Its GPU
+  boost, sys-clk and CPU boost left out (no clock changes from peer ports). MUA-nx 0.9 (af589619) brought nothing general (its
+  camera, heap lock and update zip are MUA's). ultimate-fixes.md rows 930-944.
+- Port 945: MAKO Scaler as banjo_renut_upscale_filter 6 (the game menu's Upscaling row), in three forms on by default (FP16, fast,
+  plain, each falling back to the next) with renut_mako_sharpness and the flat test renut_mako_flat (not exact, on at the user's
+  word). Port 946: uam patch 19, TEXS.F16 and TLDS.F16 (packed halves straight from samples and texel loads; every other host
+  shader byte-identical). Port 947: Beautiful Katamari's SMAA, FXAA and upscale hooked (banjo_renut_composite_after_ps,
+  banjo_renut_ui_follow_ps, its built-in settings). ultimate-fixes.md rows 945-947.
+- Port 948: MAKO's sharpness in the game menu (a row under Upscaling, 0.0-1.0 in tenths, live, 12 languages). MAKO on the console
+  (540p to 720p handheld, ms a pass): FP16 1.50, fast 1.84, plain 2.33 against FSR 1 Full 2.31 and FSR 1 Lite 1.67.

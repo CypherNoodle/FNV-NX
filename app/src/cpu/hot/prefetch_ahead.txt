@@ -8,3 +8,14 @@
 82CCADD4 run 4 8 2 1 16
 82FD56F8 run 4 8 2 1 16
 82D0CB88 run 4 8 2 1 16
+
+# TU5 gameplay PGO candidates, one short loop per active function.
+# Activity ranks functions only. Use the console per-rule counters to check these sites.
+82C4EDAC run 4 8 2 1 16    # sub_82C4ED70
+8220D6E8 run 4 8 2 1 16    # sub_8220D570
+82D2C1E0 run 4 8 2 1 16    # sub_82D2C198
+828D517C run 4 8 2 1 48    # sub_828D50C8
+82224A68 run 4 8 2 1 24    # sub_82224A08
+82222874 run 4 8 2 1 24    # sub_822226A0
+822516BC run 4 8 2 1 16    # sub_82251548
+82C00860 run 4 8 2 1 16    # sub_82C00718

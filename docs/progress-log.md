@@ -873,3 +873,14 @@ checksums the same index. TU5, the six DLCs and the keyboard backdrop
 were verified in the full run. The emulator still warned about GPU
 processing delays in the tutorial. See
 [the startup and profile notes](fnv-ultimate-notes.md#tu5-deko3d-startup-cache-and-tutorial-profile-2026-11-29).
+
+## 2026-12-18 — Ultimate 14672d47
+
+- Verified the original overlay fix on hardware with LSFG disabled and enabled.
+- Integrated d800cb15 and 14672d47. Regenerate TU5 code and shader packages for the new base.
+- The initial eight RunAhead sites received zero posts. Added eight sites in functions active in
+  the TU5 GCC profile. The profile ranks parent functions and cannot measure cache misses.
+  Compare the helper on and off over the same route before claiming a speedup.
+- Test settings keep LSFG off, use MAKO when enlarging the scene and enable RunAhead.
+  Standard profiles use bilinear filtering and leave the helper off pending measurements.
+- Render distance is applied to a private INI copy at startup. Check visible changes and transitions on Switch.

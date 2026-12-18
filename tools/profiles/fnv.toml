@@ -12,6 +12,8 @@ fnv_world_fov = 85.0
 fnv_first_person_fov = 65.0
 fnv_pipboy_fov = 50.0
 fnv_terminal_fov = 0.15
+# 50 to 125 percent. 100 keeps the original LOD and grass distances. Restart to apply.
+fnv_render_distance_percent = 100
 
 # === Controls ===
 input_menu_combo = "A+B+X+Y+L+R"
@@ -25,14 +27,15 @@ fnv_rumble_strength = 100
 
 # === Video and image quality ===
 fnv_gamma = 1.0
-fnv_fsr1 = false
-# Bilinear fallback when FSR 1 is off.
-banjo_renut_upscale_filter = 0
+# Upscale the scene before the HUD when below output resolution.
+# 3 = Nearest, 0 = Bilinear, 2 = FSR Full, 5 = FSR Lite, 6 = MAKO
+fnv_renut_upscale_filter = 0
+# MAKO sharpness from 0.0 to 1.0
+fnv_renut_mako_sharpness = 0.8
 msaa_level = 2
-# Empty follows the SMAA setting. You can choose Off, SMAA or FXAA per mode.
-fnv_renut_aa_handheld = ""
-fnv_renut_aa_docked = ""
-fnv_renut_smaa = true
+# Off, SMAA or FXAA per console mode.
+fnv_renut_aa_handheld = "SMAA"
+fnv_renut_aa_docked = "SMAA"
 fnv_renut_smaa_quality = 1
 renut_anisotropic_filtering = "4x"
 fnv_renut_anisotropy_cap = 4
@@ -70,6 +73,8 @@ audio_xma_kick_wake_idle_only = true
 fnv_system_core_xma = false
 
 # === Performance and frame pacing ===
+# Experimental CPU memory predictor (reNut RunAhead). Restart to apply.
+fnv_memory_runahead = false
 four_core_mode = true
 fnv_display_sync = true
 fnv_display_phase_auto = true
@@ -157,6 +162,7 @@ fnv_io_trace_reads_min_bytes = 0
 # Thanks to NebadasSwifty and Mass Effect NX for range caching and preloading.
 # Thanks to YottaImoto (F3NX) for dynamic resolution and save thumbnails.
 # Thanks to Sonic & All-Stars Racing Transformed NX for resolution timing.
-# Thanks to AMD for FSR 1 (EASU), which scales the scene before the HUD.
+# Thanks to AMD for FSR 1 and Eugenio Segala for MAKO Scaler.
+# Thanks to reNut Ultimate and PGR4-NX for AA, scaling and the Game Menu.
 # Thanks to PalindromicBreadLoaf, Dolphin NX and NetherSX2 NX for LSFG.
 # Legacy banjo_, nfsmw_ and masseffect_ names remain supported.

@@ -568,18 +568,19 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   fov(spanish ? "FOV en primera persona" : "First-person FOV", "fnv_first_person_fov", 45, 100);
   fov("Pip-Boy FOV", "fnv_pipboy_fov", 35, 80);
   fov(spanish ? "FOV de terminales" : "Terminal FOV", "fnv_terminal_fov", 10, 25, true);
-  append("FSR 1", "fnv_fsr1", true, on_off(), 1,
-         spanish ? "Escala la escena 3D antes del HUD. Se aplica al reiniciar."
-                 : "Upscales the 3D scene before the HUD. Takes effect after restarting.");
-#if REX_PLATFORM_SWITCH
-
-  append(spanish ? "Modo LSFG" : "LSFG mode", "renut_lsfg_mode", true,
-         {C(Tr(C_OFF), "0", "0"), C("30 → 60 FPS", "1", "1"),
-          C("25 → 50 FPS", "2", "2"), C("20 → 40 FPS", "3", "3")}, 0,
-         spanish ? "Requiere la caché Deko3D de Lossless Scaling."
-                 : "Requires the Lossless Scaling Deko3D cache.");
-  append(spanish ? "Rendimiento LSFG" : "LSFG performance", "renut_lsfg_performance", true, on_off(), 0,
-         spanish ? "Usa el modelo de interpolación ligero." : "Use the lighter interpolation model.");
+  std::vector<Choice> distance;
+  for (int pct = 50; pct <= 125; pct += 5) {
+    const auto value = std::to_string(pct);
+    distance.push_back(C(value + "%", value, value));
+  }
+  append(spanish ? "Distancia de dibujado" : "Render distance", "fnv_render_distance_percent", true,
+         std::move(distance), 10,
+         spanish ? "Ajusta el detalle lejano y la hierba al reiniciar. 100% usa Fallout.ini."
+                 : "Scales distant detail and grass on restart. 100% uses Fallout.ini.");
+#if REX_PLATFORM_SWITCH && defined(RENUT_RUNAHEAD) && defined(RENUT_PREFETCH_AHEAD)
+  append(spanish ? "Predictor de memoria" : "Memory predictor", "memory_runahead", true, on_off(), 1,
+         spanish ? "Precarga experimental de datos de CPU. Se aplica al reiniciar."
+                 : "Experimental CPU data prefetching. Restart to apply.");
 #endif
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
@@ -616,17 +617,70 @@ std::vector<Setting> MakeSettings(const std::string& file) {
          "fnv_rumble_strength", false, std::move(rumble_strength), 20,
          spanish ? "Con la vibración activada, 100% conserva la intensidad original y 0% la silencia."
                  : "With vibration enabled, 100% keeps the original strength and 0% mutes it.");
-  add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
-  const auto aa_choices = [&] {
-    return std::vector<Choice>{Q(spanish ? "Usar ajuste SMAA" : "Use SMAA setting", ""),
-                               Q(Tr(C_OFF), "Off"), Q("SMAA", "SMAA"), Q("FXAA", "FXAA")};
-  };
-  const char* aa_help = spanish ? "Suaviza bordes en la escena 3D antes del HUD."
-                                : "Smooths edges in the 3D scene before the HUD.";
-  append(spanish ? "Suavizado en portátil" : "Handheld anti-aliasing",
-         "renut_aa_handheld", false, aa_choices(), 0, aa_help);
-  append(spanish ? "Suavizado en dock" : "Docked anti-aliasing",
-         "renut_aa_docked", false, aa_choices(), 0, aa_help);
+  // pgr4-nx (2026-12-11, the user: "instead of SMAA handheld/docked it will say Handheld anti-aliasing with No SMAA or
+  // FXAA as an option", "also in the ingame config let users choose between a Bilinear upscale like we have now or
+  // FSR1"): each console mode's anti-aliasing (renut_aa_handheld / _docked: Off, SMAA, or FXAA, the cheaper one), and the
+  // upscale of an internal resolution below the display's (banjo_renut_upscale_filter: bilinear 0, FSR 1 2; the user:
+  // "In the menu give option for FSR Full which is current implementation and FSR Lite which will lack RCAS": FSR Lite
+  // 5, EASU alone). SMAA by
+  // default (the base's banjo_renut_smaa); a build without the keys keeps the SMAA row.
+  if (rex::cvar::GetFlagInfo("renut_aa_handheld") && rex::cvar::GetFlagInfo("renut_aa_docked")) {
+    const auto aa = [] { return std::vector<Choice>{Q(Tr(C_OFF), "Off"), Q("SMAA", "SMAA"), Q("FXAA", "FXAA")}; };
+    add(T_AA_HANDHELD, "renut_aa_handheld", false, aa(), 1, Tr(H_AA_HANDHELD));
+    add(T_AA_DOCKED, "renut_aa_docked", false, aa(), 1, Tr(H_AA_DOCKED));
+    add(T_UPSCALE, "banjo_renut_upscale_filter", false,
+        {C("Nearest", "3", "3"), C("Bilinear", "0", "0"), C("FSR Full", "2", "2"), C("FSR Lite", "5", "5"),
+         C("MAKO", "6", "6")}, 1,  // the user (2026-12-18): MAKO Scaler
+        Tr(H_UPSCALE));
+    // The user (2026-12-18, "add an option to change mako sharpness in the config"; "it doesn't need to be conditional"):
+    // renut_mako_sharpness, 0.0 to 1.0 in tenths (MAKO's 0.8 by default), live; in the file only when changed.
+    {
+      std::vector<Choice> sharp;
+      for (int t = 0; t <= 10; ++t) {
+        const std::string v = t == 10 ? "1.0" : "0." + std::to_string(t);
+        sharp.push_back(C(v, v, v));
+      }
+      add(T_MAKO_SHARP, "renut_mako_sharpness", false, std::move(sharp), 8, Tr(H_MAKO_SHARP), false);
+    }
+  } else {
+    add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
+  }
+  // pgr4-nx (2026-12-11, the user: "please add this" (blacklight_reswitch's LSFG), "this will be another option in the
+  // user menu through button combination"): frame generation (renut_engine/gpu/backend/lsfg_present.cpp; off by
+  // default) and its network, both at once; a build without them keeps no rows.
+  if (rex::cvar::GetFlagInfo("renut_lsfg_mode") && rex::cvar::GetFlagInfo("renut_lsfg_performance")) {
+    add(T_LSFG, "renut_lsfg_mode", false,
+        {C("30 x2", "1", "1"), C("25 x2", "2", "2"), C("20 x2", "3", "3"), C(Tr(C_OFF), "0", "0")}, 3, Tr(H_LSFG));
+    add(T_LSFGQ, "renut_lsfg_performance", false,
+        {C(Tr(C_LSFG_PERF), "true", "true"), C(Tr(C_LSFG_QUAL), "false", "false")}, 0, Tr(H_LSFGQ));
+    // The user (2026-12-17): the flow scale, and the generated frame's size for each console mode on its own
+    // (kLsfgRowsText). The defaults are the keys' (quarter; the size renut_lsfg_max_height gives, 1280x720), and a
+    // row at its default writes no line, so a file that never had these keys keeps none until a player picks
+    // another value. All three are taken when the menu closes (frame generation pauses while it is open, and makes
+    // its generator anew for what it finds). Rows only where the build has the keys.
+    const int lang = g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0;
+    const LsfgRowsText& lt = kLsfgRowsText[lang];
+    const ModeText& mode = kModeText[lang];
+    const auto row = [&](std::string label, const char* key, std::vector<Choice> choices, int def, const char* help) {
+      if (!rex::cvar::GetFlagInfo(key))
+        return;
+      Setting x;
+      x.label = std::move(label);
+      x.key = key;
+      x.choices = std::move(choices);
+      x.default_choice = def;
+      x.help = help;
+      x.always_in_file = false;
+      s.push_back(std::move(x));
+    };
+    row(lt.flow, "renut_lsfg_flow", {C(lt.full, "1", "1"), C(lt.half, "2", "2"), C(lt.quarter, "4", "4")}, 2, lt.flow_help);
+    row(std::string(lt.size) + " (" + mode.handheld + ")", "renut_lsfg_height_handheld",
+        {C("640x360", "360", "360"), C("960x540", "540", "540"), C("1280x720", "720", "720")}, 2, lt.size_help);
+    row(std::string(lt.size) + " (" + mode.docked + ")", "renut_lsfg_height_docked",
+        {C("640x360", "360", "360"), C("960x540", "540", "540"), C("1280x720", "720", "720"),
+         C("1920x1080", "1080", "1080")},
+        2, lt.size_help);
+  }
   // katamari-nx (2026-11-24, the user: "Make sure 4xmsaa is on by default"): Katamari's default is 4x (its toml and
   // built-in settings), so the menu's reset gives 4x there; the base's default stays off (port 118).
 #if defined(KATAMARI_BUILTIN_CONFIG)
@@ -766,6 +820,12 @@ int FindChoice(const Setting& s, const std::string& raw) {
 }
 
 std::string CurrentRaw(const Setting& s) {
+  if (s.key == "renut_aa_handheld" || s.key == "renut_aa_docked") {
+    const auto mode = banjo::renut_gpu::AaModeNow(s.key == "renut_aa_docked");
+    return mode == banjo::renut_gpu::kAaSmaa ? "SMAA" : mode == banjo::renut_gpu::kAaFxaa ? "FXAA" : "Off";
+  }
+  if (s.key == "banjo_renut_upscale_filter")
+    return std::to_string(banjo::renut_gpu::UpscaleFilter());
   if (s.key == "frame_cap") {
     const int fps = BlurFrameCapNow();
     return fps <= 0 ? "Off" : std::to_string(fps);
@@ -779,6 +839,15 @@ std::string CurrentRaw(const Setting& s) {
   }
   if (s.key == "renut_lsfg_flow" && rex::cvar::GetFlagByName(s.key) == "3")
     return "4";
+  // The user (2026-12-18): MAKO's sharpness as its row writes it (a tenth, one decimal): the key's own text may be 0.800000.
+  if (s.key == "renut_mako_sharpness") {
+    const std::string raw = rex::cvar::GetFlagByName(s.key);
+    const double v = std::strtod(raw.c_str(), nullptr);
+    const long tenths = std::lround(v * 10.0);
+    if (tenths >= 0 && tenths <= 10 && std::fabs(v * 10.0 - double(tenths)) < 1e-6)
+      return tenths == 10 ? "1.0" : "0." + std::to_string(tenths);
+    return raw;  // another value: shown as it is (the row's custom text)
+  }
   return rex::cvar::GetFlagByName(s.key);
 }
 

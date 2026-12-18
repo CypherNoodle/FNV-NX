@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -23,7 +24,8 @@ inline std::string_view Trim(std::string_view s) {
 
 // Only replace numeric tokens that fit their existing slot. Leave comments,
 // unrelated sections and unsupported encodings untouched.
-inline bool Apply(std::span<uint8_t> bytes, const std::array<double, 4>& values) {
+inline bool Apply(std::span<uint8_t> bytes, const std::array<double, 4>& values,
+                  int distance_percent = 100) {
   constexpr std::string_view keys[] = {"fDefaultFOV", "fDefault1stPersonFOV",
                                        "fPipboy1stPersonFOV", "fRenderedTerminalFOV"};
   constexpr double lo[] = {60, 45, 35, 0.10}, hi[] = {110, 100, 80, 0.25};
@@ -43,13 +45,38 @@ inline bool Apply(std::span<uint8_t> bytes, const std::array<double, 4>& values)
     const auto eq = line.find('=');
     if (eq == line.npos) continue;
     const auto key = Trim(line.substr(0, eq));
+    const auto token = Trim(line.substr(eq + 1));
+    if (token.empty() || token.find_first_not_of("0123456789.") != token.npos ||
+        token.find('.') != token.rfind('.') || token == ".") continue;
+    // Scale the player's own distances. Leave streaming cells, actor AI,
+    // terrain allocation and the camera clipping planes untouched.
+    if (distance_percent != 100 && distance_percent >= 50 && distance_percent <= 125 &&
+        ((Equal(section, "LOD") && Equal(key, "fDistanceMultiplier")) ||
+         (Equal(section, "DistantLOD") && Equal(key, "fFadeDistance")) ||
+         (Equal(section, "Grass") && (Equal(key, "fGrassEndDistance") ||
+                                      Equal(key, "fGrassStartFadeDistance"))))) {
+      double original = 0;
+      const auto end_ptr = token.data() + token.size();
+      const auto result = std::from_chars(token.data(), end_ptr, original, std::chars_format::fixed);
+      if (result.ec != std::errc{} || result.ptr != end_ptr || !(original > 0)) continue;
+      const double scaled = original * (distance_percent / 100.0);
+      if (!std::isfinite(scaled)) continue;
+      char field[48];
+      const auto written = std::to_chars(field, field + sizeof(field), scaled, std::chars_format::fixed, 3);
+      if (written.ec != std::errc{}) continue;
+      std::string value(field, written.ptr);
+      while (value.back() == '0') value.pop_back();
+      if (value.back() == '.') value.pop_back();
+      if (value == "0" || value.size() > token.size()) continue;
+      value.resize(token.size(), value.find('.') == value.npos ? ' ' : '0');
+      std::memcpy(data + (token.data() - data), value.data(), value.size());
+      changed = true;
+      continue;
+    }
     for (size_t i = 0; i < values.size(); ++i) {
       if (!Equal(key, keys[i]) || !Equal(section, i == 3 ? "RenderedTerminal" : "Display")) continue;
       const double v = values[i];
       if (!std::isfinite(v) || v < lo[i] || v > hi[i]) continue;
-      const auto token = Trim(line.substr(eq + 1));
-      if (token.empty() || token.find_first_not_of("0123456789.") != token.npos ||
-          token.find('.') != token.rfind('.') || token == ".") continue;
       const int hundredths = int(std::round(v * 100));
       std::string value = std::to_string(hundredths / 100);
       if (hundredths % 100) {

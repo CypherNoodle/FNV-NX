@@ -64,6 +64,9 @@ Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The value
 | `fnv_renut_display_height_docked` | Sets the docked output and HUD height. Use `720` or `1080`. The release uses `1080`. |
 | `fnv_renut_dynamic_resolution_handheld` / `fnv_renut_dynamic_resolution_docked` | Let the renderer adjust the 3D resolution with GPU load. Both are enabled by default in v1.2 (540–720p handheld, 720–900p docked). |
 | `fnv_renut_anisotropy_cap` | Caps anisotropic texture filtering at `1`, `2`, `4`, `8`, or `16`. The supplied TOML uses `4`. Use `0` to follow the game's original filtering. |
+| `fnv_render_distance_percent` | Game Menu render distance, 50 to 125% in 5% steps. Restart to apply. Scales LOD and grass distances on a private INI copy. 100% preserves the original values. |
+| `fnv_memory_runahead` | Experimental CPU prefetch helper. Restart after switching it on or off. Its effect on frame times needs a console comparison. |
+| `fnv_renut_aa_handheld` / `fnv_renut_aa_docked` | Select `"Off"`, `"SMAA"` or `"FXAA"` independently in the Game Menu. Empty values use the older SMAA setting. |
 | `fnv_renut_smaa` / `fnv_renut_smaa_quality` | Smooths jagged edges in the 3D scene. The release uses `true` and quality `1` (medium). Quality `2` smooths more edges and costs more GPU time. |
 | `fnv_deko3d_depth_compression` | Uses hardware compression for depth and stencil buffers to reduce GPU memory traffic. Enabled in v1.0. |
 | `audio_switch_frames_in_queue` | The new Switch profile targets 24 blocks (128 ms) and requests two per tick with `audio_switch_pump_frames = 2`. A longer queue can absorb stalls but adds latency. |
@@ -82,7 +85,17 @@ FOV settings are saved when you close the menu and apply on the next launch. Cho
 
 Open the in-game menu with the configured shortcut on Switch or F8 on PC. Gamma and the FPS cap apply immediately. The menu saves changes to `fnv.toml` when it closes. FSR 1 and Switch frame generation take effect after a restart.
 
-`fnv_fsr1 = true` uses AMD FidelityFX Super Resolution 1's EASU filter when the 3D scene is smaller than the output. The pass runs after the scene composite and SMAA, before New Vegas draws the HUD. On Switch, output stays at 1280×720 handheld or 1920×1080 docked. Set it to `false` to use the existing scene filter. See [AMD's FSR 1 documentation](https://gpuopen.com/fidelityfx-superresolution/).
+The experimental branch adds **Upscaling** in the Game Menu. It scales the scene before the HUD when the internal resolution is lower than the output. Try 540p handheld or 900p docked to compare the filters. At native resolution there is no enlargement.
+
+| `fnv_renut_upscale_filter` | Filter |
+| --- | --- |
+| 3 | Nearest |
+| 0 | Bilinear (default) |
+| 2 | [AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/) Full with EASU and RCAS sharpening |
+| 5 | FSR Lite with EASU only |
+| 6 | MAKO with adjustable sharpness (`fnv_renut_mako_sharpness`, 0.0 to 1.0, default 0.8) |
+
+Older files with `fnv_fsr1 = true` select FSR Full until you choose a filter. The menu saves the new selection in `fnv.toml`.
 
 Enable `fnv_renut_dynamic_resolution_handheld` or `fnv_renut_dynamic_resolution_docked` to use the faster resolution controller adapted from [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1). `fnv_dynamic_down_s` defaults to 0.5 seconds, `fnv_dynamic_average_weight` to 0.15, and `fnv_dynamic_down_to_room` selects a lower height with GPU headroom. The swapchain output size stays fixed.
 
@@ -128,5 +141,6 @@ The [build guide](docs/building.md) covers the toolchain and PGO. The [Fallout n
 - **Direct3D renderer** — masterspike52 and the reNut contributors. [reNut](https://github.com/masterspike52/reNut)
 - **Save thumbnails and dynamic resolution** — Thanks to YottaImoto for diagnosing the corrupt thumbnails and sharing the F3NX GPU readback fix that we adapted for New Vegas TU5. FNV-NX also uses the faster dynamic resolution controller adapted from YottaImoto's Fallout 3 port. [FNV-NX issue #3](https://github.com/CypherNoodle/FNV-NX/issues/3) · [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1)
 - **Recompilation and graphics** — Tom Clay and the ReXGlue SDK contributors, the Xenia contributors, hedge-dev and the XenosRecomp contributors, and the Plume and devkitPro contributors. [Third-party notices](THIRD_PARTY_NOTICES.md)
+- **MAKO Scaler** — [Eugenio Segala](https://github.com/eugeniosegala/MAKO) and the reNut Ultimate contributors for the Switch implementation.
 
 See the [project license](LICENSE) for the port code. Fallout: New Vegas and its assets belong to their respective rights holders.

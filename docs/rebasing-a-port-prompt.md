@@ -663,6 +663,16 @@ Rules
 - Keep docs\ultimate-rebase-plan.md, docs\<SHORT>-ultimate-notes.md, docs\<SHORT>-near-exact.md and a progress log
   current as you go, so the final summary is accurate.
 
+Staying in step with the base, every 2 days (the base and these two prompts keep changing; this keeps every port current
+without anyone having to remember):
+- Once the rebased branch builds and runs, set a recurring timer that brings this session back every 2 days: ask me to create a
+  scheduled task ("every 2 days at 09:00: sync <SHORT> with the ultimate base"), or, while the session stays open, a
+  loop with that interval. Write the timer down in docs/<SHORT>-notes.md so a later session keeps it.
+- Each time it fires, follow docs/syncing-a-port-prompt.md with this port's names filled in: take every base commit
+  since the one in docs/ultimate-sync.md (tools/ult_port_sync.py --range, all of them), do the steps the base's prompts
+  gained since then, regenerate and rebuild what the changes need, check on the PC and in the emulator, record it in
+  docs/ultimate-sync.md, and tell me in one short message. Console steps wait for my word. No push without my say.
+
 When done, report:
 - the base commit the branch is at, that it is the base's newest, and the result of the check above: every commit taken, and
   each file of the base that differs, with its reason

@@ -362,6 +362,12 @@ function(renut_gpu_setup TARGET)
     renut_host_shader(${TARGET} fnv_fsr1_easu_ps ps_6_0
         "ffx_fsr1/ffx_a.h"
         "ffx_fsr1/ffx_fsr1.h")
+    # the user (2026-12-18): MAKO Scaler (banjo_renut_upscale_filter 6; github.com/eugeniosegala/MAKO, GPL-3.0-or-later)
+    renut_host_shader(${TARGET} ui_upscale_mako_ps ps_6_0)
+    # (the user, 2026-12-18: its fast form, renut_mako_fast; on deko3d shaders/host/ui_upscale_mako_fast_ps.deko3d.glsl)
+    renut_host_shader(${TARGET} ui_upscale_mako_fast_ps ps_6_0)
+    # (its FP16 sum, renut_mako_fp16: on deko3d shaders/host/ui_upscale_mako_fp16_ps.deko3d.glsl, uam patch 19's TEXS.F16)
+    renut_host_shader(${TARGET} ui_upscale_mako_fp16_ps ps_6_0 ui_upscale_mako_fast_ps.hlsl)
     renut_host_shader(${TARGET} fxaa_upscale_ps ps_6_0)  # pgr4-nx (2026-12-11, renut_fxaa_fused)
     renut_host_shader(${TARGET} smaa_upscale_ps ps_6_0)  # pgr4-nx (2026-12-11, renut_smaa_fused)
     # pgr4-nx (2026-12-11): FXAA (render/fxaa.cpp; fxaa.hlsli, two forms) and FSR 1's two passes (render/ui_scale.cpp,

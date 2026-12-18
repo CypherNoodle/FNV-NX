@@ -616,6 +616,27 @@ do, or are build tooling.
 | `pes13_renut_unmarked_vs_groups`, `pes13_renut_unmarked_ps_groups` ("0") | Float constant groups a game writes with no dirty mark are compared at each capture and marked by the delta chain (PES 2013's 2D draws took another pass's values). A game turns on its own groups after `renut_delta_layout_guard` (port 391) trips (port 834, pes13-nx) |
 | `pes13_offscreen_scale` (false) | Render targets not shaped like the screen (not 16:9 within 1/16, or under 640x360) take the shadow maps' scale, so PES 2013's shadow pass and crowd atlases no longer mix scales. It changes the scale of targets a game draws (port 835, pes13-nx) |
 
+## 29. The peer ports of 2026-12-18 (ports 910-947): the keys off
+
+From evil_within-nx and MUA2-nx 0.5.0, and the upscale work of the same day. Each fixes or helps one game and is off here by the
+rule above; a game that needs one turns it on in its own toml.
+
+| Key | What it does |
+| --- | --- |
+| `audio_guest_threads_system_core` (false) | The game's XAudio submit / XMA kick thread on the system core at the mixer's priority (port 910, evil_within-nx) |
+| `xam_content_resolve` (false) | XamContentResolve answers for installed content with a VFS path (\\Device\\ContentResolve); it changes which path a game takes for DLC it has (port 912) |
+| `banjo_renut_dynamic_texture_rows_blocks` (false) | Dirty block-rows uploaded for block-compressed and mipped linear textures (The Evil Within's MegaTexture tables); a second function, off is the old code (port 920) |
+| `renut_format_565_xenos` (false) | Unsigned 5:6:5 textures expanded with the Xenos' values into RGBA16: four times the memory (port 921) |
+| `thread_semaphore_spin` (0) | A semaphore wait in the horizon waits build watches the count a few yields before it blocks: CPU for latency (port 932, mua2-nx) |
+| `input_menu_combo_also` (empty) | A second button set that opens the game menu (port 934) |
+| `mua2_fixed16_fp32`, `mua2_fixed16_snorm` (false) | 16-bit fixed-point targets as FP32 (twice the memory and bandwidth) or as SNORM16 holding the value / 32; MUA2 has them on (ports 938, 939) |
+| `mua2_blank_frames_dump_seconds` (0) | After that many seconds of frames with no draw, every guest thread's call chain and its blocked waits, once (port 942) |
+| `banjo_renut_composite_after_ps`, `banjo_renut_ui_follow_ps` (empty) | A composite that counts only after another shader's draw, and a final copy that follows the redirect to the display's resolution: per game (Katamari's toml sets both; port 947) |
+
+`renut_mako_flat` (1/32) is on although NOT exact (MAKO Scaler's flat pixels take the bilinear sample, within twice the threshold of
+MAKO's own result): the user asked for MAKO's four savings on by default (port 945). It acts only with `banjo_renut_upscale_filter`
+6, which a player picks.
+
 ## Keeping this page
 
 When a port reports that a key breaks its picture (with a comparison against the reference), its default goes to false

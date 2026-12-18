@@ -36,4 +36,32 @@ int main(int argc, char** argv) {
   assert(fnv_fov::Apply(bytes, {90, -1, -1, 0.20}));
   edge.replace(edge.find("= 85.0"), 6, "= 90.0");
   assert(std::string(bytes.begin(), bytes.end()) == edge);
+  const std::string lod = "[LOD]\nfDistanceMultiplier=1.000\n[Grass]\nfGrassEndDistance=4500.0000\n"
+                          "fGrassStartFadeDistance=3500.0000 ; original\n[DistantLOD]\nfFadeDistance=12288.0000\n"
+                          "[Other]\nfDistanceMultiplier=1.000\n[General]\nuGridsToLoad=5\n";
+  bytes.assign(lod.begin(), lod.end());
+  for (int percent : {0, 49, 100, 126}) {
+    assert(!fnv_fov::Apply(bytes, {-1, -1, -1, -1}, percent));
+    assert(std::string(bytes.begin(), bytes.end()) == lod);
+  }
+  assert(fnv_fov::Apply(bytes, {-1, -1, -1, -1}, 75));
+  const std::string reduced(bytes.begin(), bytes.end());
+  assert(reduced.size() == lod.size());
+  for (auto s : {"fDistanceMultiplier=0.750", "fGrassEndDistance=3375", "fGrassStartFadeDistance=2625",
+                 "fFadeDistance=9216", "; original", "[Other]\nfDistanceMultiplier=1.000", "uGridsToLoad=5"})
+    assert(reduced.find(s) != std::string::npos);
+  if (argc == 2) {
+    for (int pct = 50; pct <= 125; pct += 5) {
+      bytes.assign(ini.begin(), ini.end());
+      assert(fnv_fov::Apply(bytes, {90, -1, -1, -1}, pct));
+      const std::string view(bytes.begin(), bytes.end());
+      assert(view.size() == ini.size());
+      for (auto key : {"fDistanceMultiplier=", "fGrassEndDistance=", "fGrassStartFadeDistance=", "fFadeDistance="}) {
+        const auto off = ini.find(key);
+        assert(off != std::string::npos);
+        const auto start = off + std::strlen(key);
+        assert(std::abs(std::stod(view.substr(start)) - std::stod(ini.substr(start)) * pct / 100) < 0.00051);
+      }
+    }
+  }
 }
