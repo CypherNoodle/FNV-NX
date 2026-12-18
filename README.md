@@ -1,5 +1,7 @@
 # FNV-NX
 
+[Support FNV-NX on GitHub Sponsors](https://github.com/sponsors/CypherNoodle)
+
 **Fallout: New Vegas on Nintendo Switch.** FNV-NX brings the Xbox 360 version to Switch through static recompilation with ReXGlue and a native deko3d renderer. The Windows Vulkan build is used to verify gameplay and renderer changes during development.
 
 FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC955AA`, TU5 `0.0.5.3`), English disc (`6470401C`, TU5 `0.0.5.1`), and French disc (`78FF7252`, TU5 `0.0.5.5`) produce the same patched executable image and share the same runtime. The six Xbox 360 DLC packages are optional. Performance and compatibility are still being tested on physical hardware.
