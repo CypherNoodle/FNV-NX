@@ -645,12 +645,46 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   } else {
     add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
   }
-  // pgr4-nx (2026-12-11, the user: "please add this" (blacklight_reswitch's LSFG), "this will be another option in the
-  // user menu through button combination"): frame generation (renut_engine/gpu/backend/lsfg_present.cpp; off by
-  // default) and its network, both at once; a build without them keeps no rows.
-  if (rex::cvar::GetFlagInfo("renut_lsfg_mode") && rex::cvar::GetFlagInfo("renut_lsfg_performance")) {
-    add(T_LSFG, "renut_lsfg_mode", false,
-        {C("30 x2", "1", "1"), C("25 x2", "2", "2"), C("20 x2", "3", "3"), C(Tr(C_OFF), "0", "0")}, 3, Tr(H_LSFG));
+  if (rex::cvar::GetFlagInfo("fnv_frame_generation")) {
+    append(spanish ? "Generaci\u00f3n de cuadros" : "Frame Generation", "fnv_frame_generation", false,
+           {C(Tr(C_OFF), "0", "0"), C("LSFG", "1", "1"), C("MAKO FG", "2", "2")}, 0,
+           spanish ? "MAKO FG requiere la carpeta mako-fg junto al NRO." : "MAKO FG needs the mako-fg folder beside the NRO.");
+    append(spanish ? "Objetivo de FPS" : "Target FPS", "renut_lsfg_mode", false,
+           {C("30 -> 60", "1", "1"), C("25 -> 50", "2", "2"), C("20 -> 40", "3", "3")}, 0,
+           spanish ? "Objetivos a x2. El techo de salida se conserva con x3 y adaptativo."
+                   : "Source and output at x2. The output target stays the same at x3 and adaptive.");
+    append(spanish ? "Multiplicador" : "Multiplier", "fnv_fg_multiplier", false,
+           {C("x2", "2", "2"), C("x3", "3", "3"), C(spanish ? "Adaptativo" : "Adaptive", "0", "0"),
+            C("Partitioned (MAKO)", "4", "4")}, 0,
+           spanish ? "Partitioned usa el reparto de MAKO. Con LSFG se usa Adaptativo."
+                   : "Partitioned uses the MAKO split. With LSFG this selects Adaptive.");
+    append(spanish ? "Modo MAKO FG" : "MAKO FG mode", "fnv_mako_fg_mode", false,
+           {C("Quality", "0", "0"), C("Balanced", "1", "1"), C("Performance", "2", "2"),
+            C("Extra Performance", "3", "3")}, 1,
+           spanish ? "Calidad de la estimaci\u00f3n de movimiento en Switch." : "Motion search quality on Switch.");
+    std::vector<Choice> real_rates = {C("Auto", "0", "0")};
+    for (int fps = 1; fps <= 60; ++fps) {
+      const auto v = std::to_string(fps);
+      real_rates.push_back(C(v, v, v));
+    }
+    append(spanish ? "MAKO FPS reales" : "MAKO Real FPS", "fnv_mako_fg_real_fps", false, std::move(real_rates), 0,
+           spanish ? "Partitioned completa el objetivo hasta x3. Auto reserva la mitad para cuadros reales."
+                   : "Partitioned fills the target up to x3. Auto reserves half the target for real frames.");
+    append("MAKO Motion Boost", "fnv_mako_fg_motion_boost", false,
+           {C(Tr(C_OFF), "0", "0"), C("Medium", "1", "1"), C("Strong", "2", "2"), C("Extreme", "3", "3")}, 0,
+           spanish ? "Suaviza el movimiento en los cuadros generados." : "Softens motion in generated frames.");
+    append("MAKO Spectral Edge v2", "fnv_mako_fg_spectral_edge", false, on_off(), 0,
+           spanish ? "Refina los bordes en movimiento con MAKO FG 1.33." : "Refine moving edges with MAKO FG 1.33.");
+    append("MAKO Anti-Lag", "fnv_mako_fg_anti_lag", false, on_off(), 1,
+           spanish ? "Limita la cola a una entrega pendiente. Puede reducir los FPS."
+                   : "Keep one presentation job pending at most. Can reduce FPS.");
+    std::vector<Choice> scales;
+    for (int i = 25; i <= 100; i += 5) {
+      const auto v = std::to_string(i);
+      scales.push_back(C(v + "%", v, v));
+    }
+    append("MAKO FG Flow Scale", "fnv_mako_fg_flow", false, std::move(scales), 7,
+           spanish ? "Un menor porcentaje reduce el trabajo de la GPU." : "Lower motion grid resolution reduces GPU work.");
     add(T_LSFGQ, "renut_lsfg_performance", false,
         {C(Tr(C_LSFG_PERF), "true", "true"), C(Tr(C_LSFG_QUAL), "false", "false")}, 0, Tr(H_LSFGQ));
     // The user (2026-12-17): the flow scale, and the generated frame's size for each console mode on its own
@@ -837,6 +871,8 @@ std::string CurrentRaw(const Setting& s) {
     if (lines < 360 || lines > 1080)
       return rex::cvar::GetFlagByName("renut_lsfg_max_height");
   }
+  if (s.key == "renut_lsfg_mode" && rex::cvar::GetFlagByName(s.key) == "0")
+    return "1";
   if (s.key == "renut_lsfg_flow" && rex::cvar::GetFlagByName(s.key) == "3")
     return "4";
   // The user (2026-12-18): MAKO's sharpness as its row writes it (a tenth, one decimal): the key's own text may be 0.800000.

@@ -1,0 +1,75 @@
+#version 450
+// FNV Switch motion estimator. The transport shader expects displacement in
+// grid pixels and planar floats. Static pixels are detected in transport-v2.
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=2) uniform sampler2D previousFrame;
+layout(binding=3) uniform sampler2D currentFrame;
+layout(std140, binding=0) uniform Settings {
+    ivec4 sizes; // src xy, grid zw
+    ivec4 options; // plane stride, search mode, output count, build mask
+};
+layout(std430,binding=1) writeonly buffer Flow { float flow[]; };
+
+float difference(vec3 a, vec3 b) {
+    return dot(abs(a-b), vec3(0.28,0.56,0.16));
+}
+
+float cost(vec2 uv, vec2 vector, vec2 inv, int taps) {
+    vec2 halfStep = vector * inv * 0.5;
+    float error = 0.0;
+    for (int k=0; k<taps; ++k) {
+        vec2 shift = vec2((k&1)==0 ? -1.0 : 1.0, (k&2)==0 ? -1.0 : 1.0);
+        vec2 p = uv + shift * inv * (k<4 ? 1.5 : 3.5);
+        error += difference(textureLod(previousFrame,p-halfStep,0.0).rgb,
+                            textureLod(currentFrame,p+halfStep,0.0).rgb);
+    }
+    return error / float(taps) + dot(vector,vector) * 0.000012;
+}
+
+void consider(vec2 uv, vec2 candidate, vec2 inv, int taps, inout float score, inout vec2 best) {
+    float test = cost(uv,candidate,inv,taps);
+    if (test < score) { best=candidate; score=test; }
+}
+
+void main() {
+    // Existing NROs dispatch the old mask pass. Skip it uniformly, before
+    // fetching either full frame. No workgroup synchronization in this pass.
+    if (options.w != 0) return;
+    ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(id,sizes.zw))) return;
+    vec2 uv = (vec2(id)+0.5)/vec2(sizes.zw);
+    vec2 inv = 1.0/vec2(sizes.xy);
+    int quality = options.y;
+    int taps = quality==0 ? 8 : quality==3 ? 2 : 4;
+    vec2 best = vec2(0.0);
+    float score = cost(uv,best,inv,taps);
+    // Avoid a dynamically indexed direction array in UAM. Preserve the
+    // candidate order and use the same center throughout each search step.
+    for (int j=0; j<5 && score>0.003; ++j) {
+        float radius = float(16 >> j);
+        if ((quality==2 && j==0) || (quality==3 && (j==0 || j==4))) continue;
+        vec2 center = best;
+        consider(uv, center+vec2(radius,0), inv,taps,score,best);
+        consider(uv, center-vec2(radius,0), inv,taps,score,best);
+        consider(uv, center+vec2(0,radius), inv,taps,score,best);
+        consider(uv, center-vec2(0,radius), inv,taps,score,best);
+        if (quality == 0) {
+            consider(uv, center+vec2(radius), inv,taps,score,best);
+            consider(uv, center-vec2(radius), inv,taps,score,best);
+            consider(uv, center+vec2(-radius,radius), inv,taps,score,best);
+            consider(uv, center+vec2(radius,-radius), inv,taps,score,best);
+        }
+    }
+    best *= vec2(sizes.zw)*inv*(1.0-smoothstep(0.09,0.26,score));
+    for (int i=0; i<options.z; ++i) {
+        float t = float(i+1)/float(options.z+1);
+        int stride = options.x;
+        int base = (8*i+4)*stride + id.y*sizes.z + id.x;
+        // Planes 0..3 stay zero for stationary pixels. The moving branch
+        // samples the previous and current frames at the two offsets below.
+        flow[base] = -t*best.x;
+        flow[base+stride] = -t*best.y;
+        flow[base+2*stride] = (1.0-t)*best.x;
+        flow[base+3*stride] = (1.0-t)*best.y;
+    }
+}

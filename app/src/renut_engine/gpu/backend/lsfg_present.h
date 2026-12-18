@@ -9,7 +9,7 @@ struct Deko3DSwapChain;
 }
 
 namespace renut::gpu::lsfg_present {
-// Render thread, before a present: 1 when this present goes through frame generation (renut_lsfg_mode on and Renut's
+// Render thread, before a present: 1 when this present goes through frame generation (fnv_frame_generation on and Renut's
 // menu closed), else 0.
 uint32_t Planned(bool unused, uint32_t swap_images);
 // The present thread has presented since the last Drain (Renut must not acquire a swap image until Drain).

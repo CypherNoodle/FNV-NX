@@ -768,6 +768,12 @@ void LoadConfig(const std::filesystem::path& config_path) {
   try {
     auto config = toml::parse_file(config_path.string());
     if (config_path.filename() == "fnv.toml") {
+      // Before the engine selector, a nonzero mode also enabled LSFG.
+      if (!config.contains("fnv_frame_generation")) {
+        auto old = config["fnv_lsfg_mode"].value_or(config["renut_lsfg_mode"].value_or(0));
+        if (old >= 1 && old <= 3)
+          config.insert_or_assign("fnv_frame_generation", 1);
+      }
       // Older Fallout profiles set both fnv_fsr1 and a fallback filter. Migrate
       // that combination in memory. A saved menu choice wins on later starts.
       if (config.contains("fnv_renut_upscale_filter"))

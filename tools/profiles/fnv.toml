@@ -29,7 +29,7 @@ fnv_rumble_strength = 100
 fnv_gamma = 1.0
 # Upscale the scene before the HUD when below output resolution.
 # 3 = Nearest, 0 = Bilinear, 2 = FSR Full, 5 = FSR Lite, 6 = MAKO
-fnv_renut_upscale_filter = 0
+fnv_renut_upscale_filter = 6
 # MAKO sharpness from 0.0 to 1.0
 fnv_renut_mako_sharpness = 0.8
 msaa_level = 2
@@ -56,11 +56,31 @@ fnv_renut_dynamic_resolution_docked = true
 fnv_renut_dynamic_docked_low = 720
 fnv_renut_dynamic_docked_high = 900
 
-# === Frame generation (LSFG) ===
-# 0 = Off, 1 = 30→60 FPS, 2 = 25→50 FPS, 3 = 20→40 FPS.
-# Prepare the Deko3D shader cache for your own Lossless.dll.
-# Shared cache: sdmc:/config/lsfg/Cache/Deko3D/{Performance,Quality}.
-fnv_lsfg_mode = 0
+# === Frame generation ===
+# 0 = Off, 1 = LSFG, 2 = MAKO FG (experimental Switch motion estimator).
+fnv_frame_generation = 0
+# Target pairs at x2. 1 = 30->60, 2 = 25->50, 3 = 20->40.
+fnv_lsfg_mode = 1
+# 2 = x2, 3 = x3, 0 = Adaptive, 4 = Partitioned (MAKO only, LSFG uses Adaptive).
+fnv_fg_multiplier = 2
+# Place mako-fg/ next to fnv.nro.
+# 0 = Quality, 1 = Balanced, 2 = Performance, 3 = Extra Performance.
+fnv_mako_fg_mode = 2
+# Motion grid scale, 25-100 percent.
+fnv_mako_fg_flow = 60
+# Partitioned real FPS, 0 = half target, 1-60 = custom. frame_cap still applies.
+fnv_mako_fg_real_fps = 0
+# Native Motion Boost for generated frames. 0 Off, 1 Medium, 2 Strong, 3 Extreme.
+fnv_mako_fg_motion_boost = 1
+fnv_mako_fg_spectral_edge = true
+# Limit the Switch presentation queue to one MAKO job.
+fnv_mako_fg_anti_lag = false
+# Generated frames only. Real output resolution stays unchanged.
+fnv_lsfg_height_handheld = 540
+fnv_lsfg_height_docked = 540
+fnv_lsfg_profile = 0.0
+# LSFG only. Prepare your cache from Lossless.dll.
+# sdmc:/config/lsfg/Cache/Deko3D/{Performance,Quality}
 fnv_lsfg_performance = true
 fnv_lsfg_flow = 4
 
@@ -162,7 +182,7 @@ fnv_io_trace_reads_min_bytes = 0
 # Thanks to NebadasSwifty and Mass Effect NX for range caching and preloading.
 # Thanks to YottaImoto (F3NX) for dynamic resolution and save thumbnails.
 # Thanks to Sonic & All-Stars Racing Transformed NX for resolution timing.
-# Thanks to AMD for FSR 1 and Eugenio Segala for MAKO Scaler.
+# Thanks to AMD for FSR 1.
 # Thanks to reNut Ultimate and PGR4-NX for AA, scaling and the Game Menu.
 # Thanks to PalindromicBreadLoaf, Dolphin NX and NetherSX2 NX for LSFG.
 # Legacy banjo_, nfsmw_ and masseffect_ names remain supported.

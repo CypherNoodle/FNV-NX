@@ -40,7 +40,7 @@ for key in ('renut_lsfg_waves', 'renut_lsfg_direct_out', 'renut_lsfg_real_from_h
 for key in ('renut_lsfg_profile', 'renut_lsfg_check'):
     check(re.search(r'REXCVAR_DEFINE_DOUBLE\(%s, 0\.0, "Renut"' % key, lsfg), f'{key}: off')
 check(re.search(r'REXCVAR_DEFINE_BOOL\(renut_lsfg_profile_passes, false, "Renut"', lsfg), 'renut_lsfg_profile_passes: off')
-check(re.search(r'REXCVAR_DEFINE_INT32\(renut_lsfg_mode, 0, "Renut"', lsfg), 'renut_lsfg_mode stays off')
+check(re.search(r'REXCVAR_DEFINE_INT32\(fnv_frame_generation, 0, "Renut"', lsfg), 'frame generation stays off')
 
 # Each change has its A/B target, named in the report, and its off half is the form before.
 check('kAbWaves = 640, kAbDirectOut = 641, kAbRealFromHistory = 642, kAbScaleAtPresent = 649, kAbDrawIntoHistory = 650;' in lsfg,
@@ -69,7 +69,7 @@ check('dkCmdBufBarrier(st.present_cmd, DkBarrier_Full, DkInvalidateFlags_Image);
 # Scale at present: display images of the generator's size only when they are RGBA8; the off half's form is the old one.
 check('const bool at_present = scale_key && gen_format == DkImageFormat_RGBA8_Unorm;' in lsfg and
       'const uint32_t dgw = at_present ? gw : ow, dgh = at_present ? gh : oh;' in lsfg, 'scale at present: when RGBA8')
-check('const bool full_size = st.gen && (dgw != ow || dgh != oh) && ab == kAbScaleAtPresent;' in lsfg and
+check('const bool full_size = st.gen && gens_wanted == 1 && (dgw != ow || dgh != oh) && ab == kAbScaleAtPresent;' in lsfg and
       'Blit(st.cmd, st.gen->Generated(0), gw, gh, st.disp_full[k]->image, ow, oh);' in lsfg,
       'scale at present: the off half scales on the game\'s queue into a display-sized image')
 check('if (blit || fw != w || fh != h)' in lsfg and
@@ -85,7 +85,7 @@ gen = lsfg[lsfg.find('class FrameGen {'):lsfg.find('// The presentation, as colo
 check('!lsfg_order::Waves(cache_.graph, phase, waves_[phase]) ||' in gen and
       '!lsfg_order::SameResult(cache_.graph, phase, waves_[phase]) ||' in gen, 'each phase\'s waves made and checked')
 check(re.search(r'the graph\'s own order", phase\);\s*waves_\.clear\(\);\s*break;', gen), 'a failed phase: no waves at all')
-check('if (options.waves && phase < waves_.size() && waves_[phase].size() == cache_.graph.dispatches.size()) {' in gen,
+check('if (selected_ == GeneratedCount() && options.waves && phase < waves_.size() && waves_[phase].size() == cache_.graph.dispatches.size()) {' in gen,
       'the waves used only when the phase has one step a dispatch')
 check('dkCmdBufBarrier(cmd, DkBarrier_Primitives, step.invalidate ? uint32_t(DkInvalidateFlags_Image) : 0u);' in gen,
       'a wave\'s wait, with the texture cache drop when the wave samples what was stored')
@@ -224,7 +224,7 @@ check('st.prof.skip[i] = true;' in lsfg, 'a frame with read-backs is left out of
 
 # lsfg_order_test.cpp, when a host compiler is at hand.
 clang = shutil.which('clang++') or next((p for p in ('C:/devkitPro/msys2/clang64/bin/clang++.exe',) if os.path.exists(p)), None)
-if clang:
+if clang and "--static-only" not in sys.argv:
     lib = os.path.join(ROOT, 'app/thirdparty/lsfg-deko3d')
     srcs = [os.path.join(ROOT, 'tools/tests/lsfg_order_test.cpp')] + [
         os.path.join(lib, 'src', n) for n in ('image_graph.cpp', 'shader_set.cpp', 'schedule.cpp', 'error.cpp',
@@ -242,7 +242,7 @@ if clang:
             check(re.search(r'performance x2 flow 1/4\s+100 dispatches, cycle 6: 84 waits in the graph\'s order, 41 in waves',
                             run.stdout), 'the performance chain at x2: 84 waits to 41')
 else:
-    print('note: no host clang++ found, lsfg_order_test.cpp not run')
+    print('note: static checks only, lsfg_order_test.cpp not run')
 
 if FAILS:
     print('FAIL:')

@@ -39,8 +39,8 @@ cd = lsfg[lsfg.find('std::vector<std::string> CacheDirectories('):]
 check(0 < cd.find('dirs.push_back(shared + "/Cache/Deko3D" + mode);') < cd.find('dirs.push_back(PortFolder()'),
       '732-733: the shared folder\'s Cache/Deko3D first')
 check('for (const std::string &dir : CacheDirectories(performance))' in lsfg, '732: each folder tried')
-check(re.search(r'REXCVAR_DEFINE_INT32\(renut_lsfg_mode, 0, "Renut"', lsfg), '731: renut_lsfg_mode, off, group Renut')
-check('"[lsfg] unavailable: {} (real frames only)"' in lsfg, '731: no cache: real frames only')
+check(re.search(r'REXCVAR_DEFINE_INT32\(fnv_frame_generation, 0, "Renut"', lsfg), '731: fnv_frame_generation, off, group Renut')
+check('"[fg] {} unavailable: {} (real frames only)"' in lsfg, '731: no cache: real frames only')
 cm = read('app/CMakeLists.txt')
 check('"$<LINK_ONLY:lsfg_deko3d>"' in cm, '731: lsfg_deko3d linked into the game as LINK_ONLY')
 check('RENUT_LSFG=1' in cm, '731: RENUT_LSFG')
@@ -53,7 +53,10 @@ check('C("FSR Full", "2", "2")' in menu and 'C("FSR Lite", "5", "5")' in menu an
       '728: the upscaling row\'s choices')
 check('add(T_SMAA, "banjo_renut_smaa"' in menu, '728: the SMAA row kept for a build without the AA keys')
 check('"renut_lsfg_mode"' in menu and '"renut_lsfg_performance"' in menu, '731: the LSFG rows')
-check('for (int fps = 30; fps <= 60; fps += 5)' in menu, '731: the frame cap in steps of 5')
+check('add(T_FRAMERATE, "frame_cap", false, {Q("30 fps", "30"), Q("60 fps", "60"), Q(Tr(C_OFF), "Off"), Q("20 fps", "20")}' in menu,
+      'FNV: the real frame cap retains 30, 60, Off and 20')
+check('C("30 -> 60", "1", "1"), C("25 -> 50", "2", "2"), C("20 -> 40", "3", "3")' in menu,
+      'FNV: the three generation targets stay separate from the real frame cap')
 text = read('app/src/game_menu_text.h')
 for name in ('T_AA_HANDHELD', 'T_AA_DOCKED', 'T_UPSCALE', 'T_LSFG', 'T_LSFGQ', 'H_LSFG', 'C_LSFG_PERF'):
     check(name in text, f'menu text: {name}')
