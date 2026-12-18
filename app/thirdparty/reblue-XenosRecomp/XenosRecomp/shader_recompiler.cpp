@@ -3564,19 +3564,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                 case CfKind::Cond:
                 {
                     const uint32_t t = summary.target;
-                    // The guarded region may execute a straight-line prologue once before entering the loop.
-                    // The structurizer must consume the complete region. Every other back edge falls back.
-                    if (t <= hi && t > i + 2 && cfSummaries[t - 1].kind == CfKind::PredBack &&
-                        cfSummaries[t - 1].target > i && cfSummaries[t - 1].target < t - 1 &&
-                        std::all_of(cfSummaries.begin() + i + 1, cfSummaries.begin() + t - 1,
-                                    [](const CfSummary& entry) { return entry.kind == CfKind::Exec; }))
-                    {
-                        ++ifEndLabels[t];
-                        predLoopHeads.insert(cfSummaries[t - 1].target);
-                        predLoopTails.insert(t - 1);
-                        i = t;
-                    }
-                    else if (t > hi)
+                    if (t > hi)
                     {
                         if (t != cont)
                             return false;
@@ -3636,7 +3624,6 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                     i = loopEnd->second + 1;
                     break;
                 }
-                case CfKind::PredBack:
                 case CfKind::LoopEnd:
                     return false; // reached without its LoopStart
 
