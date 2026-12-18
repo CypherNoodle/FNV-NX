@@ -1,6 +1,6 @@
 # FNV-NX
 
-[Support FNV-NX on GitHub Sponsors](https://github.com/sponsors/CypherNoodle)
+[![Sponsor FNV-NX on GitHub Sponsors](docs/images/fnv-nx-sponsor.png)](https://github.com/sponsors/CypherNoodle)
 
 **Fallout: New Vegas on Nintendo Switch.** FNV-NX brings the Xbox 360 version to Switch through static recompilation with ReXGlue and a native deko3d renderer. The Windows Vulkan build is used to verify gameplay and renderer changes during development.
 
