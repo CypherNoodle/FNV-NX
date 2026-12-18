@@ -1815,7 +1815,7 @@ if(REXGLUE_PLATFORM_SWITCH)
         BASENAME "${FNV_NRO_BASENAME}"
         NAME "${RENUT_GAME_NAME}"  # port 193: set once, above
         AUTHOR "Cyphernoodle"
-        VERSION "1.2.0"
+        VERSION "1.3.0"
         ${RENUT_ICON_ARG})
 endif()
 

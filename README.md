@@ -6,19 +6,19 @@ FNV-NX uses **Title Update 5** for Title ID `425307E0`. The Spanish disc (`4AC95
 
 The [v1.0 validation record](docs/fnv-v1.0-validation.md) documents the tested Switch build, Ryujinx installer build, archive checks, and remaining validation.
 
-See the [v1.2 changelog](CHANGELOG.md) and [v1.1 release notes](docs/release-v1.1.md).
+See the [v1.3 release notes](docs/release-v1.3.md) and [changelog](CHANGELOG.md).
 
 > [!IMPORTANT]
-> **v1.2 includes new shaders.** Copy all seven files from `switch/fnv-nx/` in the v1.2 ZIP into `sdmc:/switch/fnv-nx/`, keeping the `cache/` subfolder. Updating only `fnv.nro` and `fnv.toml` leaves the old shaders in place. Always replace `deko3d_shaders.bin` and `deko3d_shaders.bin.idx` together.
+> **v1.3 includes new shaders.** Merge the complete `switch/` folder from the ZIP into the SD card root. Keep the `cache/` and `mako-fg/` subfolders. Back up your settings, then reapply them to the new TOML.
 
 ## Known issues
 
 - Victor's monitor can occasionally appear blank.
-- Adaptive LSFG with a 3x ceiling may distort the HUD during camera movement. Try 2x or disable LSFG.
+- Generated frames may distort the HUD during camera movement. Try x2 or turn frame generation off.
 
 ## Installation
 
-The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, `tu00000005_00000000` for `78FF7252`, or `tu00000006_00000000` for Italian `28D1E279`. The Italian edition was tested on Switch. Keep the original 19,928-byte `Fallout.ini` unchanged. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. Choose the `switch/fnv-nx` folder from the [v1.2 release kit](https://github.com/CypherNoodle/FNV-NX/releases/tag/v1.2) to use the optimized shader cache.
+The [FNV-NX web installer](https://cyphernoodle.github.io/FNV-NX-installer/) detects the disc's Media ID from the ISO or extracted folder and verifies its TU5. Use `tu00000003_00000000` for `4AC955AA`, `tu00000001_00000000` with version `0.0.5.1` for `6470401C`, `tu00000005_00000000` for `78FF7252`, or `tu00000006_00000000` for Italian `28D1E279`. The Italian edition was tested on Switch. Keep the original 19,928-byte `Fallout.ini` unchanged. The installer also accepts extracted TU5 files and optional Xbox 360 DLC packages. Use localized DLC packages for expansion dialogue and text in that language. If the installer still lists v1.2, apply the [v1.3 update](docs/release-v1.3.md) after installation.
 
 Use files from your own Xbox 360 copy of the game, the matching title update, and any DLC you own. The source repository contains the port and its tooling. A local test package puts the SD card files under `SD/`.
 
@@ -28,6 +28,7 @@ Copy the contents of `SD/` to the SD card root. Launch the Homebrew Menu in appl
 | --- | --- |
 | `fnv.nro` | Switch gameplay build, including builds optimized with PGO |
 | `fnv.toml` | Runtime settings |
+| `mako-fg/` | MAKO FG motion and transport shaders and mixture parameters |
 | `game_root/` | Xbox 360 `default.xex`, extracted `default.xexp`, and `Data/` files |
 | `update/` | Extracted `Update.esm` and `Update.bsa` from TU5 |
 | `dlc/` | Optional DLC packages |
@@ -46,7 +47,7 @@ The TU5 executable patch must match the build.
 
 ### Runtime settings in `fnv.toml`
 
-Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.2 profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
+Edit `switch/fnv-nx/fnv.toml` beside `fnv.nro`, then restart the game. The values below describe the v1.3 profile. New builds accept the `fnv_` names shown here and keep reading the older Banjo, Need for Speed and Mass Effect keys. If both names appear, the `fnv_` value takes precedence. The original projects are credited in [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 | Setting | What it does |
 | --- | --- |
@@ -85,33 +86,49 @@ FOV settings are saved when you close the menu and apply on the next launch. Cho
 
 Open the in-game menu with the configured shortcut on Switch or F8 on PC. Gamma and the FPS cap apply immediately. The menu saves changes to `fnv.toml` when it closes. FSR 1 and Switch frame generation take effect after a restart.
 
-The experimental branch adds **Upscaling** in the Game Menu. It scales the scene before the HUD when the internal resolution is lower than the output. Try 540p handheld or 900p docked to compare the filters. At native resolution there is no enlargement.
+Choose **Upscaling** in the Game Menu. It scales the scene before the HUD when the internal resolution is lower than the output. Try 540p handheld or 900p docked to compare the filters. At native resolution there is no enlargement.
 
 | `fnv_renut_upscale_filter` | Filter |
 | --- | --- |
 | 3 | Nearest |
-| 0 | Bilinear (default) |
+| 0 | Bilinear |
 | 2 | [AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/) Full with EASU and RCAS sharpening |
 | 5 | FSR Lite with EASU only |
-| 6 | MAKO with adjustable sharpness (`fnv_renut_mako_sharpness`, 0.0 to 1.0, default 0.8) |
+| 6 | MAKO (default) with adjustable sharpness (`fnv_renut_mako_sharpness`, 0.0 to 1.0, default 0.8) |
 
 Older files with `fnv_fsr1 = true` select FSR Full until you choose a filter. The menu saves the new selection in `fnv.toml`.
 
-Enable `fnv_renut_dynamic_resolution_handheld` or `fnv_renut_dynamic_resolution_docked` to use the faster resolution controller adapted from [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1). `fnv_dynamic_down_s` defaults to 0.5 seconds, `fnv_dynamic_average_weight` to 0.15, and `fnv_dynamic_down_to_room` selects a lower height with GPU headroom. The swapchain output size stays fixed.
+Enable `fnv_renut_dynamic_resolution_handheld` or `fnv_renut_dynamic_resolution_docked` to use the faster resolution controller adapted from [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1). `fnv_dynamic_down_s` defaults to 0.5 seconds, `fnv_dynamic_average_weight` to 0.10, and `fnv_dynamic_down_to_room` selects a lower height with GPU headroom. The swapchain output size stays fixed.
 
-Frame generation is opt-in with `fnv_lsfg = true`. Place your own compatible `Lossless.dll` in `switch/fnv-nx/lsfg/`. The release archive excludes the DLL. Use VSync with deko3d swap interval 1. For 60 Hz output, use `fnv_lsfg_multiplier = 2` with `frame_cap = "30"`, or `fnv_lsfg_multiplier = 3` with `frame_cap = "20"`. The first run prepares a shader cache. Restart after changing LSFG settings in the Game Menu or TOML. The console overlay reports source FPS. The output target is a separate setting.
+### Frame generation
 
-In `"fixed"` mode the multiplier sets the output ratio. In experimental `"adaptive"` mode it sets the maximum ratio. The scheduler estimates the source cadence and varies the number of intermediate frames per pair to approach the requested average. It skips interpolation during loading gaps and near or above the target. The target does not cap native frames or guarantee evenly spaced output. Use `frame_cap` separately to limit the game.
+Choose Off, LSFG or MAKO FG in the Game Menu. Frame generation starts off.
 
 ```toml
-fnv_lsfg = true
-fnv_lsfg_mode = "adaptive"
-fnv_lsfg_target_fps = 30  # 30 or 60
-fnv_lsfg_multiplier = 2   # 2 or 3
-fnv_lsfg_performance = true
+fnv_frame_generation = 0  # 0 Off, 1 LSFG, 2 MAKO FG
+fnv_lsfg_mode = 1         # 1 30->60, 2 25->50, 3 20->40
+fnv_fg_multiplier = 2     # 2 x2, 3 x3, 0 Adaptive, 4 Partitioned (MAKO)
+fnv_mako_fg_mode = 2      # 0 Quality, 1 Balanced, 2 Performance, 3 Extra Performance
+fnv_lsfg_height_handheld = 540
+fnv_lsfg_height_docked = 540
+fnv_mako_fg_flow = 60     # 25 to 100 percent
+fnv_mako_fg_real_fps = 0  # Partitioned source budget, 0 for half the target
+fnv_mako_fg_motion_boost = 1  # 0 Off, 1 Medium, 2 Strong, 3 Extreme
+fnv_mako_fg_spectral_edge = true
+fnv_mako_fg_anti_lag = false
 ```
 
-At 20 native FPS, a 60 FPS goal needs a 3x ceiling. Performance mode selects lighter shaders. A 3x ceiling allocates the larger graph even when fewer frames are generated.
+At x2 the target pairs show real and displayed FPS. Fixed x3 uses three
+presentation slots per source frame, so a 60 Hz target leaves room for 20
+real frames. Adaptive schedules one or two intermediate frames per pair.
+Partitioned uses a real FPS budget and fills the remainder up to x3.
+For example, with a 60 FPS target and 24 real FPS, it alternates one and
+two intermediate frames per pair. LSFG uses Adaptive if Partitioned is
+selected. The CPU frame cap still limits real FPS. Queued frames can miss a refresh.
+
+LSFG reads your prepared Deko3D cache. Experimental MAKO FG reads the included `mako-fg/` folder. It uses the MAKO FG 1.33 transport shader and
+learned weights by Eugenio Segala with a Switch-specific motion estimator.
+MAKO upscaling is independent. See [setup and limitations](docs/ultimate-sync.md#frame-generation).
 
 ## Building
 
@@ -142,5 +159,6 @@ The [build guide](docs/building.md) covers the toolchain and PGO. The [Fallout n
 - **Save thumbnails and dynamic resolution** — Thanks to YottaImoto for diagnosing the corrupt thumbnails and sharing the F3NX GPU readback fix that we adapted for New Vegas TU5. FNV-NX also uses the faster dynamic resolution controller adapted from YottaImoto's Fallout 3 port. [FNV-NX issue #3](https://github.com/CypherNoodle/FNV-NX/issues/3) · [F3NX 1.0.1](https://github.com/YottaImoto/F3NX/releases/tag/v1.0.1)
 - **Recompilation and graphics** — Tom Clay and the ReXGlue SDK contributors, the Xenia contributors, hedge-dev and the XenosRecomp contributors, and the Plume and devkitPro contributors. [Third-party notices](THIRD_PARTY_NOTICES.md)
 - **MAKO Scaler** — [Eugenio Segala](https://github.com/eugeniosegala/MAKO) and the reNut Ultimate contributors for the Switch implementation.
+- **MAKO FG by Eugenio Segala** — [MAKO FG v1.33](https://huggingface.co/eugeniosegala/MAKO-FG/tree/5756c98390729436fd9a0b2fbb0930b9f1accdeb), © 2026 Eugenio Segala. The model weights and shaders are licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) for non-commercial use. FNV-NX converts the transport shader to Deko3D, specializes the model weights and uses a Switch motion estimator, shared motion data, hardware filtering, edge controls and Motion Boost. The desktop runtime is not included.
 
 See the [project license](LICENSE) for the port code. Fallout: New Vegas and its assets belong to their respective rights holders.
