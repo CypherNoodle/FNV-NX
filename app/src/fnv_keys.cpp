@@ -44,7 +44,10 @@ int BlurFrameCapNow() {
   return v.empty() || v == "Off" ? 0 : std::atoi(v.c_str());
 }
 
-// The frame limiter is shared infrastructure: it needs no game-specific address. Off when frame_cap = Off.
+// reNut port 742: low-latency LSFG can hold the source rate at 20, 25 or 30 FPS. Zero clears that hold.
+std::atomic<int> g_renut_lsfg_hold_fps{0};
+
+// Shared frame limiter. The configured cap remains an upper bound when LSFG requests a hold.
 void renutFrameLimit() {
   using clock = std::chrono::steady_clock;
   static const int configured = [] {
@@ -52,7 +55,10 @@ void renutFrameLimit() {
     return v.empty() || v == "Off" ? 0 : std::atoi(v.c_str());
   }();
   const int live = g_frame_cap_live.load(std::memory_order_relaxed);
-  const int fps = live >= 0 ? live : configured;
+  int fps = live >= 0 ? live : configured;
+  const int held = g_renut_lsfg_hold_fps.load(std::memory_order_relaxed);
+  if (held > 0 && (fps <= 0 || fps > held))
+    fps = held;
   if (fps <= 0)
     return;
   banjo::display_sync::Start();

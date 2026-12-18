@@ -15,4 +15,8 @@ REXCVAR_DEFINE_BOOL(switch_apm_on_thread, true, "Switch",
                     "about 1.5 s for it (Gears-NX). false: on the start's own thread, as before")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_BOOL(fnv_respect_reverse_nx, false, "FNV/Graphics",
+                    "Allow Reverse-NX to override the Switch system's handheld or docked video profile. Restart to apply.")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 REX_DEFINE_APP(renut, RenutApp::Create)

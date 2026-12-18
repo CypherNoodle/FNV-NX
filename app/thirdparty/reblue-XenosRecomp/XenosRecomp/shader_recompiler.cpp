@@ -968,6 +968,10 @@ void ShaderRecompiler::recompile(const TextureFetchInstruction& instr, bool bicu
             out += "1.0 - ";
     #endif
 
+    #ifdef RENUT_RECOMP
+        // Fallout stores normalized views and reconstructs integer units before the destination swizzle.
+        out += "renutApplyTextureIntegerScale(";
+    #endif
         out += "tfetch";
         break;
     }
@@ -1132,7 +1136,12 @@ void ShaderRecompiler::recompile(const TextureFetchInstruction& instr, bool bicu
     }
 #endif
 
-    out += ").";
+    out += ')';
+#ifdef RENUT_RECOMP
+    if (isTextureFetch)
+        print(", {}u)", instr.constIndex);
+#endif
+    out += '.';
 
     printDstSwizzle(instr.dstSwizzle, true);
 

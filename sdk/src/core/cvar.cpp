@@ -134,6 +134,10 @@ bool ApplyFromSource(FlagEntry& entry, std::string_view value, Source source) {
 using ConfigNames = std::unordered_map<std::string, std::string>;
 
 std::string FnvConfigName(std::string_view name) {
+  if (name.starts_with("renut_lsfg_"))
+    return "fnv_" + std::string(name.substr(std::string_view("renut_").size()));
+  if (name == "renut_aa_handheld" || name == "renut_aa_docked")
+    return "fnv_" + std::string(name);
   for (const std::string_view prefix : {"banjo_", "nfsmw_", "masseffect_"}) {
     if (name.starts_with(prefix))
       return "fnv_" + std::string(name.substr(prefix.size()));
@@ -824,6 +828,19 @@ void FinalizeInit() {
 
 bool IsFinalized() {
   return g_finalized;
+}
+
+std::string ConfigKeyForFlag(const std::filesystem::path& path, std::string_view name) {
+  if (path.filename() == "fnv.toml") {
+    const auto canonical = FnvConfigName(name);
+    if (!canonical.empty()) {
+      const auto aliases = FnvConfigAliases();
+      const auto match = aliases.find(canonical);
+      if (match != aliases.end() && match->second == name)
+        return canonical;
+    }
+  }
+  return std::string(name);
 }
 
 void SaveConfig(const std::filesystem::path& config_path) {

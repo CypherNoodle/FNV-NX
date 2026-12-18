@@ -1,1 +1,10 @@
-# Fallout TU5 has no rules for this address table yet.
+# FNV-NX experimental TU5 run-ahead. Short pointer walks identified with tools/runahead_rules.py.
+# These eight sites passed prefetch_ahead.py --check. Their CPU cost still needs a Switch A/B.
+8230F888 run 4 8 2 1 20
+82CCBFDC run 4 8 2 1 16
+82CE5C08 run 4 8 2 1 16
+82CF101C run 4 8 2 1 16
+82D16BE0 run 4 8 2 1 16
+82CCADD4 run 4 8 2 1 16
+82FD56F8 run 4 8 2 1 16
+82D0CB88 run 4 8 2 1 16

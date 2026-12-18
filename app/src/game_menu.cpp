@@ -237,6 +237,7 @@ ImVec4 BackgroundBlack() {
 
 struct FileEdit {
   std::string key;
+  std::string legacy_key;
   bool remove = false;
   std::string toml;
 };
@@ -326,6 +327,20 @@ bool UpdateConfigFile(const std::filesystem::path& path, const std::vector<FileE
         }
       }
     }
+    if (!e.legacy_key.empty()) {
+      const auto first = lines.begin() + begin;
+      const auto last = lines.begin() + end;
+      const auto legacy = std::find_if(first, last, [&](const auto& line) { return LineIsKey(line, e.legacy_key); });
+      if (legacy != last) {
+        const auto canonical = std::find_if(first, last, [&](const auto& line) { return LineIsKey(line, sub); });
+        if (canonical == last && !e.remove) {
+          *legacy = sub + " = " + e.toml;
+          continue;
+        }
+        lines.erase(legacy);
+        --end;
+      }
+    }
     bool found = false;
     for (size_t i = begin; i < end; ++i) {
       if (!LineIsKey(lines[i], sub))
@@ -377,7 +392,7 @@ Choice Q(std::string label, std::string raw) {  // a string key: quoted in the f
 }
 std::vector<Choice> OnOff() { return {C("On", "true", "true"), C("Off", "false", "false")}; }
 
-// Port 540 (pgr3-nx's menu rows, 12 languages): the mode in a split row's label, and the right-stick throttle row.
+// Port 540 (pgr3-nx's menu rows, 12 languages): the mode in a split row's label.
 struct ModeText {
   const char *handheld, *docked;
 };
@@ -385,43 +400,6 @@ inline const ModeText kModeText[blur::kMenuLanguages] = {
     {"handheld", "TV"},          {"portable", "TV"},        {"Handheld", "TV"},        {"portatile", "TV"},
     {"portátil", "TV"},          {"przenośny", "TV"},       {"портативный", "ТВ"},     {"portátil", "TV"},
     {"携帯モード", "TVモード"}, {"휴대 모드", "TV 모드"}, {"掌机模式", "电视模式"}, {"掌機模式", "TV模式"},
-};
-
-struct ThrottleText {
-  const char *label, *help;
-};
-inline const ThrottleText kThrottleText[blur::kMenuLanguages] = {
-    {"Right stick throttle",
-     "Push the right stick right to accelerate: all the way is full throttle, halfway is half. The right stick no "
-     "longer moves the camera; ZR still accelerates fully."},
-    {"Accélérateur au stick droit",
-     "Poussez le stick droit vers la droite pour accélérer : à fond, plein gaz ; à mi-course, la moitié. Le stick droit "
-     "ne déplace plus la caméra ; ZR accélère toujours à fond."},
-    {"Gas mit dem rechten Stick",
-     "Rechten Stick nach rechts drücken, um Gas zu geben: ganz ausgelenkt ist Vollgas, halb ist halbes Gas. Der rechte "
-     "Stick bewegt die Kamera nicht mehr; ZR gibt weiterhin Vollgas."},
-    {"Acceleratore sulla levetta destra",
-     "Spingi la levetta destra verso destra per accelerare: fino in fondo è il massimo, a metà è metà. La levetta destra "
-     "non muove più la telecamera; ZR accelera ancora al massimo."},
-    {"Acelerador en el stick derecho",
-     "Empuja el stick derecho hacia la derecha para acelerar: a fondo es aceleración máxima; a medias, la mitad. El "
-     "stick derecho ya no mueve la cámara; ZR sigue acelerando al máximo."},
-    {"Gaz na prawej gałce",
-     "Przechyl prawą gałkę w prawo, aby przyspieszać: do końca to pełny gaz, do połowy – połowa. Prawa gałka nie porusza "
-     "już kamerą; ZR nadal daje pełny gaz."},
-    {"Газ правым стиком",
-     "Отклоните правый стик вправо для газа: до упора — полный газ, наполовину — половина. Правый стик больше не "
-     "управляет камерой; ZR по-прежнему даёт полный газ."},
-    {"Acelerador no analógico direito",
-     "Empurre o analógico direito para a direita para acelerar: até ao fim é aceleração máxima, a meio é metade. O "
-     "analógico direito deixa de mover a câmara; ZR continua a acelerar ao máximo."},
-    {"右スティックでアクセル",
-     "右スティックを右に倒すとアクセル：最後まで倒すと全開、半分で半分。右スティックでカメラは動かなくなります。ZRは引き続き全開です。"},
-    {"오른쪽 스틱 가속",
-     "오른쪽 스틱을 오른쪽으로 밀면 가속: 끝까지 밀면 최대, 절반이면 절반. 오른쪽 스틱으로 카메라를 움직일 수 없게 됩니다. ZR은 계속 "
-     "최대 가속입니다."},
-    {"右摇杆油门", "向右推右摇杆加速：推到底为全油门，推一半为一半油门。右摇杆不再控制镜头；ZR 仍为全油门。"},
-    {"右搖桿油門", "向右推右搖桿加速：推到底為全油門，推一半為一半油門。右搖桿不再控制鏡頭；ZR 仍為全油門。"},
 };
 
 // The user (2026-12-17): "Give an option in the in-game menu to edit the LFSG flow scale, and the resolution of the
@@ -692,19 +670,6 @@ std::vector<Setting> MakeSettings(const std::string& file) {
                  : "100% is the original response. Try 75% for finer aim. Full tilt keeps maximum turn speed.");
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
-  // Port 540 (pgr3-nx): the right stick as the accelerator (input_right_stick_throttle; off by default; live). Only where
-  // the key is defined (the Switch's input driver).
-  if (rex::cvar::GetFlagInfo("input_right_stick_throttle")) {
-    const ThrottleText& tt = kThrottleText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
-    Setting x;
-    x.label = tt.label;
-    x.key = "input_right_stick_throttle";
-    x.help = tt.help;
-    x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
-    x.default_choice = 0;
-    x.always_in_file = false;
-    s.push_back(std::move(x));
-  }
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
   // combo to open the menu"): input_menu_combo; any other set in the file shows as it is written.
   add(T_MENUBUTTONS, "input_menu_combo", false,
@@ -1119,7 +1084,9 @@ void GameMenuDialog::Save() {
       return;
     s.dirty = false;
     FileEdit e;
-    e.key = s.key;
+    e.key = rex::cvar::ConfigKeyForFlag(config_path_, s.key);
+    if (e.key != s.key)
+      e.legacy_key = s.key;
     if (!s.always_in_file && s.value == s.default_choice)
       e.remove = true;
     else

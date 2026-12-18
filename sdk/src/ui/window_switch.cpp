@@ -90,9 +90,10 @@ bool WindowSwitch::OpenImpl() {
 
   uint32_t width, height;
   QueryDisplayResolution(width, height);
-  REXLOG_INFO("WindowSwitch: {} mode, display resolution {}x{}",
-              rex::ui::switch_saltynx::BaseMode(appletGetOperationMode() == AppletOperationMode_Console) ? "docked" : "handheld",
-              width, height);
+  const bool system_docked = appletGetOperationMode() == AppletOperationMode_Console;
+  const bool effective_docked = rex::ui::switch_saltynx::BaseMode(system_docked);
+  REXLOG_INFO("WindowSwitch: {} mode (system: {}), display resolution {}x{}",
+              effective_docked ? "docked" : "handheld", system_docked ? "docked" : "handheld", width, height);
 
   // Actualize state for the common Window code. Listener dispatch is handled
   // by Window::Open after OpenImpl returns; these only record initial state.

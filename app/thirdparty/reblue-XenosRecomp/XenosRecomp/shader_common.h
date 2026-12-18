@@ -515,26 +515,6 @@ uint2 getTexture2DSize(uint resourceDescriptorIndex)
 }
 
 #ifdef RENUT_RECOMP
-float4 renutApplyTextureIntegerScale(float4 value, uint fetchConstantIndex);
-uint3 getTexture3DSize(uint resourceDescriptorIndex);
-#endif
-
-float4 tfetch2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset
-#ifdef RENUT_RECOMP
-    , uint fetchConstantIndex
-#endif
-)
-{
-    float4 value = renutSigns(getTexture2D(resourceDescriptorIndex).Sample(
-        g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)],
-        texCoord + offset / getTexture2DSize(resourceDescriptorIndex)), resourceDescriptorIndex, samplerDescriptorIndex);
-#ifdef RENUT_RECOMP
-    return renutApplyTextureIntegerScale(value, fetchConstantIndex);
-#else
-    return value;
-#endif
-}
-
 // Xenos integer num_format samples fixed textures in integer units. Renut keeps
 // filterable normalized views, so restore those units after sampling. The
 // non-SPIR-V definition is emitted after SharedConstants, whose declaration is
@@ -558,6 +538,13 @@ float4 renutApplyTextureIntegerScale(float4 value, uint fetchConstantIndex)
 #else
 float4 renutApplyTextureIntegerScale(float4 value, uint fetchConstantIndex);
 #endif
+#endif
+
+float4 tfetch2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
+{
+    return renutSigns(getTexture2D(resourceDescriptorIndex).Sample(g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)],
+        texCoord + offset / getTexture2DSize(resourceDescriptorIndex)), resourceDescriptorIndex, samplerDescriptorIndex);
+}
 
 float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
 {
@@ -763,11 +750,7 @@ struct CubeMapData
 #define RENUT_CUBE_DIRECTION(data, z) (data).cubeMapDirections[z]
 #endif
 
-float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData
-#ifdef RENUT_RECOMP
-    , uint fetchConstantIndex
-#endif
-)
+float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData)
 {
 #ifdef RENUT_RECOMP
     return renutSigns(g_TextureCubeDescriptorHeap[renutDescriptor(resourceDescriptorIndex)].Sample(g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)],
@@ -780,21 +763,17 @@ float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, flo
 #ifdef RENUT_RECOMP
 // Explicit-LOD fetches: vertex shaders have no derivatives, and setTexLOD
 // fetches in pixel shaders sample the register LOD.
-float4 tfetch2DLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float lod,
-    uint fetchConstantIndex)
+float4 tfetch2DLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float lod)
 {
     return renutSigns(getTexture2D(resourceDescriptorIndex).SampleLevel(g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)],
         texCoord + offset / getTexture2DSize(resourceDescriptorIndex), lod), resourceDescriptorIndex, samplerDescriptorIndex);
-    return renutApplyTextureIntegerScale(value, fetchConstantIndex);
 }
 
 // vivapinata-nx (2026-11-03): a fetch's own LOD bias, added to the computed LOD (and to the sampler's).
-float4 tfetch2DBias(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset,
-    uint fetchConstantIndex, float bias)
+float4 tfetch2DBias(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float bias)
 {
     return renutSigns(getTexture2D(resourceDescriptorIndex).SampleBias(g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)],
         texCoord + offset / getTexture2DSize(resourceDescriptorIndex), bias), resourceDescriptorIndex, samplerDescriptorIndex);
-    return renutApplyTextureIntegerScale(value, fetchConstantIndex);
 }
 
 uint3 getTexture3DDimensions(Texture3D<float4> texture)
@@ -881,27 +860,21 @@ StackedCoords getStackedCoords(uint resourceDescriptorIndex, float3 texCoord, fl
 }
 
 // Both layers are always sampled: implicit derivatives need uniform control flow.
-float4 tfetchStacked(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset, uint fetchConstantIndex)
+float4 tfetchStacked(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset)
 {
     Texture2DArray<float4> texture = getStackedTexture(resourceDescriptorIndex);
     SamplerState samplerState = g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)];
     StackedCoords coords = getStackedCoords(resourceDescriptorIndex, texCoord, offset);
-    const float4 value = renutSigns(
-        lerp(texture.Sample(samplerState, coords.coord0), texture.Sample(samplerState, coords.coord1), coords.weight),
-        resourceDescriptorIndex, samplerDescriptorIndex);
-    return renutApplyTextureIntegerScale(value, fetchConstantIndex);
+    return lerp(texture.Sample(samplerState, coords.coord0), texture.Sample(samplerState, coords.coord1), coords.weight);
 }
 
-float4 tfetchStackedLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset, float lod,
-    uint fetchConstantIndex)
+float4 tfetchStackedLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset, float lod)
 {
     Texture2DArray<float4> texture = getStackedTexture(resourceDescriptorIndex);
     SamplerState samplerState = g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)];
     StackedCoords coords = getStackedCoords(resourceDescriptorIndex, texCoord, offset);
-    const float4 value = renutSigns(
-        lerp(texture.SampleLevel(samplerState, coords.coord0, lod), texture.SampleLevel(samplerState, coords.coord1, lod),
-            coords.weight), resourceDescriptorIndex, samplerDescriptorIndex);
-    return renutApplyTextureIntegerScale(value, fetchConstantIndex);
+    return lerp(texture.SampleLevel(samplerState, coords.coord0, lod), texture.SampleLevel(samplerState, coords.coord1, lod),
+        coords.weight);
 }
 
 // Port 417 (sleeping-dogs-nx's Xenos LOD rules): the computed LOD plus a bias, for stacked, 3D and cube fetches too.
@@ -915,7 +888,7 @@ float4 tfetchStackedBias(uint resourceDescriptorIndex, uint samplerDescriptorInd
 }
 
 // 3D fetches with the instruction's texel offset (Xenos applies it natively).
-float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset, uint fetchConstantIndex)
+float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset)
 {
     if (isStackedTexture(resourceDescriptorIndex))
         return renutSigns(tfetchStacked(resourceDescriptorIndex, samplerDescriptorIndex, texCoord, offset), resourceDescriptorIndex,
@@ -924,8 +897,7 @@ float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float
         texCoord + offset / getTexture3DSize(resourceDescriptorIndex)), resourceDescriptorIndex, samplerDescriptorIndex);
 }
 
-float4 tfetch3DLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset, float lod,
-    uint fetchConstantIndex)
+float4 tfetch3DLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float3 offset, float lod)
 {
     if (isStackedTexture(resourceDescriptorIndex))
         return renutSigns(tfetchStackedLevel(resourceDescriptorIndex, samplerDescriptorIndex, texCoord, offset, lod),
@@ -987,8 +959,7 @@ float4 getCompTexLodCube(uint resourceDescriptorIndex, uint samplerDescriptorInd
         g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)], RENUT_CUBE_DIRECTION(cubeMapData, texCoord.z)), 0.0, 0.0, 0.0);
 }
 
-float4 tfetchCubeLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData,
-    float lod, uint fetchConstantIndex)
+float4 tfetchCubeLevel(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData, float lod)
 {
     return renutSigns(g_TextureCubeDescriptorHeap[renutDescriptor(resourceDescriptorIndex)].SampleLevel(g_SamplerDescriptorHeap[RENUT_SAMPLER_INDEX(samplerDescriptorIndex)],
         RENUT_CUBE_DIRECTION(cubeMapData, texCoord.z), lod), resourceDescriptorIndex, samplerDescriptorIndex);

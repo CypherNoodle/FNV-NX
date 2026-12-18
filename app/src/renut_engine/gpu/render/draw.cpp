@@ -32084,8 +32084,13 @@ PresentImage FrontBufferImageLocked(u32 texture_va, const i32 scaler[4]) {
   const i32 x1 = scaler[0], y1 = scaler[1], x2 = scaler[2], y2 = scaler[3];
   if (x1 == 0 && y1 == 0 && x2 > 0 && y2 > 0 && u32(x2) <= texture->width && u32(y2) <= texture->height) {
     if (u32(x2) != texture->width || u32(y2) != texture->height) {
-      image.source_width = std::max<uint32_t>(texture->scale.Size(u32(x2)), 1u);
-      image.source_height = std::max<uint32_t>(texture->scale.Size(u32(y2)), 1u);
+      // Convert guest edges with the source image's own dimensions. Dynamic resolution
+      // can recycle a scale code while the image created under its former ratio still exists.
+      const auto crop_extent = [](uint32_t edge, uint32_t guest, uint32_t actual) {
+        return std::max(1u, uint32_t((uint64_t(edge) * actual + guest / 2u) / guest));
+      };
+      image.source_width = crop_extent(u32(x2), texture->width, image.source_width);
+      image.source_height = crop_extent(u32(y2), texture->height, image.source_height);
     }
   } else if (x2 > x1 && (x1 || y1)) {
     static bool logged = false;
@@ -32109,8 +32114,10 @@ PresentImage FrontBufferImageLocked(u32 texture_va) {
   image.descriptor = texture->slot;
   image.width = texture->alloc_width;
   image.height = texture->alloc_height;
-  image.source_width = texture->scale.Size(texture->width);
-  image.source_height = texture->scale.Size(texture->height);
+  // Resolve targets have no block padding. Use the size at allocation, even if the
+  // dynamic resolution controller has since assigned another ratio to the same code.
+  image.source_width = texture->render_target ? image.width : texture->scale.Size(texture->width);
+  image.source_height = texture->render_target ? image.height : texture->scale.Size(texture->height);
   // vivapinata-nx (2026-11-12, vivapinata_present_lut): a hand-over image is the target's, of the same format.
   image.unorm8 = texture->host_format == plume::RenderFormat::R8G8B8A8_UNORM ||
                  texture->host_format == plume::RenderFormat::B8G8R8A8_UNORM;

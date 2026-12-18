@@ -24,6 +24,7 @@
 #include <rex/cvar.h>
 
 #include "renut_engine/gpu/backend/backend.h"
+#include "renut_engine/gpu/backend/fnv_overlay_present.h"
 #include "renut_engine/gpu/backend/gpu_profile.h"
 #include "renut_engine/gpu/backend/native_window.h"  // port 717: the window the keyboard pause quiesces
 #include "renut_engine/gpu/render/draw.h"
@@ -917,6 +918,7 @@ bool PresentCpuAcquireOn() {
 // The present's waits before its acquire, and the acquire's own (Video::PresentWaitReport's 10 s line).
 std::atomic<uint64_t> g_present_waits_presents{0}, g_present_waits_cpu{0}, g_present_wait_last_us{0},
     g_present_wait_kicks_us{0}, g_present_wait_acquire_us{0};
+std::atomic<uint64_t> g_overlay_presents{0}, g_overlay_without_image{0};
 uint64_t MicrosBetween(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) {
   return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(b - a).count());
 }
@@ -1332,10 +1334,6 @@ void detail::CompletePresentCheckLocked(VideoState &s, uint32_t slot) {
 
 namespace {
 
-// A guest that has not presented for this long is stalled (loading, movie
-// decode); the UI pump then presents the overlay on its own.
-constexpr int64_t kGuestStallMs = 100;
-
 int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
@@ -1402,12 +1400,15 @@ std::string Video::PresentWaitReport() {
   const uint64_t last_us = g_present_wait_last_us.exchange(0, std::memory_order_relaxed);
   const uint64_t kicks_us = g_present_wait_kicks_us.exchange(0, std::memory_order_relaxed);
   const uint64_t acquire_us = g_present_wait_acquire_us.exchange(0, std::memory_order_relaxed);
+  const uint64_t overlays = g_overlay_presents.exchange(0, std::memory_order_relaxed);
+  const uint64_t empty = g_overlay_without_image.exchange(0, std::memory_order_relaxed);
   if (!presents)
     return {};
   return fmt::format("present waits (renut_present_cpu_acquire, A/B 488): {} presents ({} took the image on the CPU); "
                      "the render thread waited {:.1f} ms for the stage's last present, {:.1f} ms for the frame's kick "
-                     "submits, {:.1f} ms in the acquire",
-                     presents, cpu, double(last_us) / 1000.0, double(kicks_us) / 1000.0, double(acquire_us) / 1000.0);
+                     "submits, {:.1f} ms in the acquire; UI-only calls {} ({} without guest image)",
+                     presents, cpu, double(last_us) / 1000.0, double(kicks_us) / 1000.0, double(acquire_us) / 1000.0,
+                     overlays, empty);
 }
 
 uint64_t Video::PresentCount() {
@@ -1473,6 +1474,22 @@ void Video::Present(const PresentImage *image) {
   std::lock_guard lock(s.mutex);
   if (!s.host_ready || s.shutting_down.load(std::memory_order_acquire))
     return;
+  const bool missing_image = !image || !image->texture || image->descriptor == kInvalidDescriptor;
+  if (missing_image && s.last_front_buffer &&
+      s.last_guest_present_ms.load(std::memory_order_relaxed) != 0) {
+    // An unresolved swap must still submit the game's work. Leaving the swapchain alone
+    // keeps the last displayed image until a resolve provides the next one.
+    if (s.list_open)
+      detail::SubmitAndAdvance(s, nullptr, nullptr);
+    s.last_guest_present_ms.store(NowMs(), std::memory_order_release);
+    detail::LatencyTrimLocked(s);
+    static unsigned logged_missing_images = 0;
+    if (logged_missing_images < 8) {
+      ++logged_missing_images;
+      RGPU_WARN("Swap: no resolved image; keeping the previous frame on screen");
+    }
+    return;
+  }
   PresentLocked(s, image);
   s.last_guest_present_ms.store(NowMs(), std::memory_order_release);
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)
@@ -1486,9 +1503,7 @@ void Video::PresentOverlayOnly() {
   auto &s = State();
   if (s.shutting_down.load(std::memory_order_acquire))
     return;
-  const int64_t now = NowMs();
-  if (s.guest_ready &&
-      now - s.last_guest_present_ms.load(std::memory_order_acquire) < kGuestStallMs)
+  if (GuestPresentRecent(NowMs(), s.last_guest_present_ms.load(std::memory_order_acquire)))
     return;
   // The render thread holds the mutex while it waits on the UI thread for the
   // overlay, so never block on it here.
@@ -1502,12 +1517,18 @@ void Video::PresentOverlayOnly() {
   // new image's memory is not cleared (Vulkan's came zeroed), a full-screen frame of other data. With the overlay up
   // the last frame is presented under it, but only from a texture a resolve wrote (else the overlay on black).
   // banjo_renut_stall_present = true: as before.
-  if (s.guest_ready && !banjo::renut_gpu::StallPresentOn() && !OverlayDrawer::HasLatest())
+  // Recheck after locking. A guest swap can finish between the fast check and try_lock.
+  // guest_ready and last_front_buffer are protected by this mutex.
+  const bool replay = banjo::renut_gpu::StallPresentOn();
+  if (!AllowOverlayPresent(NowMs(), s.last_guest_present_ms.load(std::memory_order_acquire),
+                           s.guest_ready, s.last_front_buffer != 0, OverlayDrawer::HasLatest(), replay))
     return;
-  PresentImage image =
-      s.guest_ready && s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
-  if (image.texture && !banjo::renut_gpu::StallPresentOn() && !FrontBufferWrittenLocked(s.last_front_buffer))
+  PresentImage image = s.last_front_buffer ? FrontBufferImageLocked(s.last_front_buffer) : PresentImage{};
+  if (image.texture && !replay && !FrontBufferWrittenLocked(s.last_front_buffer))
     image = PresentImage{};
+  g_overlay_presents.fetch_add(1, std::memory_order_relaxed);
+  if (!image.texture)
+    g_overlay_without_image.fetch_add(1, std::memory_order_relaxed);
   PresentLocked(s, image.texture ? &image : nullptr);
 }
 

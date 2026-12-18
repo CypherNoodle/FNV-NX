@@ -958,8 +958,10 @@ namespace plume {
         if ((d.flags & RenderTextureFlag::DEPTH_TARGET) || d.multisampling.sampleCount > RenderSampleCount::COUNT_1 ||
             d.mipLevels > 1 || d.arraySize > 1 || rows >= d.height)
             return nullptr;
-        if (src->rowAlias && src->rowAliasRows == rows)
-            return src->rowAlias.get();
+        // Cached views and in-flight descriptors refer to this alias's layout.
+        // Keep its height for the lifetime of the source; other heights resolve by copy.
+        if (src->rowAlias)
+            return src->rowAliasRows == rows ? src->rowAlias.get() : nullptr;
         if (rows < 256 || (rows + 127) / 128 != (d.height + 127) / 128)
             return nullptr;
         auto maker = [&](uint32_t height, DkImageLayout &layout) {

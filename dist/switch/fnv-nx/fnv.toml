@@ -30,14 +30,16 @@ fnv_fsr1 = false
 banjo_renut_upscale_filter = 0
 msaa_level = 2
 # Empty follows the SMAA setting. You can choose Off, SMAA or FXAA per mode.
-renut_aa_handheld = ""
-renut_aa_docked = ""
+fnv_renut_aa_handheld = ""
+fnv_renut_aa_docked = ""
 fnv_renut_smaa = true
 fnv_renut_smaa_quality = 1
 renut_anisotropic_filtering = "4x"
 fnv_renut_anisotropy_cap = 4
 
 # === Resolution ===
+# Use the system mode. Enable to let Reverse-NX override portable and dock profiles.
+fnv_respect_reverse_nx = false
 # Handheld
 fnv_renut_render_height_handheld = 720
 fnv_renut_dynamic_resolution_handheld = true
@@ -55,9 +57,9 @@ fnv_renut_dynamic_docked_high = 900
 # 0 = Off, 1 = 30→60 FPS, 2 = 25→50 FPS, 3 = 20→40 FPS.
 # Prepare the Deko3D shader cache for your own Lossless.dll.
 # Shared cache: sdmc:/config/lsfg/Cache/Deko3D/{Performance,Quality}.
-renut_lsfg_mode = 0
-renut_lsfg_performance = true
-renut_lsfg_flow = 4
+fnv_lsfg_mode = 0
+fnv_lsfg_performance = true
+fnv_lsfg_flow = 4
 
 # === Audio ===
 audio_switch_frames_in_queue = 24
@@ -74,10 +76,11 @@ fnv_display_phase_auto = true
 
 # Dynamic resolution timing
 fnv_renut_dynamic_gpu_ms = 30.0
-fnv_dynamic_average_weight = 0.15
+fnv_dynamic_average_weight = 0.10
 fnv_dynamic_down_s = 0.5
 fnv_dynamic_down_to_room = true
-fnv_renut_dynamic_up_s = 1.0
+# Require sustained GPU headroom before raising the 3D resolution.
+fnv_renut_dynamic_up_s = 2.5
 sasrt_dynamic_up_room_ms = 3.0
 sasrt_dynamic_up_one_step = true
 sasrt_dynamic_cpu_aware = false

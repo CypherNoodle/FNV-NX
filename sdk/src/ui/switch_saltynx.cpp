@@ -130,6 +130,7 @@ std::atomic<bool> g_reverse_in_base{false};
 std::atomic<bool> g_reverse_active{false};
 /* Turned on by the game (cvar masseffect_switch_saltynx). On by default. */
 std::atomic<int> g_enabled{1};
+std::atomic<bool> g_reverse_mode_override_enabled{true};
 /*
  * Connection attempts left. The sysmodule may take longer than us to start, so if it is not there at
  * first, it is retried once per second during the first minute.
@@ -948,7 +949,13 @@ void Beat(uint32_t width, uint32_t height) {
 
 void Enable(bool enabled) { g_enabled.store(enabled ? 1 : 0, std::memory_order_relaxed); }
 
+void SetReverseModeOverrideEnabled(bool enabled) {
+  g_reverse_mode_override_enabled.store(enabled, std::memory_order_relaxed);
+}
+
 bool BaseMode(bool real) {
+  if (!g_reverse_mode_override_enabled.load(std::memory_order_relaxed))
+    return real;
   BlockReverseNx* reverse = g_reverse.load(std::memory_order_acquire);
   if (!reverse) {
     // Port 395: the block may not be there yet when the window opens; the saved mode already applies.

@@ -44,6 +44,10 @@ void Enable();  // blur-nx (2026-11-17, #220; renut-ultimate port 151): src/blur
 #include "profiler/nfsmw_perfil_pc.h"
 #endif
 #include <rex/ui/window.h>
+#if REX_PLATFORM_SWITCH
+#include <rex/ui/switch_saltynx.h>
+REXCVAR_DECLARE(bool, fnv_respect_reverse_nx);
+#endif
 //#include <rex/discord_rpc.h>
 #include <atomic>
 #include <chrono>
@@ -112,6 +116,13 @@ public:
 
     //     rex::cvar::LoadConfig("renut.toml");
     // }
+
+    void OnPostConfig() override {
+#if REX_PLATFORM_SWITCH
+        rex::ui::switch_saltynx::SetReverseModeOverrideEnabled(REXCVAR_GET(fnv_respect_reverse_nx));
+        rex::cvar::SetFlagByName("input_right_stick_throttle", "false");
+#endif
+    }
 
     // blur-nx (2026-11-18): the game menu's fonts (the console's own shared font) in the SDK drawer's atlas.
     void OnConfigureFonts(ImFontAtlas* atlas) override { blur::AddGameMenuFonts(atlas); }

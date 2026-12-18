@@ -129,6 +129,9 @@ void FinalizeInit();
 bool IsFinalized();
 void SaveConfig(const std::filesystem::path& config_path);
 
+// The key written by a partial config editor. Runtime flag names still work for lookup.
+std::string ConfigKeyForFlag(const std::filesystem::path& config_path, std::string_view name);
+
 //=============================================================================
 // Flag Registry
 //=============================================================================

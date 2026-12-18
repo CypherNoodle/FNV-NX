@@ -259,6 +259,7 @@ function(rexglue_switch_add_nro target_name)
     # Changing the icon must re-run packaging even when executable sources are unchanged.
     set_property(TARGET ${target_name} APPEND PROPERTY LINK_DEPENDS "${ARG_ICON}")
     set(_dir "$<TARGET_FILE_DIR:${target_name}>")
+    set(_nacp "${_dir}/${ARG_BASENAME}.nacp")
     # dmc_devil-nx (4858b474): nacptool.exe gets its arguments in the Windows ANSI code page, so a title or author
     # outside ASCII (the port's author name) reached the NACP as other bytes. The three strings go to a UTF-8 file here and
     # patch_nacp_utf8.py writes them after nacptool; ASCII strings leave nacptool's file as it is. DMC_NACP_UTF8 OFF, or
@@ -274,7 +275,7 @@ function(rexglue_switch_add_nro target_name)
         endif()
         if(_nacp_py)
             set(_nacp_patch_cmd COMMAND "${_nacp_py}" -I "${_REXGLUE_SWITCH_CMAKE_DIR}/patch_nacp_utf8.py"
-                "${_dir}/${target_name}.nacp" "${_nacp_meta}")
+                "${_nacp}" "${_nacp_meta}")
         else()
             message(STATUS "rexglue: no Python found: ${target_name}.nacp keeps nacptool's bytes (DMC_NACP_UTF8)")
         endif()
@@ -285,11 +286,11 @@ function(rexglue_switch_add_nro target_name)
     if(REXGLUE_NACP_SCRIPT)
         string(REPLACE "&" "__AMP__" _nacp_name "${ARG_NAME}")
         set(_nacp_create_cmd COMMAND "${CMAKE_COMMAND}" "-DNACPTOOL=${REXGLUE_NACPTOOL}" "-DNAME=${_nacp_name}"
-            "-DAUTHOR=${ARG_AUTHOR}" "-DVERSION=${ARG_VERSION}" "-DOUT=${_dir}/${target_name}.nacp"
+            "-DAUTHOR=${ARG_AUTHOR}" "-DVERSION=${ARG_VERSION}" "-DOUT=${_nacp}"
             -P "${_REXGLUE_SWITCH_CMAKE_DIR}/rexglue_nacp.cmake")
     else()
         set(_nacp_create_cmd COMMAND "${REXGLUE_NACPTOOL}" --create "${ARG_NAME}" "${ARG_AUTHOR}" "${ARG_VERSION}"
-            "${_dir}/${target_name}.nacp")
+            "${_nacp}")
     endif()
     add_custom_command(TARGET ${target_name} POST_BUILD
         ${_nacp_create_cmd}
@@ -298,7 +299,7 @@ function(rexglue_switch_add_nro target_name)
             "${_dir}/${ARG_BASENAME}.stripped.elf"
         COMMAND "${CMAKE_STRIP}" --strip-all "${_dir}/${ARG_BASENAME}.stripped.elf"
         COMMAND "${REXGLUE_ELF2NRO}" "${_dir}/${ARG_BASENAME}.stripped.elf"
-            "${_dir}/${ARG_BASENAME}.nro" "--nacp=${_dir}/${ARG_BASENAME}.nacp" "--icon=${ARG_ICON}"
+            "${_dir}/${ARG_BASENAME}.nro" "--nacp=${_nacp}" "--icon=${ARG_ICON}"
         COMMENT "Packaging ${ARG_BASENAME}.nro"
         VERBATIM)
 endfunction()

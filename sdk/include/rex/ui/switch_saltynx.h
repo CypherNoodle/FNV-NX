@@ -32,7 +32,10 @@ void Beat(uint32_t width, uint32_t height);
 // Turns all of this on or off (the game passes it from its cvar, before the profile thread starts).
 void Enable(bool enabled);
 
-// The mode to obey: Reverse-NX's if it is active, otherwise the real one passed in.
+// Changes mode selection without affecting FPS or resolution telemetry.
+void SetReverseModeOverrideEnabled(bool enabled);
+
+// The mode to obey: Reverse-NX's if allowed and active, otherwise the system mode passed in.
 bool BaseMode(bool real);
 
 // What the Reverse-NX block says, as is, for the profile report. Mind the semantics: "by_default"
