@@ -79,7 +79,7 @@ REXCVAR_DEFINE_STRING(memory_runahead_skip_rules, "", "Memory",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(memory_runahead_auto_drop, 10, "Memory",
                      "Switch: a run rule whose peeks found an object in fewer than this many per cent of them, once it has made "
-                     "memory_runahead_auto_after peeks, is left alone from then on (Beautiful Katamari: 25 of its 64 rules read values, not "
+                     "memory_runahead_auto_after peeks, is paused until a new sample window (Beautiful Katamari: 25 of its 64 rules read values, not "
                      "pointers: 55 % of the peeks for 0.4 % of the lines; 0: never)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(memory_runahead_auto_after, 20000, "Memory",
@@ -165,10 +165,18 @@ void Main(void*) {
     return bits;
   };
   const uint64_t plain = rule_list(REXCVAR_GET(memory_runahead_plain));
-  uint64_t dropped = rule_list(REXCVAR_GET(memory_runahead_skip_rules));
+  const uint64_t disabled = rule_list(REXCVAR_GET(memory_runahead_skip_rules));
   const uint32_t auto_pct = uint32_t(std::clamp(int(REXCVAR_GET(memory_runahead_auto_drop)), 0, 100));
   const uint64_t auto_after = uint64_t(std::clamp(int(REXCVAR_GET(memory_runahead_auto_after)), 1000, 10000000));
-  uint64_t judged = 0;  // bit r: rule r judged already
+  // Keep the user's blacklist permanent. Low yield at startup says little about
+  // the same site during gameplay. Retry on the next actual post after cooldown.
+  struct Sample {
+    uint64_t next = 0, peeks = 0, hits = 0;
+    unsigned failures = 0;
+  };
+  Sample samples[Rule::kMost + 1]{};
+  uint64_t received = 0, paused = 0, retries = 0, idle_since = armGetSystemTick();
+  uint64_t cooling = 0;
   u64 detail_at = armGetSystemTick() + 120 * armGetSystemTickFreq();
   const auto hex = [](const std::string& t, uint32_t dflt) {
     char* end = nullptr;
@@ -211,17 +219,23 @@ void Main(void*) {
         std::atomic_ref<uint64_t>(s.ring[k]).store(0, std::memory_order_relaxed);
         const uint32_t rule = uint32_t(w >> 32), ea = uint32_t(w);
         if (rule == 0 || rule > g_rule_count) continue;
-        if ((dropped >> (rule - 1)) & 1) continue;
-        if (auto_pct && !((judged >> (rule - 1)) & 1) && per[rule].peeks >= auto_after) {
-          // the rule's entries have been read enough times to tell whether they are pointers
-          judged |= uint64_t(1) << (rule - 1);
-          const uint64_t pct100 = per[rule].found * 100;
-          if (pct100 < uint64_t(auto_pct) * per[rule].peeks) {
-            dropped |= uint64_t(1) << (rule - 1);
-            REXLOG_INFO("[runahead] rule {} left alone: {:.1f} % of its {} peeks found an object (memory_runahead_auto_drop {})", rule,
-                        100.0 * double(per[rule].found) / double(per[rule].peeks), per[rule].peeks, auto_pct);
+        ++received;
+        const uint64_t bit = uint64_t(1) << (rule - 1);
+        if (ab_off || (disabled & bit)) {
+          s.last_rule = 0;
+          continue;
+        }
+        Sample& sample = samples[rule];
+        if (sample.next) {
+          if (began < sample.next) {
+            ++paused;
+            s.last_rule = 0;
             continue;
           }
+          ++retries;
+          sample.next = 0;
+          cooling &= ~bit;
+          s.last_rule = 0;
         }
         Rule r = g_rules[rule - 1];
         if ((plain >> (rule - 1)) & 1) r.mode = 0;
@@ -240,7 +254,28 @@ void Main(void*) {
           }
         }
         s.last_rule = rule, s.last_ea = ea;
-        if (r.count && !ab_off) Expand(r, ea, peek, ask, lo, hi);
+        if (r.count) Expand(r, ea, peek, ask, lo, hi);
+        const PerRule& stats = per[rule];
+        const uint64_t window = stats.peeks - sample.peeks;
+        // A new population can recover without lifetime totals biasing the result.
+        const uint64_t limit = sample.failures ? std::min<uint64_t>(auto_after, 2048) : auto_after;
+        if (auto_pct && window >= limit) {
+          const uint64_t hits = stats.found - sample.hits;
+          sample.peeks = stats.peeks;
+          sample.hits = stats.found;
+          if (hits * 100 < uint64_t(auto_pct) * window) {
+            const unsigned delay = 15u << std::min(sample.failures, 2u);
+            sample.failures = std::min(sample.failures + 1, 3u);
+            sample.next = began + delay * second;
+            cooling |= bit;
+            if (sample.failures == 1)
+              REXLOG_INFO("[runahead] rule {} paused {} s: {} valid pointers in {} peeks", rule, delay, hits, window);
+          } else {
+            if (sample.failures)
+              REXLOG_INFO("[runahead] rule {} resumed: {} valid pointers in {} peeks", rule, hits, window);
+            sample.failures = 0;
+          }
+        }
         ++took;
       }
       s.read = k;
@@ -252,6 +287,8 @@ void Main(void*) {
       g_posts.store(posts, std::memory_order_relaxed), g_asks.store(asks, std::memory_order_relaxed);
       REXLOG_INFO("[runahead] {} posts, {} lines asked for, {} peeks, {} entries skipped as asked already; {} passes, {} sleeps", posts,
                   asks, peeks, cut, passes, sleeps);
+      REXLOG_INFO("[runahead] received {}, skipped during cooldown {}, retry windows {}, cooling mask {:#x}, disabled {:#x}",
+                  received, paused, retries, cooling, disabled);
       std::string tops;
       for (int i = 0; i < 17; ++i)
         if (by_top[i]) tops += fmt::format(" {}:{}", i == 16 ? std::string("zero") : fmt::format("{:X}", i), by_top[i]);
@@ -273,7 +310,10 @@ void Main(void*) {
     if (period) {
       // the rest of the period, busy or not
       const u64 used = now - began;
-      if (used < period) svcSleepThread(s64((period - used) * 1000000000 / second)), ++sleeps;
+      if (took) idle_since = now;
+      // Avoid 20k empty polls/s once every active site is cooling down.
+      const u64 wait = cooling && now - idle_since >= second ? std::max(period, second / 2000) : period;
+      if (used < wait) svcSleepThread(s64((wait - used) * 1000000000 / second)), ++sleeps;
     } else if (!took) {
       svcSleepThread(look), ++sleeps;  // (0: a yield to the threads of its priority)
     }
